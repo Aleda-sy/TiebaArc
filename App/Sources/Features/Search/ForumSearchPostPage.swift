@@ -75,6 +75,7 @@ struct ForumSearchPostPage: View {
         .navigationTitle("\(forumName) 吧内搜索")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
+        .background(Color(.systemBackground).ignoresSafeArea())
         .onAppear { history = SearchStore.all() }
         .task(id: query) { await search() }
     }
@@ -94,7 +95,7 @@ struct ForumSearchPostPage: View {
             }
         }
         .padding(10)
-        .background(Color(.systemGray6), in: RoundedRectangle(cornerRadius: 10))
+        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10))
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
     }
@@ -125,73 +126,71 @@ struct ForumSearchPostPage: View {
         .padding(.bottom, 4)
     }
 
-    @ViewBuilder
     private var content: some View {
-        if query == nil {
-            ScrollView {
-                historySection
-                UnavailableView(title: "搜索本吧帖子", systemImage: "text.magnifyingglass")
-            }
-        } else if let errorText, results.isEmpty || cursor.query != query {
-            UnavailableView(title: "搜索失败", systemImage: "magnifyingglass", description: errorText,
-                            retry: { Task { await search() } })
-        } else if cursor.query != query || (isSearching && results.isEmpty) {
-            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if results.isEmpty {
-            ScrollView {
-                historySection
-                UnavailableView(title: "没有找到相关帖子", systemImage: "magnifyingglass")
-            }
-            .refreshable { await search() }
-        } else {
-            resultListView
-        }
-    }
-
-    private var resultListView: some View {
         ScrollView {
             LazyVStack(spacing: 0) {
-                if errorText != nil {
-                    Button("刷新失败，重试") { Task { await search() } }.padding(12)
-                }
-                ForEach(Array(results.enumerated()), id: \.offset) { _, t in
-                    NavigationLink(value: AppRoute.thread(
-                        id: Int64(t.tid?.value ?? "0") ?? 0,
-                        title: t.title ?? "",
-                        forumId: Int64(t.forum_id?.value ?? "0") ?? 0)) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            EmoticonText(text: t.title ?? "", font: .headline, pointSize: 17, lineLimit: 2)
-                            if let c = t.content, !c.isEmpty {
-                                EmoticonText(text: c, font: .subheadline, pointSize: 15, color: .secondary, lineLimit: 3)
-                            }
-                            HStack(spacing: 8) {
-                                if let n = t.post_num?.value {
-                                    Text("回复 \(n)").font(.caption2).foregroundStyle(.secondary)
-                                }
-                                if let l = t.like_num?.value {
-                                    Text("赞 \(l)").font(.caption2).foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                        .padding(.horizontal, 16).padding(.vertical, 10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
+                if query == nil {
+                    historySection
+                    UnavailableView(title: "搜索本吧帖子", systemImage: "text.magnifyingglass")
+                } else if let errorText, results.isEmpty || cursor.query != query {
+                    UnavailableView(title: "搜索失败", systemImage: "magnifyingglass", description: errorText,
+                                    retry: { Task { await search() } })
+                } else if cursor.query != query || (isSearching && results.isEmpty) {
+                    ProgressView().frame(maxWidth: .infinity).padding(40)
+                } else if results.isEmpty {
+                    historySection
+                    UnavailableView(title: "没有找到相关帖子", systemImage: "magnifyingglass")
+                } else {
+                    if errorText != nil {
+                        Button("刷新失败，重试") { Task { await search() } }.padding(12)
                     }
-                    .buttonStyle(.plain)
-                    Divider().padding(.leading, 16)
-                }
-                if !isSearching, let query, let next = cursor.nextPage(for: query) {
-                    if paginationFailed {
-                        Button("加载下一页失败，重试") { Task { await loadMore() } }
-                            .font(.footnote).padding(16).disabled(isLoadingMore)
-                    } else {
-                        ProgressView().padding(.vertical, 16)
-                            .task(id: next) { await loadMore() }
-                    }
+                    resultRows
                 }
             }
         }
+        .background(Color(.systemBackground))
+        .scrollBounceBehavior(.always, axes: .vertical)
+        .floatingScrollEdge(.vertical)
         .refreshable { await search() }
+    }
+
+    @ViewBuilder
+    private var resultRows: some View {
+        ForEach(Array(results.enumerated()), id: \.offset) { _, t in
+            NavigationLink(value: AppRoute.thread(
+                id: Int64(t.tid?.value ?? "0") ?? 0,
+                title: t.title ?? "",
+                forumId: Int64(t.forum_id?.value ?? "0") ?? 0)) {
+                VStack(alignment: .leading, spacing: 4) {
+                    EmoticonText(text: t.title ?? "", font: .headline, pointSize: 17, lineLimit: 2)
+                    if let c = t.content, !c.isEmpty {
+                        EmoticonText(text: c, font: .subheadline, pointSize: 15, color: .secondary, lineLimit: 3)
+                    }
+                    HStack(spacing: 8) {
+                        if let n = t.post_num?.value {
+                            Text("回复 \(n)").font(.caption2).foregroundStyle(.secondary)
+                        }
+                        if let l = t.like_num?.value {
+                            Text("赞 \(l)").font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Divider().padding(.leading, 16)
+        }
+        if !isSearching, let query, let next = cursor.nextPage(for: query) {
+            if paginationFailed {
+                Button("加载下一页失败，重试") { Task { await loadMore() } }
+                    .font(.footnote).padding(16).disabled(isLoadingMore)
+            } else {
+                ProgressView().padding(.vertical, 16)
+                    .task(id: next) { await loadMore() }
+            }
+        }
     }
 
     @ViewBuilder

@@ -38,7 +38,7 @@ struct UserProfilePage: View {
 
     private var tabSelection: Binding<UpTab> {
         Binding(get: { upTab }, set: { value in
-            withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { upTab = value }
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { upTab = value }
         })
     }
 
@@ -80,27 +80,18 @@ struct UserProfilePage: View {
 
     @ViewBuilder
     private func content(_ data: Tieba_Profile_ProfileResponseData) -> some View {
-        if isSelfProfile {
-            TabView(selection: tabSelection) {
-                ForEach(UpTab.allCases, id: \.self) { category in
-                    profileList(data, tab: category)
-                        .tag(category)
-                }
-            }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-            .nativePagingNavigation()
+        profileList(data, tab: upTab)
             .safeAreaInset(edge: .top, spacing: 0) {
-                Picker("内容", selection: tabSelection) {
-                    ForEach(UpTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                if isSelfProfile {
+                    Picker("内容", selection: tabSelection) {
+                        ForEach(UpTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(CommunityDesign.background)
                 }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(CommunityDesign.background)
             }
-        } else {
-            profileList(data, tab: .threads)
-        }
     }
 
     private func profileList(_ data: Tieba_Profile_ProfileResponseData, tab: UpTab) -> some View {
@@ -225,8 +216,11 @@ struct UserProfilePage: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(CommunityDesign.background)
-        .floatingScrollEdge([.top, .bottom])
-        .refreshable { await load() }
+        .floatingScrollEdge(.vertical)
+        .refreshable {
+            await load()
+            if isSelfProfile { await loadUpTab(tab, force: true) }
+        }
         .toolbar {
             // 非自己主页时显示关注/取关（对应 Android followFlow/unfollowFlow）
             if !isSelfProfile {
@@ -249,7 +243,7 @@ struct UserProfilePage: View {
 
     // MARK: 内容 tab 数据与行
 
-    private func loadUpTab(_ tab: UpTab) async {
+    private func loadUpTab(_ tab: UpTab, force: Bool = false) async {
         guard !Task.isCancelled, isSelfProfile, let account = appState.account else { return }
         if upContentUID != account.uid {
             upContentUID = account.uid
@@ -260,7 +254,7 @@ struct UserProfilePage: View {
             upErrors = [:]
             upLoading = []
         }
-        guard !upLoaded.contains(tab) else { return }
+        guard force || !upLoaded.contains(tab) else { return }
         let generation = (upGenerations[tab] ?? 0) &+ 1
         upGenerations[tab] = generation
         upLoading.insert(tab)
@@ -294,9 +288,17 @@ struct UserProfilePage: View {
         }
     }
 
+    private func hasContent(for tab: UpTab) -> Bool {
+        switch tab {
+        case .threads: return !upPosts.isEmpty
+        case .replies: return !upReplies.isEmpty
+        case .forums: return !upForums.isEmpty
+        }
+    }
+
     @ViewBuilder
     private func upTabContent(_ tab: UpTab) -> some View {
-        if upLoading.contains(tab) {
+        if upLoading.contains(tab), !hasContent(for: tab) {
             HStack { Spacer(); ProgressView(); Spacer() }
                 .padding(.vertical, 12)
         } else if let error = upErrors[tab] {
@@ -433,7 +435,7 @@ struct UserProfilePage: View {
                 try await TiebaWriteEndpoints.followUser(portrait: portrait)
             }
             guard !Task.isCancelled, appState.account == account else { return }
-            withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) {
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) {
                 self.data?.user.hasConcerned_p = targetFollowing ? 1 : 0
                 toast = targetFollowing ? "关注成功" : "已取消关注"
             }

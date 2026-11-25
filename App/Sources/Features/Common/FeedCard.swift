@@ -96,9 +96,10 @@ struct FeedCard: View {
                                     subtitle: thread.forumName, avatar: thread.author.portrait)
             })
         }
-        .padding(CommunityDesign.cardInset)
+        .padding(.horizontal, CommunityDesign.horizontalInset)
+        .padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(CommunityDesign.surface, in: RoundedRectangle(cornerRadius: CommunityDesign.cardRadius))
+        .background(CommunityDesign.readingBackground)
         .contentShape(Rectangle())
     }
 
@@ -176,9 +177,9 @@ struct FeedCard: View {
                     EmoticonText(text: thread.title, font: .headline, pointSize: 17,
                                  lineLimit: 3, parseHTML: false)
                 }
-                if !thread.abstractText.isEmpty {
+                if !summary.isEmpty {
                     // Android FeedCard：abstractText.emoticonString（内联表情）
-                    EmoticonText(text: thread.abstractText, font: .subheadline,
+                    EmoticonText(text: summary, font: .subheadline,
                                  pointSize: 15, color: .secondary, lineLimit: 3)
                 }
                 if thread.isPoll {
@@ -192,6 +193,12 @@ struct FeedCard: View {
                         .foregroundStyle(.secondary)
                 }
         }
+    }
+
+    private var summary: String {
+        let showsCover = !prefs.hideMedia && prefs.imageLoadMode != 2 &&
+            (!thread.mediaURLs.isEmpty || thread.videoThumbnailURL != nil)
+        return TiebaTextParser.feedSummary(thread.abstractText, showingMedia: showsCover)
     }
 
     /// Media follows the summary so text always retains the full reading width.
@@ -282,7 +289,7 @@ struct ThreadListView: View {
     }
 
     var body: some View {
-        LazyVStack(spacing: 12) {
+        LazyVStack(spacing: 0) {
             ForEach(visibleThreads, id: \.tid) { t in
                 if isBlocked(t) {
                     BlockedContentRow()
@@ -291,13 +298,12 @@ struct ThreadListView: View {
                              dislikeReasons: dislikeProvider?(t.tid) ?? [],
                              onDislike: onDislike != nil ? { onDislike?(t) } : nil)
                 }
+                CommunityDesign.separator.frame(height: 0.5)
             }
             if let onLoadMore {
                 LoadMoreFooter(action: onLoadMore)
             }
         }
-        .padding(.horizontal, CommunityDesign.horizontalInset)
-        .padding(.vertical, 12)
     }
 }
 
@@ -314,7 +320,6 @@ struct BlockedContentRow: View {
 /// 底部"加载更多"：进入可视区域即触发一次加载
 struct LoadMoreFooter: View {
     let action: () async -> Void
-    @State private var triggered = false
 
     var body: some View {
         HStack {
@@ -325,8 +330,8 @@ struct LoadMoreFooter: View {
         }
         .padding(.vertical, 16)
         .task {
-            guard !triggered else { return }
-            triggered = true
+            // A cancelled appearance can retry when the footer re-enters the hierarchy.
+            // Request state in the owner prevents simultaneous pagination requests.
             await action()
         }
     }

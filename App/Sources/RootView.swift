@@ -159,7 +159,7 @@ struct RootView: View {
                     .badge(notifyBadge.count)
                 Tab("我的", systemImage: "person.crop.circle", value: 3) { ProfileView(path: $profilePath) }
             }
-            .tabBarMinimizeBehavior(.onScrollDown)
+            .tabBarMinimizeBehavior(.never)
         } else {
             TabView(selection: $selectedTab) {
                 if !prefs.hideExplore {

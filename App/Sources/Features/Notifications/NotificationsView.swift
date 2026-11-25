@@ -1,11 +1,13 @@
 import SwiftUI
 
-/// Each category retains its own list, scroll position, and request cursor.
 @MainActor
 struct NotificationsView: View {
     @Binding var path: NavigationPath
     @EnvironmentObject private var appState: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var blocker = BlockManager.shared
+    @ObservedObject private var prefs = AppPreferences.shared
+    @StateObject private var inbox = NotificationInbox()
     @State private var tab: MessageTab = .reply
 
     fileprivate enum MessageTab: String, CaseIterable, Hashable {
@@ -14,29 +16,35 @@ struct NotificationsView: View {
         case agree = "赞我的"
     }
 
+    private struct Query: Hashable {
+        let uid: String?
+        let category: MessageTab
+    }
+
+    private struct PageRequest: Hashable {
+        let query: Query
+        let page: Int
+    }
+
+    private var uid: String? { appState.isLoggedIn ? appState.account?.uid : nil }
+
     private var selection: Binding<MessageTab> {
         Binding(get: { tab }, set: { value in
-            withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { tab = value }
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { tab = value }
         })
     }
 
     var body: some View {
         NavigationStack(path: $path) {
             Group {
-                if appState.isLoggedIn {
-                    TabView(selection: selection) {
-                        ForEach(MessageTab.allCases, id: \.self) { category in
-                            NotificationFeed(category: category) { route in path.append(route) }
-                                .tag(category)
-                        }
-                    }
-                    .tabViewStyle(.page(indexDisplayMode: .never))
+                if let uid {
+                    feed(inbox.feed(for: tab, uid: uid), category: tab, uid: uid)
                 } else {
                     UnavailableView(title: "未登录", systemImage: "person.crop.circle.badge.exclamationmark",
                                     description: "登录后可查看回复、@ 与点赞消息")
                 }
             }
-            .background(CommunityDesign.background)
+            .background(Color(.systemBackground))
             .navigationTitle("通知")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -57,91 +65,86 @@ struct NotificationsView: View {
                 }
             }
             .navigationDestination(for: AppRoute.self) { RouteView(route: $0) }
+            .task(id: Query(uid: uid, category: tab)) {
+                await inbox.loadIfNeeded(category: tab, uid: uid)
+            }
             .onAppear { NotifyBadge.shared.count = 0 }
-            .onChange(of: appState.account?.uid) { _, _ in path = NavigationPath() }
+            .onChange(of: uid) { _, value in
+                path = NavigationPath()
+                inbox.prepare(uid: value)
+            }
         }
     }
-}
 
-@MainActor
-private struct NotificationFeed: View {
-    let category: NotificationsView.MessageTab
-    let open: (AppRoute) -> Void
-    @EnvironmentObject private var appState: AppState
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ObservedObject private var blocker = BlockManager.shared
-    @ObservedObject private var prefs = AppPreferences.shared
-    @State private var items: [MessageListResponse.MessageInfo] = []
-    @State private var isLoading = false
-    @State private var errorText: String?
-    @State private var displayedUID: String?
-    @State private var cursor = QueryPageCursor<String>()
-    @State private var isLoadingMore = false
-    @State private var paginationFailed = false
-    @State private var requestGeneration = RequestGeneration()
-
-    private var uid: String? { appState.isLoggedIn ? appState.account?.uid : nil }
-
-    var body: some View {
-        List {
-            if let errorText, !items.isEmpty {
-                Button {
-                    Task { await load() }
-                } label: {
-                    Label("刷新失败，轻点重试：\(errorText)", systemImage: "arrow.clockwise")
-                        .font(.footnote)
+    private func feed(_ state: NotificationInbox.Feed, category: MessageTab, uid: String) -> some View {
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                if state.isLoading && state.items.isEmpty {
+                    ProgressView("正在加载通知")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 96)
+                } else if let error = state.errorText, state.items.isEmpty {
+                    UnavailableView(title: "加载失败", systemImage: "wifi.exclamationmark", description: error,
+                                    retry: { Task { await inbox.load(category: category, uid: uid) } })
+                        .padding(.vertical, 48)
+                } else if state.hasLoaded && state.items.isEmpty {
+                    UnavailableView(title: "暂无消息", systemImage: "bell",
+                                    retry: { Task { await inbox.load(category: category, uid: uid) } })
+                        .padding(.vertical, 48)
+                }
+                if let error = state.errorText, !state.items.isEmpty {
+                    Button {
+                        Task { await inbox.load(category: category, uid: uid) }
+                    } label: {
+                        Label("刷新失败，轻点重试：\(error)", systemImage: "arrow.clockwise")
+                            .font(.footnote)
+                    }
+                    .padding(16)
+                }
+                ForEach(state.items, id: \.offsetKey) { item in
+                    VStack(spacing: 0) {
+                        if isBlocked(item) {
+                            if !prefs.hideBlockedContent { BlockedContentRow() }
+                        } else {
+                            messageRow(item)
+                                .padding(16)
+                            Divider().padding(.leading, 68)
+                        }
+                    }
+                    .id(item.offsetKey)
+                }
+                if !state.isLoading, let next = state.cursor.nextPage(for: uid) {
+                    if state.paginationFailed {
+                        Button("加载下一页失败，重试") {
+                            Task { await inbox.load(category: category, uid: uid, reset: false) }
+                        }
+                        .disabled(state.isLoadingMore)
+                        .padding(16)
+                    } else {
+                        ProgressView().frame(maxWidth: .infinity).padding(16)
+                            .task(id: PageRequest(query: Query(uid: uid, category: category), page: next)) {
+                                await inbox.load(category: category, uid: uid, reset: false)
+                            }
+                    }
                 }
             }
-            ForEach(items, id: \.offsetKey) { item in
-                if isBlocked(item) {
-                    if !prefs.hideBlockedContent { BlockedContentRow() }
-                } else {
-                    messageRow(item)
-                        .listRowInsets(EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16))
-                        .listRowSeparatorTint(Color(.separator).opacity(0.5))
-                        .listRowBackground(CommunityDesign.surface)
-                }
-            }
-            if !isLoading, let uid, let next = cursor.nextPage(for: uid) {
-                if paginationFailed {
-                    Button("加载下一页失败，重试") { Task { await load(reset: false) } }
-                        .disabled(isLoadingMore)
-                } else {
-                    ProgressView().frame(maxWidth: .infinity).padding(8)
-                        .task(id: next) { await load(reset: false) }
-                }
-            }
+            .scrollTargetLayout()
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .background(CommunityDesign.background)
-        .floatingScrollEdge([.top, .bottom])
-        .overlay {
-            if isLoading && items.isEmpty {
-                ProgressView("正在加载通知")
-                    .transition(.opacity)
-            } else if let errorText, items.isEmpty {
-                UnavailableView(title: "加载失败", systemImage: "wifi.exclamationmark", description: errorText,
-                                retry: { Task { await load() } })
-                    .transition(.opacity)
-            } else if items.isEmpty {
-                UnavailableView(title: "暂无消息", systemImage: "bell",
-                                retry: { Task { await load() } })
-                    .transition(.opacity)
-            }
-        }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: items.isEmpty)
-        .animation(CommunityDesign.animation(reduceMotion: reduceMotion), value: isLoading && items.isEmpty)
-        .refreshable { await load() }
-        .task(id: uid) {
-            if displayedUID != uid || items.isEmpty { await load() }
-        }
+        .scrollBounceBehavior(.always, axes: .vertical)
+        .scrollPosition(id: Binding(
+            get: { inbox.scrollAnchor(for: category) },
+            set: { inbox.setScrollAnchor($0, for: category) }))
+        .id(category)
+        .background(Color(.systemBackground))
+        .floatingScrollEdge(.vertical)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: state.items.isEmpty)
+        .refreshable { await inbox.load(category: category, uid: uid) }
     }
 
     private func messageRow(_ item: MessageListResponse.MessageInfo) -> some View {
         Button {
             if let tid = item.thread_id?.value, tid != 0 {
-                open(.thread(id: tid, title: item.title ?? item.fname ?? "帖子", forumId: 0))
+                path.append(AppRoute.thread(id: tid, title: item.title ?? item.fname ?? "帖子", forumId: 0))
             }
         } label: {
             HStack(alignment: .top, spacing: 12) {
@@ -175,7 +178,7 @@ private struct NotificationFeed: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .padding(10)
-                        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10))
+                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -197,43 +200,86 @@ private struct NotificationFeed: View {
             userId: item.replyer?.id?.value ?? 0,
             userName: name?.isEmpty == false ? name : item.replyer?.name_show)
     }
+}
 
-    private func load(reset: Bool = true) async {
-        guard !Task.isCancelled else { return }
-        guard let requestedUID = uid else {
-            _ = requestGeneration.begin()
-            items = []
-            displayedUID = nil
-            cursor = QueryPageCursor()
-            errorText = nil
-            isLoading = false
-            isLoadingMore = false
-            return
+@MainActor
+private final class NotificationInbox: ObservableObject {
+    typealias Category = NotificationsView.MessageTab
+
+    struct Feed {
+        var items: [MessageListResponse.MessageInfo] = []
+        var cursor = QueryPageCursor<String>()
+        var isLoading = false
+        var isLoadingMore = false
+        var errorText: String?
+        var paginationFailed = false
+        var hasLoaded = false
+    }
+
+    @Published private var feeds: [Category: Feed] = [:]
+    @Published private var scrollAnchors: [Category: String] = [:]
+    private var uid: String?
+    private var generations: [Category: UInt64] = [:]
+
+    func prepare(uid: String?) {
+        guard self.uid != uid else { return }
+        self.uid = uid
+        feeds = [:]
+        scrollAnchors = [:]
+        for category in Category.allCases {
+            generations[category] = (generations[category] ?? 0) &+ 1
         }
+    }
+
+    func feed(for category: Category, uid: String) -> Feed {
+        self.uid == uid ? feeds[category, default: Feed()] : Feed()
+    }
+
+    func scrollAnchor(for category: Category) -> String? { scrollAnchors[category] }
+
+    func setScrollAnchor(_ value: String?, for category: Category) {
+        guard let value else { return }
+        guard scrollAnchors[category] != value else { return }
+        scrollAnchors[category] = value
+    }
+
+    func loadIfNeeded(category: Category, uid: String?) async {
+        guard !Task.isCancelled, ActiveAccount.snapshot()?.uid == uid else { return }
+        prepare(uid: uid)
+        guard let uid, !feeds[category, default: Feed()].hasLoaded else { return }
+        await load(category: category, uid: uid)
+    }
+
+    func load(category: Category, uid requestedUID: String, reset: Bool = true) async {
+        guard !Task.isCancelled, uid == requestedUID, ActiveAccount.snapshot()?.uid == requestedUID else { return }
+        let state = feeds[category, default: Feed()]
         let page: Int
         if reset {
             page = 0
-            errorText = nil
-            paginationFailed = false
-            isLoading = true
-            isLoadingMore = false
         } else {
-            guard !isLoading, !isLoadingMore, displayedUID == requestedUID,
-                  let next = cursor.nextPage(for: requestedUID) else { return }
+            guard !state.isLoading, !state.isLoadingMore,
+                  let next = state.cursor.nextPage(for: requestedUID) else { return }
             page = next
-            isLoadingMore = true
         }
-        let generation = requestGeneration.begin()
-        if displayedUID != requestedUID {
-            items = []
-            cursor = QueryPageCursor()
-            displayedUID = requestedUID
+        let generation = (generations[category] ?? 0) &+ 1
+        generations[category] = generation
+        update(category) {
+            $0.isLoading = reset
+            $0.isLoadingMore = !reset
+            $0.errorText = reset ? nil : $0.errorText
+            $0.paginationFailed = false
         }
         defer {
-            if requestGeneration.isCurrent(generation) {
-                isLoading = false
-                isLoadingMore = false
+            if uid == requestedUID, generations[category] == generation {
+                update(category) {
+                    $0.isLoading = false
+                    $0.isLoadingMore = false
+                }
             }
+        }
+        func isCurrent() -> Bool {
+            !Task.isCancelled && uid == requestedUID && generations[category] == generation
+                && ActiveAccount.snapshot()?.uid == requestedUID
         }
         do {
             let response: MessageListResponse
@@ -242,21 +288,34 @@ private struct NotificationFeed: View {
             case .at: response = try await TiebaWriteEndpoints.atMe(page: page)
             case .agree: response = try await TiebaWriteEndpoints.agreeMe(page: page)
             }
-            guard !Task.isCancelled, requestGeneration.isCurrent(generation), uid == requestedUID else { return }
+            guard isCurrent() else { return }
             let incoming: [MessageListResponse.MessageInfo]
             switch category {
             case .reply: incoming = response.reply_list ?? []
             case .at: incoming = response.at_list ?? []
             case .agree: incoming = response.reply_list ?? response.at_list ?? []
             }
-            if reset { items = [] }
-            items += uniqueItems(incoming, existingIDs: Set(items.map(\.offsetKey)), id: \.offsetKey)
-            cursor.commit(query: requestedUID, page: max(1, page), hasMore: response.page?.has_more?.value == 1)
-            paginationFailed = false
+            update(category) {
+                if reset { $0.items = [] }
+                $0.items += uniqueItems(incoming, existingIDs: Set($0.items.map(\.offsetKey)), id: \.offsetKey)
+                $0.cursor.commit(query: requestedUID, page: max(1, page), hasMore: response.page?.has_more?.value == 1)
+                $0.hasLoaded = true
+                $0.errorText = nil
+                $0.paginationFailed = false
+            }
         } catch {
-            guard !Task.isCancelled, requestGeneration.isCurrent(generation), uid == requestedUID else { return }
-            if reset { errorText = error.localizedDescription } else { paginationFailed = true }
+            guard isCurrent() else { return }
+            update(category) {
+                if reset { $0.errorText = error.localizedDescription }
+                else { $0.paginationFailed = true }
+            }
         }
+    }
+
+    private func update(_ category: Category, _ change: (inout Feed) -> Void) {
+        var value = feeds[category, default: Feed()]
+        change(&value)
+        feeds[category] = value
     }
 }
 

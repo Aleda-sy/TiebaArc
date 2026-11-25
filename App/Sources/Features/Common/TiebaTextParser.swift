@@ -40,6 +40,14 @@ enum TiebaTextParser {
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// Remove media placeholders only when the row actually renders its cover.
+    /// Keep them in text-only / no-image mode so the summary still conveys the attachment.
+    static func feedSummary(_ raw: String, showingMedia: Bool) -> String {
+        let text = normalized(raw)
+        guard showingMedia else { return text }
+        return normalized(text.replacingOccurrences(of: "[图片]", with: " "))
+    }
+
     static func segments(_ raw: String, parseHTML: Bool = true) -> [Segment] {
         let text = parseHTML ? normalized(raw) : raw
         let ns = text as NSString

@@ -253,6 +253,7 @@ struct ThreadPage: View {
     @State private var resolvedTitle = ""
     @State private var threadAuthorID: Int64 = 0
     @State private var forumName = ""
+    @State private var forumAvatar = ""
     @State private var isLoading = false
     @State private var isLoadingMore = false
     @State private var errorText: String?
@@ -314,8 +315,10 @@ struct ThreadPage: View {
                     ToolbarItem(placement: .principal) {
                         NavigationLink {
                             ForumPage(forumName: forumName)
+                                .toolbar(.hidden, for: .tabBar)
                         } label: {
-                            HStack(spacing: 4) {
+                            HStack(spacing: 6) {
+                                forumToolbarAvatar
                                 Text(forumName)
                                     .font(.subheadline.weight(.semibold))
                                     .lineLimit(1)
@@ -328,34 +331,32 @@ struct ThreadPage: View {
                 }
             }
             .toolbar(.hidden, for: .tabBar)
-            // 底部回复栏（对齐 Android ThreadPage BottomBar 2021-2060：回复输入框 + 全帖点赞）；
-            // 悬浮胶囊 + Liquid Glass（与主底栏一致）；安全模式（只读）不显示（用户验收）
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !posts.isEmpty && !immersive && !prefs.safeMode {
-                    FloatingControlGroup {
-                        HStack(spacing: 10) {
-                            Button {
-                                showReply = true
-                            } label: {
-                                Label("回复", systemImage: "arrowshape.turn.up.left")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.primary)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .frame(minHeight: 44)
-                                    .padding(.horizontal, 14)
+            // iOS 26 lets the system own toolbar glass, sizing and scroll-edge treatment.
+            .toolbar {
+                if #available(iOS 26, *), showsReplyControls {
+                    ToolbarItem(placement: .bottomBar) {
+                        Button { showReply = true } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "arrowshape.turn.up.left")
+                                Text("回复")
                             }
-                            .floatingButtonStyle()
-                            .tint(.primary)
-                            LikeButton(threadId: threadID,
-                                       postId: Int64(bitPattern: posts.first?.id ?? 0),
-                                       isLiked: threadAgree?.hasAgree_p == 1,
-                                       count: threadAgree?.agreeNum ?? 0,
-                                       floating: true)
-                                .floatingButtonStyle()
                         }
+                        .tint(.primary)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
+                    ToolbarSpacer(.flexible, placement: .bottomBar)
+                    ToolbarItem(placement: .bottomBar) {
+                        LikeButton(threadId: threadID,
+                                   postId: Int64(bitPattern: posts.first?.id ?? 0),
+                                   isLiked: threadAgree?.hasAgree_p == 1,
+                                   count: threadAgree?.agreeNum ?? 0,
+                                   toolbar: true)
+                            .tint(.primary)
+                    }
+                }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if #unavailable(iOS 26), showsReplyControls {
+                    legacyReplyBar
                 }
             }
             .toolbar {
@@ -423,6 +424,7 @@ struct ThreadPage: View {
                 FloorDetailPage(threadId: threadID, postId: sel.postId,
                                 forumId: resolvedForumId, forumName: forumName,
                                 title: "\(sel.floor)楼的回复")
+                    .toolbar(.hidden, for: .tabBar)
             }
             .fullScreenCover(isPresented: $showPhoto) {
                 SKPhotoBrowserHost(initialItems: photoItems, initialIndex: photoIndex,
@@ -469,7 +471,7 @@ struct ThreadPage: View {
                 }
             }
             .toast($toast)
-            .background(Color(.systemGroupedBackground))
+            .background(Color(.systemBackground).ignoresSafeArea())
             .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: isLoading && posts.isEmpty)
             .task {
                 if resolvedForumId == 0, forumId != 0 { resolvedForumId = forumId }
@@ -480,6 +482,49 @@ struct ThreadPage: View {
                     await reload()
                 }
             }
+    }
+
+    private var showsReplyControls: Bool {
+        !posts.isEmpty && !immersive && !prefs.safeMode
+    }
+
+    private var forumToolbarAvatar: some View {
+        Group {
+            if let url = tiebaImageURL(forumAvatar) {
+                RemoteImage(url: url)
+            } else {
+                Image(systemName: "text.bubble.fill")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(CommunityDesign.subtleFill)
+            }
+        }
+        .frame(width: 22, height: 22)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .accessibilityHidden(true)
+    }
+
+    private var legacyReplyBar: some View {
+        HStack(spacing: 12) {
+            Button { showReply = true } label: {
+                Label("回复", systemImage: "arrowshape.turn.up.left")
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            LikeButton(threadId: threadID,
+                       postId: Int64(bitPattern: posts.first?.id ?? 0),
+                       isLiked: threadAgree?.hasAgree_p == 1,
+                       count: threadAgree?.agreeNum ?? 0, floating: true, toolbar: true)
+        }
+        .font(.subheadline)
+        .foregroundStyle(.primary)
+        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
+        .frame(height: 44)
+        .modifier(LegacyReplySurface())
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
     }
 
     private func toggleStore() async {
@@ -644,7 +689,8 @@ struct ThreadPage: View {
                         Color.clear.frame(height: 1).id("threadBottom")
                     }
                 }
-                .background(Color(.secondarySystemGroupedBackground))
+                .background(Color(.systemBackground))
+                .scrollBounceBehavior(.always, axes: .vertical)
                 .floatingScrollEdge([.top, .bottom])
                 .refreshable { await reload() }
                 .onChange(of: scrollTarget) { _, target in
@@ -760,6 +806,7 @@ struct ThreadPage: View {
             posts.resolveAuthors(AuthorResolver.map(data.userList + [data.thread.author]))
             loadedFilter = requestedFilter
             forumName = data.forum.name
+            forumAvatar = data.forum.avatar
             threadAgree = data.thread.agree
             resolvedTitle = data.thread.title
             threadAuthorID = data.thread.author.id != 0 ? data.thread.author.id : data.thread.authorID
@@ -1557,12 +1604,33 @@ struct ReplySheet: View {
 
 /// 点赞按钮：调用 MINI 通道 `/c/c/agree/opAgree`（需登录）
 @MainActor
+private struct LegacyReplySurface: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                if reduceTransparency {
+                    Capsule().fill(Color(.systemBackground))
+                } else {
+                    Capsule().fill(.ultraThinMaterial)
+                }
+            }
+            .overlay {
+                Capsule().strokeBorder(.primary.opacity(0.16), lineWidth: 0.5)
+                    .allowsHitTesting(false)
+            }
+    }
+}
+
+@MainActor
 struct LikeButton: View {
     let threadId: Int64
     let postId: Int64
     var isLiked: Bool
     var count: Int64
     let floating: Bool
+    let toolbar: Bool
 
     @EnvironmentObject private var appState: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1571,12 +1639,13 @@ struct LikeButton: View {
     @State private var busy = false
     @State private var alertText: String?
 
-    init(threadId: Int64, postId: Int64, isLiked: Bool, count: Int64, floating: Bool = false) {
+    init(threadId: Int64, postId: Int64, isLiked: Bool, count: Int64, floating: Bool = false, toolbar: Bool = false) {
         self.threadId = threadId
         self.postId = postId
         self.isLiked = isLiked
         self.count = count
         self.floating = floating
+        self.toolbar = toolbar
         _liked = State(initialValue: isLiked)
         _num = State(initialValue: count)
     }
@@ -1585,9 +1654,12 @@ struct LikeButton: View {
         Button {
             Task { await toggle() }
         } label: {
-            Label(shortNum(num), systemImage: liked ? "hand.thumbsup.fill" : "hand.thumbsup")
-                .font(.caption)
-                .foregroundStyle(liked ? .blue : .secondary)
+            HStack(spacing: 5) {
+                Image(systemName: liked ? "hand.thumbsup.fill" : "hand.thumbsup")
+                Text(shortNum(num)).monospacedDigit()
+            }
+                .font(toolbar ? .body : .caption)
+                .foregroundStyle(liked ? Color.accentColor : (toolbar ? .primary : .secondary))
                 .contentTransition(.numericText())
                 .frame(minWidth: floating ? 44 : nil, minHeight: floating ? 44 : nil)
         }

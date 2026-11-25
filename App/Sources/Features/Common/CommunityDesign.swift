@@ -9,14 +9,14 @@ enum CommunityDesign {
     static let badgeRadius: CGFloat = 6
     static let background = Color(uiColor: .systemGroupedBackground)
     static let surface = Color(uiColor: .secondarySystemGroupedBackground)
+    static let readingBackground = Color(uiColor: .systemBackground)
     static let subtleFill = Color(uiColor: .tertiarySystemFill)
     static let separator = Color(uiColor: .separator)
 
     static func animation(reduceMotion: Bool) -> Animation? {
-        reduceMotion ? nil : .snappy(duration: 0.25)
+        reduceMotion ? nil : .snappy(duration: 0.2)
     }
 }
-
 struct CommunityBadge: View {
     let title: String
     var tint: Color = .accentColor
@@ -48,28 +48,4 @@ struct CommunityIconLabel: View {
         }
         .padding(.vertical, 2)
     }
-}
-
-extension View {
-    /// Apply outside a pushed page-style TabView so the native edge-pop retains its touch region.
-    func nativePagingNavigation() -> some View {
-        overlay(alignment: .leading) {
-            NavigationEdgeBoundary()
-                .frame(width: 20)
-                .accessibilityHidden(true)
-        }
-    }
-}
-
-private struct NavigationEdgeBoundary: UIViewRepresentable {
-    func makeUIView(context: Context) -> UIView {
-        // A sibling hit target excludes the pager's recognizers while preserving the navigation
-        // controller's native gesture, delegate, interactive transition, and cancellation behavior.
-        let view = UIView()
-        view.backgroundColor = .clear
-        view.isAccessibilityElement = false
-        return view
-    }
-
-    func updateUIView(_ view: UIView, context: Context) {}
 }

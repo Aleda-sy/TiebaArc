@@ -572,7 +572,8 @@
 		TB0000000000001467 /* HeliosHasherTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001466 /* HeliosHasherTests.swift */; };
 		TB0000000000001469 /* NetworkSmokeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001468 /* NetworkSmokeTests.swift */; };
 		TB000000000000146B /* P30RenderingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000146A /* P30RenderingTests.swift */; };
-		TB000000000000146D /* ProtocolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000146C /* ProtocolTests.swift */; };
+		TB000000000000146D /* P31FeedSummaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000146C /* P31FeedSummaryTests.swift */; };
+		TB000000000000146F /* ProtocolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000146E /* ProtocolTests.swift */; };
 		TB0000000000001001 /* libSwiftProtobufCore.a in Frameworks */ = {isa = PBXBuildFile; fileRef = AA1000000000000000000027 /* libSwiftProtobufCore.a */; };
 /* End PBXBuildFile section */
 
@@ -1142,7 +1143,8 @@
 		TB0000000000001466 /* HeliosHasherTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "HeliosHasherTests.swift"; path = "Tests/TiebaLiteTests/HeliosHasherTests.swift"; sourceTree = "<group>"; };
 		TB0000000000001468 /* NetworkSmokeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NetworkSmokeTests.swift"; path = "Tests/TiebaLiteTests/NetworkSmokeTests.swift"; sourceTree = "<group>"; };
 		TB000000000000146A /* P30RenderingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "P30RenderingTests.swift"; path = "Tests/TiebaLiteTests/P30RenderingTests.swift"; sourceTree = "<group>"; };
-		TB000000000000146C /* ProtocolTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ProtocolTests.swift"; path = "Tests/TiebaLiteTests/ProtocolTests.swift"; sourceTree = "<group>"; };
+		TB000000000000146C /* P31FeedSummaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "P31FeedSummaryTests.swift"; path = "Tests/TiebaLiteTests/P31FeedSummaryTests.swift"; sourceTree = "<group>"; };
+		TB000000000000146E /* ProtocolTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ProtocolTests.swift"; path = "Tests/TiebaLiteTests/ProtocolTests.swift"; sourceTree = "<group>"; };
 		AA1000000000000000000009 /* TiebaLite.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TiebaLite.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA1000000000000000000019 /* TiebaLiteTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TiebaLiteTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA1000000000000000000027 /* libSwiftProtobufCore.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libSwiftProtobufCore.a; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -1762,7 +1764,8 @@
 				TB0000000000001466 /* HeliosHasherTests.swift */,
 				TB0000000000001468 /* NetworkSmokeTests.swift */,
 				TB000000000000146A /* P30RenderingTests.swift */,
-				TB000000000000146C /* ProtocolTests.swift */,
+				TB000000000000146C /* P31FeedSummaryTests.swift */,
+				TB000000000000146E /* ProtocolTests.swift */,
 			);
 			sourceTree = "<group>";
 		};
@@ -2409,6 +2412,7 @@
 				TB0000000000001469,
 				TB000000000000146B,
 				TB000000000000146D,
+				TB000000000000146F,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

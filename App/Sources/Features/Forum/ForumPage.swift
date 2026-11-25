@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Observation
 
 /// 吧页（对应 Android `ForumPage`）：吧信息 + 帖子列表（最新/精华）+ 签到
 @MainActor
@@ -20,9 +21,9 @@ struct ForumPage: View {
     /// 关注确认取关弹窗
     @State private var showUnfollowConfirm = false
     @State private var isTogglingLike = false
-    @State private var scrollToTop = 0
-    @State private var reloadTrigger = 0
-    @State private var headerOffsets: [ForumTab: CGFloat] = [:]
+    @State private var headerOffset: CGFloat = 0
+    @State private var latestFeed = ForumFeedState()
+    @State private var goodFeed = ForumFeedState()
     @State private var toast: String?
     @State private var showNewPost = false
     @State private var forumDetailRoute = false
@@ -33,22 +34,17 @@ struct ForumPage: View {
 
     private var animatedTab: Binding<ForumTab> {
         Binding(get: { tab }, set: { value in
-            withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { tab = value }
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { tab = value }
         })
     }
 
     private var titleOpacity: Double {
-        Double(min(1, max(0, (-(headerOffsets[tab] ?? 0) - 48) / 64)))
+        Double(min(1, max(0, (-headerOffset - 48) / 64)))
     }
 
     var body: some View {
-        TabView(selection: animatedTab) {
-            forumFeed(.latest, sort: latestSort).tag(ForumTab.latest)
-            forumFeed(.good, sort: 0).tag(ForumTab.good)
-        }
-        .tabViewStyle(.page(indexDisplayMode: .never))
-        .nativePagingNavigation()
-        .background(CommunityDesign.background)
+        forumFeed
+        .background(Color(.systemBackground))
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
@@ -146,39 +142,18 @@ struct ForumPage: View {
         }
         .navigationDestination(isPresented: $forumDetailRoute) {
             ForumDetailPage(forumId: forum?.id ?? 0, forumName: forumName)
+                .toolbar(.hidden, for: .tabBar)
         }
         .navigationDestination(isPresented: Binding(get: { generalTabRoute != nil },
                                                     set: { if !$0 { generalTabRoute = nil } })) {
             if let tab = generalTabRoute {
                 GeneralTabListPage(forumId: forum?.id ?? 0, forumName: forumName, tab: tab)
+                    .toolbar(.hidden, for: .tabBar)
             }
         }
         .sheet(isPresented: $showNewPost) {
             ReplySheet(threadId: 0, forumId: forum?.id ?? 0, forumName: forumName,
                        threadTitle: "")
-        }
-        .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) {
-            if prefs.forumFabFunction != .hidden && (prefs.forumFabFunction != .post || canPost) {
-                Button {
-                    switch prefs.forumFabFunction {
-                    case .post: showNewPost = true
-                    case .refresh:
-                        scrollToTop += 1
-                        reloadTrigger += 1
-                    case .top: scrollToTop += 1
-                    case .hidden: break
-                    }
-                } label: {
-                    Image(systemName: prefs.forumFabFunction.icon)
-                        .font(.title3)
-                        .frame(width: 44, height: 44)
-                }
-                .buttonBorderShape(.circle)
-                .floatingButtonStyle(prominent: prefs.forumFabFunction == .post)
-                .accessibilityLabel(prefs.forumFabFunction.label)
-                .padding(.trailing, 20)
-                .padding(.bottom, 12)
-            }
         }
         .toast($toast)
     }
@@ -187,17 +162,17 @@ struct ForumPage: View {
         appState.isLoggedIn && !prefs.safeMode && (forum?.id ?? 0) > 0
     }
 
-    private func forumFeed(_ feedTab: ForumTab, sort: Int) -> some View {
-        ForumThreadFeed(forumName: forumName, isGood: feedTab == .good, sort: sort,
-                        isSelected: tab == feedTab, scrollToTop: scrollToTop,
-                        reloadTrigger: reloadTrigger, header: { forumHeader },
+    private var forumFeed: some View {
+        ForumThreadFeed(forumName: forumName, isGood: tab == .good,
+                        sort: tab == .latest ? latestSort : 0,
+                        state: tab == .latest ? latestFeed : goodFeed,
+                        header: { forumHeader },
                         filters: { forumFilter }, onData: { data in
-            guard tab == feedTab else { return }
             forum = data.forum
             generalTabs = data.navTabInfo.tab.filter { $0.isGeneralTab == 1 }
         }, onHeaderOffset: { offset in
             let bounded = min(-48, max(-112, offset))
-            if headerOffsets[feedTab] != bounded { headerOffsets[feedTab] = bounded }
+            if headerOffset != bounded { headerOffset = bounded }
         })
     }
 
@@ -209,7 +184,7 @@ struct ForumPage: View {
         .pickerStyle(.segmented)
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .background(CommunityDesign.background)
+        .background(Color(.systemBackground))
     }
 
     private var forumHeader: some View {
@@ -241,10 +216,7 @@ struct ForumPage: View {
         }
         .padding(CommunityDesign.cardInset)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(CommunityDesign.surface,
-                    in: RoundedRectangle(cornerRadius: CommunityDesign.cardRadius, style: .continuous))
-        .padding(.horizontal, CommunityDesign.horizontalInset)
-        .padding(.top, 12)
+        .background(Color(.systemBackground))
     }
 
     /// 头部主按钮：对齐 Android ForumPage.kt:290-310 三态
@@ -378,15 +350,39 @@ private struct ForumScrollObserver: ViewModifier {
     }
 }
 
-/// Each page owns its list and scroll view so changing tabs preserves the reader's position.
+/// Retained by ForumPage so changing the active segment does not discard either cursor.
+@MainActor
+@Observable
+private final class ForumFeedState {
+    var threads: [Tieba_ThreadInfo] = []
+    var isLoading = false
+    var isLoadingMore = false
+    var errorText: String?
+    var paginationError: String?
+    var cursor = QueryPageCursor<Int>()
+    var requests = RequestGeneration()
+    var loadedAccountUID = ""
+
+    func prepare(accountUID: String) {
+        guard loadedAccountUID != accountUID else { return }
+        _ = requests.begin()
+        threads = []
+        cursor = QueryPageCursor()
+        errorText = nil
+        paginationError = nil
+        isLoading = false
+        isLoadingMore = false
+        loadedAccountUID = accountUID
+    }
+}
+
+/// One native vertical scroll view owns the header, pinned filter and active feed.
 @MainActor
 private struct ForumThreadFeed<Header: View, Filters: View>: View {
     let forumName: String
     let isGood: Bool
     let sort: Int
-    let isSelected: Bool
-    let scrollToTop: Int
-    let reloadTrigger: Int
+    let state: ForumFeedState
     @ViewBuilder let header: () -> Header
     @ViewBuilder let filters: () -> Filters
     let onData: (Tieba_FrsPage_FrsPageResponseData) -> Void
@@ -394,65 +390,39 @@ private struct ForumThreadFeed<Header: View, Filters: View>: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var appState: AppState
-    @State private var threads: [Tieba_ThreadInfo] = []
-    @State private var isLoading = false
-    @State private var isLoadingMore = false
-    @State private var errorText: String?
-    @State private var paginationError: String?
-    @State private var cursor = QueryPageCursor<Int>()
-    @State private var requests = RequestGeneration()
-    @State private var loadedAccountUID = ""
-
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(spacing: 12, pinnedViews: [.sectionHeaders]) {
-                    header()
-                        .id("forum-list-top")
-                    Section {
-                        feedContent
-                    } header: {
-                        filters()
-                    }
-                }
-                .padding(.bottom, 12)
-                .background {
-                    GeometryReader { geometry in
-                        Color.clear.preference(key: ForumHeaderOffsetKey.self,
-                            value: geometry.frame(in: .named("forum-scroll")).minY)
-                    }
+        ScrollView {
+            LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+                header()
+                Section {
+                    feedContent
+                } header: {
+                    filters()
                 }
             }
-            .coordinateSpace(name: "forum-scroll")
-            .floatingScrollEdge([.top, .bottom])
-            .refreshable { await load(refresh: true) }
-            .modifier(ForumScrollObserver(onOffset: onHeaderOffset))
-            .onChange(of: scrollToTop) { _, _ in
-                guard isSelected else { return }
-                withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) {
-                    proxy.scrollTo("forum-list-top", anchor: .top)
+            .background {
+                GeometryReader { geometry in
+                    Color.clear.preference(key: ForumHeaderOffsetKey.self,
+                        value: geometry.frame(in: .named("forum-scroll")).minY)
                 }
-            }
-            .onChange(of: reloadTrigger) { _, _ in
-                guard isSelected else { return }
-                Task { await load(refresh: true) }
             }
         }
-        .task(id: "\(appState.account?.uid ?? "guest")/\(sort)") {
-            let uid = appState.account?.uid ?? "guest"
-            if loadedAccountUID != uid {
-                threads = []
-                cursor = QueryPageCursor()
-                loadedAccountUID = uid
-            }
-            if cursor.query != sort { await load(refresh: true) }
+        .background(Color(.systemBackground))
+        .coordinateSpace(name: "forum-scroll")
+        .scrollBounceBehavior(.always, axes: .vertical)
+        .floatingScrollEdge(.vertical)
+        .refreshable { await load(refresh: true) }
+        .modifier(ForumScrollObserver(onOffset: onHeaderOffset))
+        .task(id: "\(appState.account?.uid ?? "guest")/\(isGood)/\(sort)") {
+            state.prepare(accountUID: appState.account?.uid ?? "guest")
+            if state.cursor.query != sort { await load(refresh: true) }
         }
     }
 
     @ViewBuilder
     private var feedContent: some View {
-        if cursor.query != sort {
-            if let errorText, !isLoading {
+        if state.cursor.query != sort {
+            if let errorText = state.errorText, !state.isLoading {
                 UnavailableView(title: "加载失败", systemImage: "wifi.exclamationmark",
                                 description: errorText, retry: { Task { await load(refresh: true) } })
                     .frame(minHeight: 240)
@@ -460,79 +430,81 @@ private struct ForumThreadFeed<Header: View, Filters: View>: View {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 240)
             }
         } else {
-            if errorText != nil {
+            if state.errorText != nil {
                 Button("刷新失败，重试") { Task { await load(refresh: true) } }
                     .font(.footnote)
                     .padding(12)
             }
-            if threads.isEmpty, !isLoading {
+            if state.threads.isEmpty, !state.isLoading {
                 ContentUnavailableView("暂无帖子", systemImage: "text.bubble",
                                        description: Text(isGood ? "本吧暂时没有精华帖" : "稍后再来看看吧"))
             }
-            ThreadListView(threads: threads)
-            if !isLoading, let next = cursor.nextPage(for: sort) {
-                if paginationError != nil {
+            ThreadListView(threads: state.threads)
+            if !state.isLoading, let next = state.cursor.nextPage(for: sort) {
+                if state.paginationError != nil {
                     Button("加载下一页失败，重试") { Task { await load(refresh: false) } }
                         .font(.footnote)
                         .padding(16)
-                        .disabled(isLoadingMore)
+                        .disabled(state.isLoadingMore)
                 } else {
                     ProgressView()
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 16)
-                        .task(id: next) { await load(refresh: false) }
+                        .task(id: "\(appState.account?.uid ?? "guest")/\(isGood)/\(sort)/\(next)") {
+                            await load(refresh: false)
+                        }
                 }
             }
         }
     }
 
     private func load(refresh: Bool) async {
-        guard !Task.isCancelled, refresh || (!isLoading && !isLoadingMore) else { return }
+        guard !Task.isCancelled, refresh || (!state.isLoading && !state.isLoadingMore) else { return }
         let requestedSort = sort
         let uid = appState.account?.uid
         let page: Int
         if refresh {
             page = 1
-            isLoading = true
-            isLoadingMore = false
-            errorText = nil
-            paginationError = nil
+            state.isLoading = true
+            state.isLoadingMore = false
+            state.errorText = nil
+            state.paginationError = nil
         } else {
-            guard let next = cursor.nextPage(for: requestedSort) else { return }
+            guard let next = state.cursor.nextPage(for: requestedSort) else { return }
             page = next
-            isLoadingMore = true
+            state.isLoadingMore = true
         }
-        let generation = requests.begin()
+        let generation = state.requests.begin()
         defer {
-            if requests.isCurrent(generation) {
-                isLoading = false
-                isLoadingMore = false
+            if state.requests.isCurrent(generation) {
+                state.isLoading = false
+                state.isLoadingMore = false
             }
         }
         do {
             let data = try await TiebaEndpoints.frsPage(
                 client: .shared, forumName: forumName, page: page,
                 sortType: requestedSort, isGood: isGood, goodClassifyId: isGood ? 0 : nil)
-            guard !Task.isCancelled, requests.isCurrent(generation), sort == requestedSort,
+            guard !Task.isCancelled, state.requests.isCurrent(generation), sort == requestedSort,
                   appState.account?.uid == uid else { return }
             var incoming = data.threadList.filter { !$0.isLive }
             incoming.resolveAuthors(AuthorResolver.map(data.userList))
-            let prior = refresh ? [] : threads
-            withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) {
-                threads = prior + uniqueItems(incoming, existingIDs: Set(prior.map(\.tid)), id: \.tid)
-                cursor.commit(query: requestedSort, page: page, hasMore: data.page.hasMore_p != 0)
+            let prior = refresh ? [] : state.threads
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) {
+                state.threads = prior + uniqueItems(incoming, existingIDs: Set(prior.map(\.tid)), id: \.tid)
+                state.cursor.commit(query: requestedSort, page: page, hasMore: data.page.hasMore_p != 0)
             }
-            paginationError = nil
+            state.paginationError = nil
             onData(data)
             if refresh {
                 HistoryStore.record(type: 1, id: forumName, title: forumName,
                                     subtitle: "", avatar: data.forum.avatar)
             }
         } catch {
-            guard !Task.isCancelled, requests.isCurrent(generation), sort == requestedSort,
+            guard !Task.isCancelled, state.requests.isCurrent(generation), sort == requestedSort,
                   appState.account?.uid == uid else { return }
-            if refresh { errorText = error.localizedDescription }
-            else { paginationError = error.localizedDescription }
+            if refresh { state.errorText = error.localizedDescription }
+            else { state.paginationError = error.localizedDescription }
         }
     }
 }

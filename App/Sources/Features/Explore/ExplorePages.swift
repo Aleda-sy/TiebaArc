@@ -242,7 +242,9 @@ struct HomeFeedPage: View {
                 }
                 if likeForums.isEmpty { await load() }
             }
-            .navigationDestination(item: $selectedForum) { ForumPage(forumName: $0) }
+            .navigationDestination(item: $selectedForum) {
+                ForumPage(forumName: $0).toolbar(.hidden, for: .tabBar)
+            }
     }
 
     /// 吧行（单列）：行内跳转用 NavigationLink(value:)——依赖所在栈已注册的
@@ -592,76 +594,68 @@ struct HistoryPageView: View {
     }
 
     var body: some View {
-        Group {
-            Group {
-                if items.isEmpty {
-                    UnavailableView(title: "暂无浏览记录", systemImage: "clock.arrow.circlepath",
-                                    description: "浏览过的帖子与贴吧会显示在这里")
-                } else {
-                    VStack(spacing: 0) {
-                        Picker("记录", selection: Binding(get: { tab }, set: { value in
-                            withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { tab = value }
-                        })) {
-                            ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                        }
-                        .pickerStyle(.segmented)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        TabView(selection: $tab) {
-                            historyList(for: .thread).tag(Tab.thread)
-                            historyList(for: .forum).tag(Tab.forum)
-                        }
-                        .tabViewStyle(.page(indexDisplayMode: .never))
-                        .nativePagingNavigation()
-                    }
-                }
+        VStack(spacing: 0) {
+            Picker("记录", selection: Binding(get: { tab }, set: { value in
+                withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { tab = value }
+            })) {
+                ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
-            .navigationTitle("浏览历史")
-            .toolbar(.hidden, for: .tabBar)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("清空", role: .destructive) {
-                        HistoryStore.clear()
-                        items = []
-                    }
-                }
-            }
-            .onAppear { items = HistoryStore.all() }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            historyList(for: tab)
         }
+        .background(Color(.systemBackground).ignoresSafeArea())
+        .navigationTitle("浏览历史")
+        .toolbar(.hidden, for: .tabBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("清空", role: .destructive) {
+                    HistoryStore.clear()
+                    items = []
+                }
+                .disabled(items.isEmpty)
+            }
+        }
+        .onAppear { items = HistoryStore.all() }
     }
 
     @ViewBuilder
     private func historyList(for selectedTab: Tab) -> some View {
         let groups = grouped(for: selectedTab)
-        if groups.isEmpty {
-            UnavailableView(title: "暂无记录", systemImage: "clock.arrow.circlepath")
-        } else {
-            List {
-                ForEach(groups, id: \.header) { group in
-                    Section(group.header) {
-                        ForEach(Array(group.items.enumerated()), id: \.offset) { _, item in
-                            row(item)
-                                .contextMenu {
-                                    Button(role: .destructive) {
-                                        HistoryStore.remove(type: item.type, id: item.id)
-                                        items = HistoryStore.all()
-                                    } label: {
-                                        Label("删除", systemImage: "trash")
-                                    }
+        List {
+            if groups.isEmpty {
+                UnavailableView(title: "暂无记录", systemImage: "clock.arrow.circlepath")
+                    .listRowSeparator(.hidden)
+            }
+            ForEach(groups, id: \.header) { group in
+                Section(group.header) {
+                    ForEach(Array(group.items.enumerated()), id: \.offset) { _, item in
+                        row(item)
+                            .contextMenu {
+                                Button(role: .destructive) {
+                                    HistoryStore.remove(type: item.type, id: item.id)
+                                    items = HistoryStore.all()
+                                } label: {
+                                    Label("删除", systemImage: "trash")
                                 }
-                        }
-                        .onDelete { offsets in
-                            for index in offsets where group.items.indices.contains(index) {
-                                let item = group.items[index]
-                                HistoryStore.remove(type: item.type, id: item.id)
                             }
-                            items = HistoryStore.all()
+                    }
+                    .onDelete { offsets in
+                        for index in offsets where group.items.indices.contains(index) {
+                            let item = group.items[index]
+                            HistoryStore.remove(type: item.type, id: item.id)
                         }
+                        items = HistoryStore.all()
                     }
                 }
             }
-            .listStyle(.insetGrouped)
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .scrollBounceBehavior(.always, axes: .vertical)
+        .floatingScrollEdge(.vertical)
+        .refreshable { items = HistoryStore.all() }
     }
 
     @ViewBuilder

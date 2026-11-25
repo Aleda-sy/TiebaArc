@@ -6,13 +6,14 @@ struct ProfileView: View {
     @EnvironmentObject var appState: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showLogin = false
+    @State private var showSettings = false
     @State private var profile: Tieba_Profile_ProfileResponseData?
     @State private var profileUID: String?
     @State private var requestGeneration = RequestGeneration()
 
     private enum Destination: Hashable {
         case following(uid: Int64, isFollow: Bool)
-        case forums, edit, settings, service, about
+        case forums, edit, service, about
     }
 
     var body: some View {
@@ -60,7 +61,7 @@ struct ProfileView: View {
                 }
 
                 Section {
-                    NavigationLink(value: Destination.settings) {
+                    Button { showSettings = true } label: {
                         rowLabel("设置", icon: "gearshape", color: .secondary)
                     }
                     NavigationLink(value: Destination.service) {
@@ -91,6 +92,7 @@ struct ProfileView: View {
                     .toolbar(.hidden, for: .tabBar)
             }
             .sheet(isPresented: $showLogin) { LoginView() }
+            .sheet(isPresented: $showSettings) { ProfileSettingsSheet() }
             .refreshable { await loadProfile() }
             .task(id: appState.account?.uid) { await loadProfile() }
             .onChange(of: appState.account?.uid) { _, _ in path = NavigationPath() }
@@ -145,7 +147,7 @@ struct ProfileView: View {
             }
             .buttonStyle(.plain)
         }
-        .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: profileUID)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: profileUID)
     }
 
     private var loginHeader: some View {
@@ -195,7 +197,6 @@ struct ProfileView: View {
         case let .following(uid, isFollow): FollowListView(isFollow: isFollow, uid: uid)
         case .forums: MyForumsView()
         case .edit: EditProfilePage()
-        case .settings: SettingsView()
         case .service:
             WebViewPage(url: URL(string: "https://tieba.baidu.com/mo/q/service/pages/index")!)
         case .about: AboutView()
@@ -346,5 +347,23 @@ struct MyForumsView: View {
                                   avatar: f.avatar ?? ""))
         }
         return list
+    }
+}
+
+private struct ProfileSettingsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            SettingsView()
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button { dismiss() } label: {
+                            Image(systemName: "xmark")
+                        }
+                        .accessibilityLabel("关闭设置")
+                    }
+                }
+        }
     }
 }

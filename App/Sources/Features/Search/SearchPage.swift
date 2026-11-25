@@ -33,7 +33,7 @@ struct SearchPage: View {
 
     private var selectedScope: Binding<Scope> {
         Binding(get: { scope }, set: { value in
-            withAnimation(CommunityDesign.animation(reduceMotion: reduceMotion)) { scope = value }
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { scope = value }
         })
     }
 
@@ -72,7 +72,7 @@ struct SearchPage: View {
         .navigationTitle("搜索")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
-        .background(CommunityDesign.background)
+        .background(Color(.systemBackground).ignoresSafeArea())
         .task(id: query) { await search(useCache: true) }
         .task(id: suggestionQuery) { await loadSuggestions() }
         .onAppear { history = SearchStore.all() }
@@ -81,7 +81,7 @@ struct SearchPage: View {
     private var searchBar: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("搜索\(scope.rawValue)", text: $keyword)
+            TextField(scope == .user ? "搜索用户昵称或输入 UID" : "搜索\(scope.rawValue)", text: $keyword)
                 .textFieldStyle(.plain)
                 .submitLabel(.search)
                 .autocorrectionDisabled()
@@ -105,7 +105,7 @@ struct SearchPage: View {
             }
         }
         .padding(10)
-        .background(CommunityDesign.surface, in: RoundedRectangle(cornerRadius: 12))
+        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
     }
@@ -165,52 +165,42 @@ struct SearchPage: View {
     }
 
     private var content: some View {
-        TabView(selection: selectedScope) {
-            ForEach(Scope.allCases, id: \.self) { resultScope in
-                resultList(resultScope)
-                    .overlay {
-                        if resultScope == scope { searchOverlay }
-                    }
-                    .tag(resultScope)
-            }
-        }
-        .tabViewStyle(.page(indexDisplayMode: .never))
-        .nativePagingNavigation()
-        .animation(CommunityDesign.animation(reduceMotion: reduceMotion), value: isSearching)
+        resultList(scope)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: scope)
     }
 
     @ViewBuilder
-    private var searchOverlay: some View {
-        if isSearching || (query != nil && displayedQuery != query) {
-            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(CommunityDesign.background)
-                .allowsHitTesting(false)
-        } else if let err = errorText, resultsEmpty {
-            VStack(spacing: 0) {
-                historySection
-                UnavailableView(title: "搜索失败", systemImage: "magnifyingglass", description: err,
-                                retry: { Task { await search() } })
+    private var searchStatus: some View {
+        if scope == .user, let uid = Int64(keyword.trimmingCharacters(in: .whitespacesAndNewlines)), uid > 0 {
+            NavigationLink(value: AppRoute.user(uid: uid)) {
+                Label("查看 UID \(uid) 的个人主页", systemImage: "person.crop.circle.badge.magnifyingglass")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.vertical, 14)
             }
+        }
+        if isSearching || (query != nil && displayedQuery != query) {
+            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 24)
+        } else if let err = errorText, resultsEmpty {
+            historySection
+            UnavailableView(title: "搜索失败", systemImage: "magnifyingglass", description: err,
+                            retry: { Task { await search() } })
         } else if !suggestions.isEmpty && resultsEmpty {
-            List(suggestions, id: \.self) { s in
+            ForEach(suggestions, id: \.self) { s in
                 Button {
                     keyword = s
                     suggestions = []
                     submit()
                 } label: {
-                    Label(s, systemImage: "magnifyingglass").foregroundStyle(.primary)
+                    Label(s, systemImage: "magnifyingglass")
+                        .foregroundStyle(.primary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16).padding(.vertical, 14)
                 }
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .background(CommunityDesign.background)
         } else if resultsEmpty {
-            ScrollView {
-                historySection
-                UnavailableView(title: query == nil ? "输入关键词开始搜索" : "未找到结果",
-                                systemImage: "magnifyingglass")
-            }
-            .background(CommunityDesign.background)
+            historySection
+            UnavailableView(title: query == nil ? "输入关键词开始搜索" : "未找到结果",
+                            systemImage: "magnifyingglass")
         }
     }
 
@@ -226,7 +216,8 @@ struct SearchPage: View {
     private func resultList(_ resultScope: Scope) -> some View {
         ScrollView {
             LazyVStack(spacing: 0) {
-                if resultScope == scope, errorText != nil {
+                searchStatus
+                if resultScope == scope, errorText != nil, !resultsEmpty {
                     Button("刷新失败，重试") { Task { await search() } }.padding(12)
                 }
                 switch resultScope {
@@ -311,7 +302,7 @@ struct SearchPage: View {
                         Divider().padding(.leading, 16)
                     }
                 }
-                if resultScope == scope, let query, query.scope == .thread, let next = cursor.nextPage(for: query) {
+                if !isSearching, resultScope == scope, let query, query.scope == .thread, let next = cursor.nextPage(for: query) {
                     if paginationFailed {
                         Button("加载下一页失败，重试") { Task { await loadMore() } }
                             .font(.footnote).padding(16).disabled(isLoadingMore)
@@ -322,8 +313,9 @@ struct SearchPage: View {
                 }
             }
         }
-        .background(CommunityDesign.surface)
-        .floatingScrollEdge([.top, .bottom])
+        .background(Color(.systemBackground))
+        .scrollBounceBehavior(.always, axes: .vertical)
+        .floatingScrollEdge(.vertical)
         .refreshable { await search() }
     }
 
