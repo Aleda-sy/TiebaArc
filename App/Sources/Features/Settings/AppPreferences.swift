@@ -1,0 +1,194 @@
+import SwiftUI
+import Combine
+
+/// 应用设置（对应 Android `AppPreferencesUtils` 的 iOS 版）。
+/// UserDefaults 持久化；键名尽量与 Android 对齐，便于对照。
+@MainActor
+final class AppPreferences: ObservableObject {
+    static let shared = AppPreferences()
+
+    private let d = UserDefaults.standard
+
+    // MARK: - 主题
+    @Published var theme: String { didSet { d.set(theme, forKey: "theme") } }
+    @Published var darkTheme: String { didSet { d.set(darkTheme, forKey: "dark_theme") } }
+    @Published var followSystemNight: Bool { didSet { d.set(followSystemNight, forKey: "follow_system_night") } }
+    @Published var customPrimaryColor: String { didSet { d.set(customPrimaryColor, forKey: "custom_primary_color") } }
+
+    // MARK: - 外观/阅读
+    @Published var fontScale: Double { didSet { d.set(fontScale, forKey: "fontScale") } }
+    @Published var hideMedia: Bool { didSet { d.set(hideMedia, forKey: "hideMedia") } }
+    @Published var imageDarkenWhenNightMode: Bool { didSet { d.set(imageDarkenWhenNightMode, forKey: "imageDarkenWhenNightMode") } }
+    @Published var listSingle: Bool { didSet { d.set(listSingle, forKey: "listSingle") } }
+
+    // MARK: - 行为
+    @Published var safeMode: Bool { didSet { d.set(safeMode, forKey: "safeMode") } }
+    @Published var incognitoMode: Bool { didSet { d.set(incognitoMode, forKey: "incognitoMode") } }
+    @Published var hideBlockedContent: Bool { didSet { d.set(hideBlockedContent, forKey: "hideBlockedContent") } }
+    @Published var blockVideo: Bool { didSet { d.set(blockVideo, forKey: "blockVideo") } }
+    @Published var hideExplore: Bool { didSet { d.set(hideExplore, forKey: "hideExplore") } }
+    @Published var hideForumIntroAndStat: Bool { didSet { d.set(hideForumIntroAndStat, forKey: "hideForumIntroAndStat") } }
+    @Published var forumFabFunction: ForumFabFunction { didSet { d.set(forumFabFunction.rawValue, forKey: "forumFabFunction") } }
+    @Published var showBothUsernameAndNickname: Bool { didSet { d.set(showBothUsernameAndNickname, forKey: "show_both_username_and_nickname") } }
+    @Published var showExperimentalFeatures: Bool { didSet { d.set(showExperimentalFeatures, forKey: "showExperimentalFeatures") } }
+    @Published var littleTail: String { didSet { d.set(littleTail, forKey: "little_tail") } }
+
+    // MARK: - 一键签到
+    @Published var autoSign: Bool { didSet { d.set(autoSign, forKey: "auto_sign") } }
+    @Published var autoSignTime: String { didSet { d.set(autoSignTime, forKey: "auto_sign_time") } }
+    @Published var oksignSlowMode: Bool { didSet { d.set(oksignSlowMode, forKey: "oksign_slow_mode") } }
+    @Published var oksignUseOfficialOksign: Bool { didSet { d.set(oksignUseOfficialOksign, forKey: "oksign_use_official_oksign") } }
+    @Published var oksignFailAutoStop: Bool { didSet { d.set(oksignFailAutoStop, forKey: "oksign_fail_auto_stop") } }
+    @Published var signDay: Int { didSet { d.set(signDay, forKey: "sign_day") } }
+
+    // MARK: - 使用习惯（对齐 Android HabitSettingsPage）
+    /// 图片加载：0 智能加载 / 1 全部原图 / 2 全部不加载
+    @Published var imageLoadMode: Int { didSet { d.set(imageLoadMode, forKey: "image_load_mode") } }
+    /// 图片水印：0 无 / 1 用户名 / 2 吧名
+    @Published var watermarkType: Int { didSet { d.set(watermarkType, forKey: "watermark_type") } }
+    /// 进吧页吧列表排序：0 热度 / 1 发帖时间 / 2 等级 / 3 名称
+    @Published var homeForumSort: Int { didSet { d.set(homeForumSort, forKey: "home_forum_sort") } }
+    @Published var showRecentForums: Bool { didSet { d.set(showRecentForums, forKey: "show_recent_forums") } }
+    /// 进吧页吧列表两列显示（用户要求：给个开关做成两列）
+    @Published var forumTwoColumn: Bool { didSet { d.set(forumTwoColumn, forKey: "forum_two_column") } }
+    /// 进吧页自定义置顶吧（有序：最新置顶在最前；Published 保证置顶后列表即时重排）
+    @Published var pinnedForums: [String] { didSet { d.set(pinnedForums, forKey: "tieba.pinnedForums") } }
+
+    func isPinnedForum(_ name: String) -> Bool { pinnedForums.contains(name) }
+    func togglePinnedForum(_ name: String) {
+        var list = pinnedForums
+        if let idx = list.firstIndex(of: name) {
+            list.remove(at: idx)
+        } else {
+            list.insert(name, at: 0)
+        }
+        pinnedForums = list
+    }
+    /// 启动首选页：0 发现 / 1 进吧 / 2 通知
+    @Published var startPage: Int { didSet { d.set(startPage, forKey: "start_page") } }
+    @Published var storeAutoLz: Bool { didSet { d.set(storeAutoLz, forKey: "store_auto_lz") } }
+    @Published var storeAutoDesc: Bool { didSet { d.set(storeAutoDesc, forKey: "store_auto_desc") } }
+    @Published var showFollowedOnly: Bool { didSet { d.set(showFollowedOnly, forKey: "showFollowedOnly") } }
+
+    private init() {
+        theme = d.string(forKey: "theme") ?? "tieba"
+        darkTheme = d.string(forKey: "dark_theme") ?? "grey_dark"
+        followSystemNight = d.object(forKey: "follow_system_night") as? Bool ?? true
+        customPrimaryColor = d.string(forKey: "custom_primary_color") ?? ""
+        fontScale = d.object(forKey: "fontScale") as? Double ?? 1.0
+        hideMedia = d.object(forKey: "hideMedia") as? Bool ?? false
+        imageDarkenWhenNightMode = d.object(forKey: "imageDarkenWhenNightMode") as? Bool ?? true
+        listSingle = d.object(forKey: "listSingle") as? Bool ?? false
+        safeMode = d.object(forKey: "safeMode") as? Bool ?? true
+        incognitoMode = d.object(forKey: "incognitoMode") as? Bool ?? false
+        hideBlockedContent = d.object(forKey: "hideBlockedContent") as? Bool ?? false
+        blockVideo = d.object(forKey: "blockVideo") as? Bool ?? false
+        hideExplore = d.bool(forKey: "hideExplore")
+        hideForumIntroAndStat = d.bool(forKey: "hideForumIntroAndStat")
+        forumFabFunction = ForumFabFunction(rawValue: d.string(forKey: "forumFabFunction") ?? "") ?? .post
+        showBothUsernameAndNickname = d.bool(forKey: "show_both_username_and_nickname")
+        showExperimentalFeatures = d.object(forKey: "showExperimentalFeatures") as? Bool ?? false
+        littleTail = d.string(forKey: "little_tail") ?? ""
+        autoSign = d.object(forKey: "auto_sign") as? Bool ?? false
+        autoSignTime = d.string(forKey: "auto_sign_time") ?? "09:00"
+        oksignSlowMode = d.object(forKey: "oksign_slow_mode") as? Bool ?? true
+        oksignUseOfficialOksign = d.object(forKey: "oksign_use_official_oksign") as? Bool ?? true
+        oksignFailAutoStop = d.object(forKey: "oksign_fail_auto_stop") as? Bool ?? true
+        signDay = d.object(forKey: "sign_day") as? Int ?? -1
+        imageLoadMode = d.object(forKey: "image_load_mode") as? Int ?? 0
+        watermarkType = d.object(forKey: "watermark_type") as? Int ?? 0
+        homeForumSort = d.object(forKey: "home_forum_sort") as? Int ?? 0
+        showRecentForums = d.object(forKey: "show_recent_forums") as? Bool ?? true
+        forumTwoColumn = d.object(forKey: "forum_two_column") as? Bool ?? false
+        pinnedForums = d.stringArray(forKey: "tieba.pinnedForums") ?? []
+        startPage = d.object(forKey: "start_page") as? Int ?? 0
+        storeAutoLz = d.object(forKey: "store_auto_lz") as? Bool ?? false
+        storeAutoDesc = d.object(forKey: "store_auto_desc") as? Bool ?? false
+        showFollowedOnly = d.object(forKey: "showFollowedOnly") as? Bool
+            ?? d.bool(forKey: "only_recommend_followed")
+    }
+}
+
+enum ForumFabFunction: String, CaseIterable {
+    case post, refresh, hidden = "hide", top = "back_to_top"
+
+    var label: String {
+        switch self {
+        case .post: return "发帖"
+        case .refresh: return "刷新"
+        case .hidden: return "隐藏"
+        case .top: return "返回顶部"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .post: return "square.and.pencil"
+        case .refresh: return "arrow.clockwise"
+        case .hidden: return ""
+        case .top: return "arrow.up.to.line"
+        }
+    }
+}
+
+func displayAccountName(username: String, nickname: String, showBoth: Bool) -> String {
+    guard !nickname.isEmpty else { return username }
+    guard showBoth, !username.isEmpty, username != nickname else { return nickname }
+    return "\(nickname) (@\(username))"
+}
+
+/// 主题枚举（对应 Android `ThemeUtil` 的 theme 字符串集合 + arrays.xml）
+enum AppTheme: String, CaseIterable, Identifiable {
+    case tieba, blue, black, pink, red, purple
+    case blueDark = "blue_dark"
+    case greyDark = "grey_dark"
+    case amoledDark = "amoled_dark"
+
+    var id: String { rawValue }
+    var displayName: String {
+        switch self {
+        case .tieba: return "深海蓝"
+        case .blue: return "清新蓝"
+        case .black: return "高级黑"
+        case .pink: return "少女粉"
+        case .red: return "新年红"
+        case .purple: return "星空紫"
+        case .blueDark: return "静谧蓝"
+        case .greyDark: return "深邃灰"
+        case .amoledDark: return "纯黑"
+        }
+    }
+    var isDark: Bool { rawValue.contains("dark") }
+    /// 主色（用于展示圆点；深色主题给近似色）
+    var primary: Color {
+        switch self {
+        // 对齐 Android colors.xml：tieba=#4477E0；浅色主题 tieba/blue 同值；
+        // 深色主题（blueDark/greyDark/amoledDark）primary 全部为贴吧蓝；
+        // pink=#FF9A9E、red=#C51100、purple=#512DA8、black=#000000
+        case .tieba: return Color(red: 0x44 / 255.0, green: 0x77 / 255.0, blue: 0xE0 / 255.0)
+        case .blue: return Color(red: 0x44 / 255.0, green: 0x77 / 255.0, blue: 0xE0 / 255.0)
+        case .black: return Color(red: 0, green: 0, blue: 0)
+        case .pink: return Color(red: 0xFF / 255.0, green: 0x9A / 255.0, blue: 0x9E / 255.0)
+        case .red: return Color(red: 0xC5 / 255.0, green: 0x11 / 255.0, blue: 0x00 / 255.0)
+        case .purple: return Color(red: 0x51 / 255.0, green: 0x2D / 255.0, blue: 0xA8 / 255.0)
+        case .blueDark: return Color(red: 0x44 / 255.0, green: 0x77 / 255.0, blue: 0xE0 / 255.0)
+        case .greyDark: return Color(red: 0x44 / 255.0, green: 0x77 / 255.0, blue: 0xE0 / 255.0)
+        case .amoledDark: return Color(red: 0x44 / 255.0, green: 0x77 / 255.0, blue: 0xE0 / 255.0)
+        }
+    }
+}
+
+/// 字体档位（对应 Android `AppFontSizeActivity` 的 6 档）
+enum FontScaleOption {
+    static let scales: [Double] = [0.80, 0.85, 0.90, 0.95, 1.00, 1.05, 1.10, 1.15, 1.20, 1.25, 1.30]
+    static let labels = ["小", "较小", "标准", "较大", "大", "特大"]
+
+    static func label(for scale: Double) -> String {
+        if scale < 0.88 { return labels[0] }
+        if scale < 0.98 { return labels[1] }
+        if scale <= 1.02 { return labels[2] }
+        if scale < 1.13 { return labels[3] }
+        if scale < 1.23 { return labels[4] }
+        return labels[5]
+    }
+}

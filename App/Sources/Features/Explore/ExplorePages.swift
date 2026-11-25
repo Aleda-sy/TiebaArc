@@ -1,0 +1,848 @@
+import SwiftUI
+
+// MARK: - 热榜页（对应 Android `HotPage`：/c/f/forum/hotThreadList?cmd=309661）
+
+struct HotPage: View {
+    @State private var threads: [Tieba_ThreadInfo] = []
+    @State private var isLoading = false
+    @State private var errorText: String?
+    @State private var path = NavigationPath()
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            Group {
+                if isLoading && threads.isEmpty {
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let err = errorText, threads.isEmpty {
+                    UnavailableView(title: "加载失败", systemImage: "flame",
+                                    description: err)
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(Array(threads.enumerated()), id: \.element.tid) { idx, t in
+                                HStack(alignment: .top, spacing: 12) {
+                                    Text("\(idx + 1)")
+                                        .font(.headline.monospacedDigit())
+                                        .foregroundStyle(idx < 3 ? Color.red : Color.secondary)
+                                        .frame(width: 24)
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        if t.title.isEmpty {
+                                            EmoticonText(text: t.abstractText, font: .subheadline,
+                                                         pointSize: 15, color: .primary, lineLimit: 2)
+                                        } else {
+                                            Text(t.title)
+                                                .font(.subheadline)
+                                                .lineLimit(2)
+                                                .multilineTextAlignment(.leading)
+                                        }
+                                        HStack(spacing: 8) {
+                                            if !t.forumName.isEmpty {
+                                                Text(t.forumName).font(.caption2).foregroundStyle(.blue)
+                                            }
+                                            Label(shortNum(Int64(t.agreeNum)), systemImage: "hand.thumbsup")
+                                                .font(.caption2).foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    Spacer()
+                                    // 封面固定右侧（对齐 Android 热榜卡片）
+                                    if let cover = t.mediaURLs.first ?? t.videoThumbnailURL {
+                                        RemoteImage(url: cover)
+                                            .frame(width: 84, height: 56)
+                                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                                    }
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 10)
+                                .contentShape(Rectangle())
+                                .onTapGesture {
+                                    path.append(AppRoute.thread(id: t.tid, title: t.title, forumId: t.forumID))
+                                }
+                                Divider().padding(.leading, 16)
+                            }
+                        }
+                    }
+                    .refreshable { await load() }
+                }
+            }
+            .navigationTitle("热榜")
+            .task { if threads.isEmpty { await load() } }
+            .navigationDestination(for: AppRoute.self) { RouteView(route: $0) }
+        }
+    }
+
+    private func load() async {
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            let data = try await TiebaExtraEndpoints.hotThreadList(client: .shared)
+            threads = data.threadInfo
+            errorText = nil
+        } catch {
+            errorText = error.localizedDescription
+        }
+    }
+}
+
+// MARK: - 关注动态页（对应 Android `ConcernPage`：/c/f/concern/userlike?cmd=309474）
+
+struct ConcernPage: View {
+    @State private var path = NavigationPath()
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            ConcernFeedView()
+                .navigationTitle("关注动态")
+                .bottomBarHidden()
+                .navigationDestination(for: AppRoute.self) { RouteView(route: $0) }
+        }
+    }
+}
+
+// MARK: - 进吧页（对应 Android `HomePage`：关注吧 + 浏览过的吧 + 推荐）
+
+struct HomeFeedPage: View {
+    @State private var likeForums: [Tieba_ForumRecommend_LikeForum] = []
+    @State private var historyForums: [Tieba_HistoryForumInfo] = []
+    @State private var isLoading = false
+    @State private var errorText: String?
+    @State private var path = NavigationPath()
+    @State private var toast: String?
+    @ObservedObject private var prefs = AppPreferences.shared
+
+    /// Android HomePage 排序：0 热度 / 1 发帖时间(按吧ID代理) / 2 等级 / 3 名称；
+    /// 自定义置顶优先且保持置顶先后顺序（Published 驱动即时重排）
+    private var sortedForums: [Tieba_ForumRecommend_LikeForum] {
+        var list = likeForums
+        switch prefs.homeForumSort {
+        case 1: list.sort { ($0.forumID, $1.forumName) > ($1.forumID, $0.forumName) }
+        case 2: list.sort { ($0.levelID, $1.forumName) > ($1.levelID, $0.forumName) }
+        case 3: list.sort { $0.forumName < $1.forumName }
+        default: break // 热度：保持服务端序
+        }
+        let pinned = prefs.pinnedForums
+        var pinnedList: [Tieba_ForumRecommend_LikeForum] = []
+        var rest: [Tieba_ForumRecommend_LikeForum] = []
+        for f in list {
+            if pinned.contains(f.forumName) { pinnedList.append(f) } else { rest.append(f) }
+        }
+        pinnedList.sort {
+            (pinned.firstIndex(of: $0.forumName) ?? .max)
+                < (pinned.firstIndex(of: $1.forumName) ?? .max)
+        }
+        return pinnedList + rest
+    }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            Group {
+                if isLoading && likeForums.isEmpty && historyForums.isEmpty {
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let err = errorText, likeForums.isEmpty && historyForums.isEmpty {
+                    UnavailableView(title: "加载失败", systemImage: "list.bullet.rectangle",
+                                    description: err)
+                } else {
+                    List {
+                        if prefs.showRecentForums, !historyForums.isEmpty {
+                            Section("浏览过的吧") {
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 14) {
+                                        ForEach(historyForums, id: \.forumID) { f in
+                                            NavigationLink(value: AppRoute.forum(f.forumName)) {
+                                                VStack(spacing: 6) {
+                                                    RemoteImage(url: URL(string: f.avatar))
+                                                        .frame(width: 56, height: 56)
+                                                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                                                    Text(f.forumName)
+                                                        .font(.caption2)
+                                                        .lineLimit(1)
+                                                        .frame(width: 60)
+                                                }
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                    }
+                                    .padding(.vertical, 4)
+                                }
+                            }
+                        }
+                        Section("关注的吧") {
+                            if likeForums.isEmpty {
+                                Text("暂无关注的吧，去搜索页发现感兴趣的贴吧吧")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
+                            if prefs.forumTwoColumn {
+                                // 两列卡片（用户要求：开关切换两列显示）
+                                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10),
+                                                    GridItem(.flexible())], spacing: 10) {
+                                    ForEach(sortedForums, id: \.forumID) { f in
+                                        forumCard(f)
+                                    }
+                                }
+                                .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
+                                .listRowBackground(Color.clear)
+                            } else {
+                                ForEach(sortedForums, id: \.forumID) { f in
+                                    forumRow(f)
+                                }
+                            }
+                        }
+                    }
+                    .listStyle(.insetGrouped)
+                    .refreshable { await load() }
+                    // tab 根页内容让位悬浮底栏（RootView ZStack 覆盖，见 RootView 注释）
+                    .tabRootScrollBottomInset()
+                }
+            }
+            .navigationTitle("进吧")
+            .toast($toast)
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    NavigationLink(value: AppRoute.search) {
+                        Image(systemName: "magnifyingglass")
+                    }
+                    Menu {
+                        // 排序方式（Android HomePage 菜单）
+                        Picker("排序方式", selection: $prefs.homeForumSort) {
+                            Text("按热度").tag(0)
+                            Text("按发帖时间").tag(1)
+                            Text("按等级").tag(2)
+                            Text("按名称").tag(3)
+                        }
+                        Toggle("两列显示", isOn: $prefs.forumTwoColumn)
+                        Toggle("显示最近访问吧", isOn: $prefs.showRecentForums)
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                }
+            }
+            .task { if likeForums.isEmpty { await load() } }
+            .navigationDestination(for: AppRoute.self) { RouteView(route: $0) }
+        }
+    }
+
+    /// 吧行（单列）：行内跳转用 NavigationLink(value:)——依赖所在栈已注册的
+    /// navigationDestination（P17 教训：页面自建 NavigationPath append 是死变更）
+    private func forumRow(_ f: Tieba_ForumRecommend_LikeForum) -> some View {
+        NavigationLink(value: AppRoute.forum(f.forumName)) {
+            HStack(spacing: 12) {
+                forumAvatar(f, side: 44, radius: 8)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 4) {
+                        if prefs.isPinnedForum(f.forumName) {
+                            Image(systemName: "pin.fill")
+                                .font(.caption2).foregroundStyle(.orange)
+                        }
+                        Text(f.forumName).font(.subheadline.weight(.medium))
+                    }
+                    if !f.content.isEmpty {
+                        Text(f.content).font(.caption)
+                            .foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                Spacer()
+                if f.isSign != 0 {
+                    Text("已签")
+                        .font(.caption2).foregroundStyle(.green)
+                } else {
+                    Text("\(f.levelID)级")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.vertical, 2)
+        }
+        .contextMenu { forumContextMenu(f) }
+    }
+
+    /// 吧卡片（两列）：紧凑版——头像 + 吧名 + 等级（用户反馈：砍掉热帖行/箭头，优化空间）
+    private func forumCard(_ f: Tieba_ForumRecommend_LikeForum) -> some View {
+        Button {
+            path.append(AppRoute.forum(f.forumName))
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                forumAvatar(f, side: 48, radius: 10)
+                HStack(spacing: 4) {
+                    if prefs.isPinnedForum(f.forumName) {
+                        Image(systemName: "pin.fill")
+                            .font(.caption2).foregroundStyle(.orange)
+                    }
+                    Text(f.forumName)
+                        .font(.footnote.weight(.medium))
+                        .lineLimit(1)
+                }
+                if f.isSign != 0 {
+                    Text("已签").font(.caption2).foregroundStyle(.green)
+                } else {
+                    Text("\(f.levelID)级").font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            .padding(8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(.secondarySystemGroupedBackground),
+                        in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .contextMenu { forumContextMenu(f) }
+    }
+
+    private func forumAvatar(_ f: Tieba_ForumRecommend_LikeForum,
+                             side: CGFloat, radius: CGFloat) -> some View {
+        RemoteImage(url: URL(string: f.avatar))
+            .frame(width: side, height: side)
+            .clipShape(RoundedRectangle(cornerRadius: radius))
+            .overlay {
+                Image(systemName: "b.circle.fill")
+                    .foregroundStyle(.blue)
+                    .opacity(f.avatar.isEmpty ? 1 : 0)
+            }
+    }
+
+    /// 吧行/卡片共用长按菜单（置顶即时重排）
+    private func forumContextMenu(_ f: Tieba_ForumRecommend_LikeForum) -> some View {
+        Group {
+            Button {
+                prefs.togglePinnedForum(f.forumName)
+                toast = prefs.isPinnedForum(f.forumName) ? "已置顶 \(f.forumName)" : "已取消置顶"
+            } label: {
+                Label(prefs.isPinnedForum(f.forumName) ? "取消置顶" : "置顶",
+                      systemImage: "pin")
+            }
+            Button {
+                UIPasteboard.general.string = f.forumName
+                toast = "吧名已复制"
+            } label: {
+                Label("复制吧名", systemImage: "doc.on.doc")
+            }
+            Button(role: .destructive) {
+                Task { await unfollow(f) }
+            } label: {
+                Label("取消关注", systemImage: "person.minus")
+            }
+        }
+    }
+
+    /// 取关（确认由 contextMenu destructive 承担；成功后本地移除）
+    private func unfollow(_ f: Tieba_ForumRecommend_LikeForum) async {
+        guard AppPreferences.shared.safeMode == false else {
+            toast = "安全模式已开启，写操作被拦截"
+            return
+        }
+        do {
+            _ = try await TiebaWriteEndpoints.unlikeForum(forumId: f.forumID,
+                                                          forumName: f.forumName)
+            likeForums.removeAll { $0.forumID == f.forumID }
+            toast = "已取消关注 \(f.forumName)"
+        } catch {
+            toast = error.localizedDescription
+        }
+    }
+
+    private func load() async {
+        isLoading = true
+        defer { isLoading = false }
+        // 浏览过的吧（需登录，未登录时静默为空）
+        if let hist = try? await TiebaExtraEndpoints.historyForum(client: .shared) {
+            historyForums = hist.historyForum
+        }
+        // 关注吧（签名通道）
+        do {
+            let data = try await TiebaExtraEndpoints.forumRecommend(client: .shared)
+            likeForums = data.likeForum
+            errorText = likeForums.isEmpty && historyForums.isEmpty
+                ? "登录后可查看关注的吧（当前未登录）" : nil
+        } catch {
+            if historyForums.isEmpty { errorText = error.localizedDescription }
+        }
+    }
+}
+
+@MainActor
+struct ThreadStorePage: View {
+    private struct StoredThread: Identifiable {
+        let id: Int64
+        let info: ThreadStoreResponse.StoreInfo
+    }
+
+    @EnvironmentObject private var appState: AppState
+    @ObservedObject private var prefs = AppPreferences.shared
+    @State private var items: [StoredThread] = []
+    @State private var isLoading = false
+    @State private var deleting = false
+    @State private var errorText: String?
+    @State private var paginationFailed = false
+    @State private var hasMore = false
+    @State private var offset = 0
+    @State private var path = NavigationPath()
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            Group {
+                if isLoading && items.isEmpty {
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let err = errorText, items.isEmpty {
+                    UnavailableView(title: "加载失败", systemImage: "star",
+                                    description: err, retry: { Task { await load() } })
+                } else if items.isEmpty {
+                    UnavailableView(title: "还没有收藏", systemImage: "star",
+                                    description: "在帖子页右上角可收藏喜欢的帖子")
+                } else {
+                    storeList
+                }
+            }
+            .navigationTitle("我的收藏")
+            .bottomBarHidden()
+            .task(id: appState.account?.uid) {
+                items = []
+                offset = 0
+                hasMore = false
+                isLoading = false
+                deleting = false
+                errorText = nil
+                paginationFailed = false
+                await load()
+            }
+            .navigationDestination(for: AppRoute.self) { RouteView(route: $0) }
+        }
+    }
+
+    private var storeList: some View {
+        List {
+            if let errorText {
+                Button(errorText) { Task { await load() } }.font(.footnote)
+            }
+            ForEach(items) { item in
+                storeRow(item)
+                    .deleteDisabled(prefs.safeMode || isLoading || deleting)
+            }
+            .onDelete { remove(at: $0) }
+            paginationFooter
+        }
+        .listStyle(.insetGrouped)
+        .refreshable { await load() }
+    }
+
+    private func storeRow(_ item: StoredThread) -> some View {
+        let info = item.info
+        let route = AppRoute.thread(id: item.id, title: info.title ?? "", forumId: 0,
+                                    onlyLz: prefs.storeAutoLz, desc: prefs.storeAutoDesc)
+        return NavigationLink(value: route) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    if info.is_deleted?.value == "1" {
+                        Text("已删除").font(.caption2).foregroundStyle(.red)
+                    }
+                    Text(info.title ?? "").font(.subheadline).lineLimit(2)
+                }
+                HStack(spacing: 8) {
+                    if let name = info.forum_name, !name.isEmpty {
+                        Text(name).font(.caption2).foregroundStyle(.blue)
+                    }
+                    if let last = info.last_time?.value, !last.isEmpty {
+                        Text(last).font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    @ViewBuilder
+    private var paginationFooter: some View {
+        if hasMore && !deleting {
+            if paginationFailed {
+                Button("加载更多失败，重试") { Task { await load(refresh: false) } }
+                    .disabled(isLoading)
+            } else {
+                LoadMoreFooter { await load(refresh: false) }.id(offset)
+            }
+        }
+    }
+
+    private func load(refresh: Bool = true) async {
+        guard !Task.isCancelled, !isLoading, !deleting, refresh || hasMore else { return }
+        let uid = appState.account?.uid
+        isLoading = true
+        defer { if appState.account?.uid == uid { isLoading = false } }
+        let requestedOffset = refresh ? 0 : offset
+        do {
+            let resp = try await TiebaWriteEndpoints.threadStore(offset: requestedOffset)
+            guard !Task.isCancelled, appState.account?.uid == uid else { return }
+            guard let page = resp.store_thread else {
+                throw TiebaAPIError.apiError(code: -1, message: "收藏响应缺少列表")
+            }
+            var seen = Set(refresh ? [] : items.map(\.id))
+            let incoming = page.compactMap { info -> StoredThread? in
+                guard let rawID = info.thread_id?.value, let id = Int64(rawID), id > 0,
+                      seen.insert(id).inserted else { return nil }
+                return StoredThread(id: id, info: info)
+            }
+            items = refresh ? incoming : items + incoming
+            offset = requestedOffset + page.count
+            hasMore = !page.isEmpty && !incoming.isEmpty
+            errorText = nil
+            paginationFailed = false
+        } catch {
+            guard !Task.isCancelled, appState.account?.uid == uid else { return }
+            if refresh { errorText = error.localizedDescription }
+            else { paginationFailed = true }
+        }
+    }
+
+    private func remove(at offsets: IndexSet) {
+        guard !isLoading, !deleting, !prefs.safeMode, let uid = appState.account?.uid else { return }
+        let ids: [Int64] = offsets.compactMap { index in
+            items.indices.contains(index) ? items[index].id : nil
+        }
+        deleting = true
+        Task {
+            defer { if appState.account?.uid == uid { deleting = false } }
+            for id in ids {
+                guard appState.account?.uid == uid, !prefs.safeMode else { return }
+                do {
+                    try await TiebaWriteEndpoints.removeStore(threadId: id)
+                    guard appState.account?.uid == uid else { return }
+                    if let index = items.firstIndex(where: { $0.id == id }) {
+                        items.remove(at: index)
+                        offset = max(0, offset - 1)
+                    }
+                } catch {
+                    if appState.account?.uid == uid { errorText = error.localizedDescription }
+                    return
+                }
+            }
+        }
+    }
+}
+
+// MARK: - 浏览历史页（对应 Android `HistoryPage`，本地持久化）
+
+struct HistoryPageView: View {
+    /// 双 tab（Android HistoryPage：贴子记录 / 经过贴吧）
+    @State private var tab: Tab = .thread
+    @State private var items: [HistoryStore.Item] = []
+    @State private var path = NavigationPath()
+
+    enum Tab: String, CaseIterable { case thread = "贴子记录"; case forum = "经过贴吧" }
+
+    /// 按「今天 / 更早」分组（对齐 Android 分组头）
+    private var grouped: [(header: String, items: [HistoryStore.Item])] {
+        let filtered = items.filter { tab == .thread ? $0.type == 2 : $0.type == 1 }
+        let cal = Calendar.current
+        var today: [HistoryStore.Item] = []
+        var earlier: [HistoryStore.Item] = []
+        for item in filtered {
+            if cal.isDateInToday(Date(timeIntervalSince1970: item.timestamp)) {
+                today.append(item)
+            } else {
+                earlier.append(item)
+            }
+        }
+        var groups: [(String, [HistoryStore.Item])] = []
+        if !today.isEmpty { groups.append(("今天", today)) }
+        if !earlier.isEmpty { groups.append(("更早", earlier)) }
+        return groups
+    }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            Group {
+                if items.isEmpty {
+                    UnavailableView(title: "暂无浏览记录", systemImage: "clock.arrow.circlepath",
+                                    description: "浏览过的帖子与贴吧会显示在这里")
+                } else {
+                    VStack(spacing: 0) {
+                        Picker("记录", selection: $tab) {
+                            ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        if grouped.isEmpty {
+                            UnavailableView(title: "暂无记录", systemImage: "clock.arrow.circlepath")
+                        } else {
+                            List {
+                                ForEach(grouped, id: \.header) { group in
+                                    Section(group.header) {
+                                        ForEach(Array(group.items.enumerated()), id: \.offset) { _, item in
+                                            row(item)
+                                                .contextMenu {
+                                                    Button(role: .destructive) {
+                                                        HistoryStore.remove(type: item.type, id: item.id)
+                                                        items = HistoryStore.all()
+                                                    } label: {
+                                                        Label("删除", systemImage: "trash")
+                                                    }
+                                                }
+                                        }
+                                        .onDelete { offsets in
+                                            // 按当前 tab 的扁平索引删除
+                                            let flat = items.filter { tab == .thread ? $0.type == 2 : $0.type == 1 }
+                                            for i in offsets {
+                                                let item = flat[i]
+                                                HistoryStore.remove(type: item.type, id: item.id)
+                                            }
+                                            items = HistoryStore.all()
+                                        }
+                                    }
+                                }
+                            }
+                            .listStyle(.insetGrouped)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("浏览历史")
+            .bottomBarHidden()
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("清空", role: .destructive) {
+                        HistoryStore.clear()
+                        items = []
+                    }
+                }
+            }
+            .onAppear { items = HistoryStore.all() }
+            .navigationDestination(for: AppRoute.self) { RouteView(route: $0) }
+        }
+    }
+
+    @ViewBuilder
+    private func row(_ item: HistoryStore.Item) -> some View {
+        if item.type == 1 {
+            NavigationLink(value: AppRoute.forum(item.id)) {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.title.isEmpty ? item.id : item.title).font(.subheadline)
+                        Text(relativeTime(fromUnixSeconds: Int64(item.timestamp)))
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                } icon: {
+                    Image(systemName: "b.circle").foregroundStyle(.blue)
+                }
+            }
+        } else {
+            NavigationLink(value: AppRoute.thread(id: Int64(item.id) ?? 0,
+                                                  title: item.title, forumId: 0)) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title.isEmpty ? item.id : item.title).font(.subheadline).lineLimit(2)
+                    HStack {
+                        if !item.subtitle.isEmpty {
+                            Text(item.subtitle).font(.caption2).foregroundStyle(.blue)
+                        }
+                        Text(relativeTime(fromUnixSeconds: Int64(item.timestamp)))
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+        }
+    }
+}
+
+@MainActor
+struct UserPostListPage: View {
+    let uid: Int64
+    let name: String
+    let isThread: Bool
+
+    @State private var posts: [Tieba_PostInfoList] = []
+    /// 官方回帖接口缺陷（is_thread=0 恒空，2026-09 起）→ eztb 只读镜像（Android 同策略）
+    @State private var replies: [UserReplyItem] = []
+    @State private var usingMirror = false
+    @State private var isLoading = false
+    @State private var isLoadingMore = false
+    @State private var errorText: String?
+    @State private var paginationFailed = false
+    @State private var cursor = SequentialPageCursor()
+    @State private var requests = RequestGeneration()
+    @State private var hasMore = false
+    @State private var path = NavigationPath()
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            Group {
+                if isLoading && posts.isEmpty && replies.isEmpty {
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let err = errorText, posts.isEmpty && replies.isEmpty {
+                    UnavailableView(title: "加载失败", systemImage: "doc.text",
+                                    description: err, retry: { Task { await load(refresh: true) } })
+                } else if usingMirror {
+                    mirrorList
+                } else {
+                    officialList
+                }
+            }
+            .navigationTitle(isThread ? "\(name)的主题贴" : "\(name)的回复")
+            .navigationBarTitleDisplayMode(.inline)
+            .bottomBarHidden()
+            .task { if cursor.page == 0 { await load(refresh: true) } }
+            .navigationDestination(for: AppRoute.self) { RouteView(route: $0) }
+        }
+    }
+
+    /// 主题贴/官方回帖行
+    private var officialList: some View {
+        List {
+            listNotice(isEmpty: posts.isEmpty)
+            ForEach(Array(posts.enumerated()), id: \.offset) { _, post in
+                NavigationLink(value: AppRoute.thread(
+                    id: Int64(bitPattern: post.threadID),
+                    title: post.title,
+                    forumId: Int64(bitPattern: post.forumID))) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if post.isThread != 0, !post.title.isEmpty {
+                            Text(post.title).font(.subheadline).lineLimit(2)
+                        }
+                        if !post.contentThread.isEmpty {
+                            Text(post.contentThread).font(.caption)
+                                .foregroundStyle(.secondary).lineLimit(2)
+                        }
+                        HStack(spacing: 8) {
+                            if !post.forumName.isEmpty {
+                                Text(post.forumName).font(.caption2).foregroundStyle(.blue)
+                            }
+                            Text(relativeTime(fromUnixSeconds: Int64(post.createTime)))
+                                .font(.caption2).foregroundStyle(.secondary)
+                            Text("回复 \(post.replyNum)").font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+            paginationFooter
+        }
+        .listStyle(.insetGrouped)
+        .refreshable { await load(refresh: true) }
+    }
+
+    /// 镜像回帖行（Android UserPostPage 结构：回复内容 + 时间 + 原帖标题卡片）
+    private var mirrorList: some View {
+        List {
+            listNotice(isEmpty: replies.isEmpty)
+            ForEach(Array(replies.enumerated()), id: \.offset) { _, reply in
+                NavigationLink(value: AppRoute.thread(
+                    id: Int64(reply.threadId ?? "") ?? 0,
+                    title: reply.title ?? "",
+                    forumId: reply.forumId ?? 0)) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(reply.content ?? "")
+                            .font(.subheadline)
+                            .lineLimit(4)
+                            .fixedSize(horizontal: false, vertical: true)
+                        HStack(spacing: 8) {
+                            if let fname = reply.forumName, !fname.isEmpty {
+                                Text(fname).font(.caption2).foregroundStyle(.blue)
+                            }
+                            Text(relativeTime(fromUnixSeconds: reply.createTime ?? 0))
+                                .font(.caption2).foregroundStyle(.secondary)
+                            if let to = reply.replyTo, !to.isEmpty {
+                                Text("回复 @\(to)").font(.caption2).foregroundStyle(.secondary)
+                            }
+                        }
+                        if let t = reply.title, !t.isEmpty {
+                            // 原帖标题卡片（Android floorCard 样式）
+                            Text("原帖：\(t)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(Color(.secondarySystemGroupedBackground),
+                                            in: RoundedRectangle(cornerRadius: 6))
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+            paginationFooter
+        }
+        .listStyle(.insetGrouped)
+        .refreshable { await load(refresh: true) }
+    }
+
+    @ViewBuilder
+    private func listNotice(isEmpty: Bool) -> some View {
+        if let errorText {
+            Text("刷新失败：\(errorText)")
+                .font(.footnote).foregroundStyle(.secondary)
+        } else if isEmpty, !isLoading {
+            Text(isThread ? "暂无主题贴" : "暂无回复")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var paginationFooter: some View {
+        if hasMore, !isLoading {
+            if paginationFailed {
+                Button("加载下一页失败，重试") { Task { await load(refresh: false) } }
+                    .disabled(isLoadingMore)
+            } else {
+                LoadMoreFooter { await load(refresh: false) }.id(cursor.page)
+            }
+        }
+    }
+
+    private func load(refresh: Bool) async {
+        guard !Task.isCancelled, refresh || (!isLoading && !isLoadingMore && hasMore) else { return }
+        let page = cursor.requestedPage(refresh: refresh)
+        let generation = requests.begin()
+        isLoading = refresh
+        isLoadingMore = !refresh
+        defer {
+            if requests.isCurrent(generation) {
+                isLoading = false
+                isLoadingMore = false
+            }
+        }
+        do {
+            // 首页成功时原子替换列表和数据源。同一轮翻页始终沿用首页选定的源。
+            var loadMirror = !refresh && usingMirror
+            var official: [Tieba_PostInfoList] = []
+            if !loadMirror {
+                let response = try await TiebaExtraEndpoints.userPost(
+                    client: .shared, uid: uid, page: page, isThread: isThread)
+                official = response.postList
+                loadMirror = refresh && !isThread && official.isEmpty
+            }
+            guard !Task.isCancelled, requests.isCurrent(generation) else { return }
+            let mirror = loadMirror ? try await UserReplyMirror.fetch(uid: uid, page: page) : []
+            guard !Task.isCancelled, requests.isCurrent(generation) else { return }
+            let oldPosts = refresh ? [] : posts
+            let oldReplies = refresh ? [] : replies
+            if loadMirror {
+                posts = []
+                let added = uniqueItems(mirror, existingIDs: Set(oldReplies.map(Self.mirrorID)), id: Self.mirrorID)
+                replies = oldReplies + added
+                hasMore = !added.isEmpty
+            } else {
+                replies = []
+                let added = uniqueItems(official, existingIDs: Set(oldPosts.map(Self.officialID)), id: Self.officialID)
+                posts = oldPosts + added
+                hasMore = !added.isEmpty
+            }
+            usingMirror = loadMirror
+            cursor.commit(page: page)
+            paginationFailed = false
+            if refresh { errorText = nil }
+        } catch {
+            guard !Task.isCancelled, requests.isCurrent(generation) else { return }
+            if refresh {
+                errorText = error.localizedDescription
+            } else {
+                paginationFailed = true
+            }
+        }
+    }
+
+    private static func officialID(_ post: Tieba_PostInfoList) -> String {
+        "\(post.threadID)/\(post.postID)/\(post.createTime)"
+    }
+
+    private static func mirrorID(_ reply: UserReplyItem) -> [String] {
+        if let cid = reply.cid, !cid.isEmpty, cid != "0" {
+            return [reply.threadId ?? "", cid]
+        }
+        return [reply.threadId ?? "", reply.postId ?? "", String(reply.createTime ?? 0), reply.content ?? ""]
+    }
+}
