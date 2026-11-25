@@ -5,6 +5,7 @@ import SwiftUI
 /// 搜索联想走 proto `searchSug`。依赖外层 NavigationStack（由发现页 toolbar push 进入）。
 @MainActor
 struct SearchPage: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var keyword = ""
     @State private var scope: Scope = .thread
     @State private var suggestions: [String] = []
@@ -27,6 +28,14 @@ struct SearchPage: View {
     @State private var forumResults: [WebSearchForumResponse.Forum] = []
     @State private var userResults: [WebSearchUserResponse.User] = []
     @State private var lastQuery = ""
+    @State private var completedQueries: [Scope: Query] = [:]
+    @State private var savedCursors: [Scope: QueryPageCursor<Query>] = [:]
+
+    private var selectedScope: Binding<Scope> {
+        Binding(get: { scope }, set: { value in
+            withAnimation(CommunityDesign.animation(reduceMotion: reduceMotion)) { scope = value }
+        })
+    }
 
     enum Scope: String, CaseIterable, Hashable {
         case thread = "帖子"
@@ -51,7 +60,7 @@ struct SearchPage: View {
     var body: some View {
         VStack(spacing: 0) {
             searchBar
-            Picker("范围", selection: $scope) {
+            Picker("范围", selection: selectedScope) {
                 ForEach(Scope.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
@@ -62,8 +71,9 @@ struct SearchPage: View {
         }
         .navigationTitle("搜索")
         .navigationBarTitleDisplayMode(.inline)
-        .bottomBarHidden()
-        .task(id: query) { await search() }
+        .toolbar(.hidden, for: .tabBar)
+        .background(CommunityDesign.background)
+        .task(id: query) { await search(useCache: true) }
         .task(id: suggestionQuery) { await loadSuggestions() }
         .onAppear { history = SearchStore.all() }
     }
@@ -95,7 +105,7 @@ struct SearchPage: View {
             }
         }
         .padding(10)
-        .background(Color(.systemGray6), in: RoundedRectangle(cornerRadius: 10))
+        .background(CommunityDesign.surface, in: RoundedRectangle(cornerRadius: 12))
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
     }
@@ -145,6 +155,8 @@ struct SearchPage: View {
         suggestions = []
         lastQuery = ""
         displayedQuery = nil
+        completedQueries = [:]
+        savedCursors = [:]
         cursor = QueryPageCursor()
         isSearching = false
         isLoadingMore = false
@@ -152,10 +164,27 @@ struct SearchPage: View {
         errorText = nil
     }
 
-    @ViewBuilder
     private var content: some View {
+        TabView(selection: selectedScope) {
+            ForEach(Scope.allCases, id: \.self) { resultScope in
+                resultList(resultScope)
+                    .overlay {
+                        if resultScope == scope { searchOverlay }
+                    }
+                    .tag(resultScope)
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+        .nativePagingNavigation()
+        .animation(CommunityDesign.animation(reduceMotion: reduceMotion), value: isSearching)
+    }
+
+    @ViewBuilder
+    private var searchOverlay: some View {
         if isSearching || (query != nil && displayedQuery != query) {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(CommunityDesign.background)
+                .allowsHitTesting(false)
         } else if let err = errorText, resultsEmpty {
             VStack(spacing: 0) {
                 historySection
@@ -173,14 +202,15 @@ struct SearchPage: View {
                 }
             }
             .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(CommunityDesign.background)
         } else if resultsEmpty {
             ScrollView {
                 historySection
                 UnavailableView(title: query == nil ? "输入关键词开始搜索" : "未找到结果",
                                 systemImage: "magnifyingglass")
             }
-        } else {
-            resultList
+            .background(CommunityDesign.background)
         }
     }
 
@@ -193,13 +223,13 @@ struct SearchPage: View {
     }
 
     @ViewBuilder
-    private var resultList: some View {
+    private func resultList(_ resultScope: Scope) -> some View {
         ScrollView {
             LazyVStack(spacing: 0) {
-                if errorText != nil {
+                if resultScope == scope, errorText != nil {
                     Button("刷新失败，重试") { Task { await search() } }.padding(12)
                 }
-                switch scope {
+                switch resultScope {
                 case .thread:
                     ForEach(Array(threadResults.enumerated()), id: \.offset) { _, t in
                         NavigationLink(value: AppRoute.thread(
@@ -207,9 +237,9 @@ struct SearchPage: View {
                             title: t.title ?? "",
                             forumId: Int64(t.forum_id?.value ?? "0") ?? 0)) {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(t.title ?? "").font(.subheadline.weight(.medium)).lineLimit(2)
+                                EmoticonText(text: t.title ?? "", font: .headline, pointSize: 17, lineLimit: 2)
                                 if let c = t.content, !c.isEmpty {
-                                    Text(c).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                    EmoticonText(text: c, font: .subheadline, pointSize: 15, color: .secondary, lineLimit: 3)
                                 }
                                 HStack(spacing: 8) {
                                     if let f = t.forum_name, !f.isEmpty {
@@ -241,7 +271,7 @@ struct SearchPage: View {
                                     Text(f.forum_name_show ?? f.forum_name ?? "")
                                         .font(.subheadline.weight(.medium))
                                     if let s = f.slogan, !s.isEmpty {
-                                        Text(s).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                        EmoticonText(text: s, font: .caption, pointSize: 12, color: .secondary, lineLimit: 1)
                                     }
                                     HStack(spacing: 8) {
                                         Text("关注 \(f.concern_num?.value ?? "0")")
@@ -266,7 +296,7 @@ struct SearchPage: View {
                                     Text(u.show_nickname ?? u.user_nickname ?? u.name ?? "")
                                         .font(.subheadline.weight(.medium))
                                     if let i = u.intro, !i.isEmpty {
-                                        Text(i).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                        EmoticonText(text: i, font: .caption, pointSize: 12, color: .secondary, lineLimit: 1)
                                     }
                                     if let fans = u.fans_num?.value {
                                         Text("粉丝 \(fans)").font(.caption2).foregroundStyle(.secondary)
@@ -281,7 +311,7 @@ struct SearchPage: View {
                         Divider().padding(.leading, 16)
                     }
                 }
-                if let query, query.scope == .thread, let next = cursor.nextPage(for: query) {
+                if resultScope == scope, let query, query.scope == .thread, let next = cursor.nextPage(for: query) {
                     if paginationFailed {
                         Button("加载下一页失败，重试") { Task { await loadMore() } }
                             .font(.footnote).padding(16).disabled(isLoadingMore)
@@ -292,6 +322,8 @@ struct SearchPage: View {
                 }
             }
         }
+        .background(CommunityDesign.surface)
+        .floatingScrollEdge([.top, .bottom])
         .refreshable { await search() }
     }
 
@@ -325,13 +357,26 @@ struct SearchPage: View {
         }
     }
 
-    private func search() async {
+    private func search(useCache: Bool = false) async {
         guard !Task.isCancelled, let query else { return }
         let generation = requestGeneration.begin()
+        if useCache, completedQueries[scope] == query {
+            displayedQuery = query
+            cursor = savedCursors[scope] ?? QueryPageCursor()
+            errorText = nil
+            isSearching = false
+            isLoadingMore = false
+            paginationFailed = false
+            return
+        }
         if displayedQuery != query {
-            threadResults = []
-            forumResults = []
-            userResults = []
+            completedQueries[query.scope] = nil
+            savedCursors[query.scope] = nil
+            switch query.scope {
+            case .thread: threadResults = []
+            case .forum: forumResults = []
+            case .user: userResults = []
+            }
         }
         displayedQuery = query
         isLoadingMore = false
@@ -357,6 +402,8 @@ struct SearchPage: View {
                 guard canCommit(query, generation) else { return }
                 userResults = resp.users
             }
+            completedQueries[query.scope] = query
+            savedCursors[query.scope] = cursor
         } catch {
             guard canCommit(query, generation) else { return }
             errorText = error.localizedDescription
@@ -376,6 +423,7 @@ struct SearchPage: View {
             guard canCommit(query, generation) else { return }
             threadResults += resp.data?.post_list ?? []
             cursor.commit(query: query, page: next, hasMore: resp.data?.canLoadMore == true)
+            savedCursors[query.scope] = cursor
             paginationFailed = false
         } catch {
             guard canCommit(query, generation) else { return }

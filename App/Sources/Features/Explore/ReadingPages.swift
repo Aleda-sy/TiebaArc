@@ -2,6 +2,7 @@ import SwiftUI
 
 // MARK: - 吧详情（对应 Android ForumDetailPage）
 
+@MainActor
 struct ForumDetailPage: View {
     let forumId: Int64
     let forumName: String
@@ -27,7 +28,7 @@ struct ForumDetailPage: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(info.forumName).font(.headline)
                                 if !prefs.hideForumIntroAndStat && !info.slogan.isEmpty {
-                                    Text(info.slogan).font(.caption).foregroundStyle(.secondary)
+                                    EmoticonText(text: info.slogan, font: .caption, pointSize: 12, color: .secondary)
                                 }
                             }
                         }
@@ -58,7 +59,7 @@ struct ForumDetailPage: View {
         }
         .navigationTitle(forumName.isEmpty ? "吧详情" : forumName)
         .navigationBarTitleDisplayMode(.inline)
-        .bottomBarHidden()
+        .toolbar(.hidden, for: .tabBar)
         .task { await load() }
     }
 
@@ -85,6 +86,7 @@ struct ForumDetailPage: View {
 
 // MARK: - 吧规（对应 Android ForumRuleDetailPage）
 
+@MainActor
 struct ForumRulePage: View {
     let forumId: Int64
 
@@ -101,7 +103,7 @@ struct ForumRulePage: View {
             } else if let data {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        Text(data.title).font(.title3.bold())
+                        EmoticonText(text: data.title, font: .title3.bold(), pointSize: 20)
                         HStack {
                             if !data.publishTime.isEmpty {
                                 Text("发布于 \(data.publishTime)")
@@ -113,7 +115,7 @@ struct ForumRulePage: View {
                         .font(.caption).foregroundStyle(.secondary)
 
                         if !data.preface.isEmpty {
-                            Text(data.preface).font(.subheadline)
+                            EmoticonText(text: data.preface, font: .subheadline, pointSize: 15)
                         }
 
                         ForEach(Array(data.rules.enumerated()), id: \.offset) { idx, rule in
@@ -130,7 +132,7 @@ struct ForumRulePage: View {
         }
         .navigationTitle("吧规")
         .navigationBarTitleDisplayMode(.inline)
-        .bottomBarHidden()
+        .toolbar(.hidden, for: .tabBar)
         .task { await load() }
     }
 
@@ -148,14 +150,14 @@ struct ForumRulePage: View {
 
 // MARK: - 热议话题列表（对应 Android HotTopicListPage）
 
+@MainActor
 struct TopicListPage: View {
     @State private var topics: [Tieba_TopicList_NewTopicList] = []
     @State private var isLoading = false
     @State private var errorText: String?
-    @State private var path = NavigationPath()
 
     var body: some View {
-        NavigationStack(path: $path) {
+        Group {
             Group {
                 if isLoading && topics.isEmpty {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -174,17 +176,14 @@ struct TopicListPage: View {
                 }
             }
             .navigationTitle("热议话题")
-            .bottomBarHidden()
+            .toolbar(.hidden, for: .tabBar)
             .task { if topics.isEmpty { await load() } }
-            .navigationDestination(for: AppRoute.self) { RouteView(route: $0) }
         }
     }
 
     @ViewBuilder
     private func topicRow(_ t: Tieba_TopicList_NewTopicList, index: Int) -> some View {
-        Button {
-            path.append(AppRoute.topicDetail(id: "\(t.topicID)", name: t.topicName))
-        } label: {
+        NavigationLink(value: AppRoute.topicDetail(id: "\(t.topicID)", name: t.topicName)) {
             HStack(alignment: .top, spacing: 12) {
                 if !t.topicImage.isEmpty {
                     RemoteImage(url: URL(string: t.topicImage))
@@ -213,7 +212,7 @@ struct TopicListPage: View {
                         Text(t.topicName).font(.subheadline.weight(.medium)).lineLimit(1)
                     }
                     if !t.topicDesc.isEmpty {
-                        Text(t.topicDesc).font(.caption).foregroundStyle(.secondary)
+                        EmoticonText(text: t.topicDesc, font: .caption, pointSize: 12, color: .secondary)
                             .lineLimit(index < 3 ? 3 : 1)
                     }
                     Text("\(shortNum(t.discussNum)) 讨论").font(.caption2).foregroundStyle(.secondary)
@@ -256,10 +255,9 @@ struct TopicDetailPage: View {
     @State private var requests = RequestGeneration()
     @State private var lastId = ""
     @State private var hasMore = false
-    @State private var path = NavigationPath()
 
     var body: some View {
-        NavigationStack(path: $path) {
+        Group {
             Group {
                 if isLoading && threads.isEmpty {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -294,9 +292,8 @@ struct TopicDetailPage: View {
             }
             .navigationTitle(topicName)
             .navigationBarTitleDisplayMode(.inline)
-            .bottomBarHidden()
+            .toolbar(.hidden, for: .tabBar)
             .task { if cursor.page == 0 { await load(refresh: true) } }
-            .navigationDestination(for: AppRoute.self) { RouteView(route: $0) }
         }
     }
 
@@ -317,7 +314,7 @@ struct TopicDetailPage: View {
                     }
                 }
                 if let desc = info.topic_desc, !desc.isEmpty {
-                    Text(desc).font(.footnote).foregroundStyle(.secondary)
+                    EmoticonText(text: desc, font: .footnote, pointSize: 13, color: .secondary)
                 }
             }
             .padding(16)
@@ -327,15 +324,13 @@ struct TopicDetailPage: View {
     }
 
     private func threadRow(_ item: TopicDetailResponse.ThreadItem) -> some View {
-        Button {
-            path.append(AppRoute.thread(id: Int64(item.thread_info?.tid?.value ?? 0),
+        NavigationLink(value: AppRoute.thread(id: Int64(item.thread_info?.tid?.value ?? 0),
                                         title: item.thread_info?.title ?? "",
-                                        forumId: Int64(item.thread_info?.forum_id?.value ?? 0)))
-        } label: {
+                                        forumId: Int64(item.thread_info?.forum_id?.value ?? 0))) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(item.thread_info?.title ?? "").font(.subheadline.weight(.medium)).lineLimit(2)
+                EmoticonText(text: item.thread_info?.title ?? "", font: .headline, pointSize: 17, lineLimit: 2)
                 if let abs = item.thread_info?.abstract, !abs.isEmpty {
-                    Text(abs).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                    EmoticonText(text: abs, font: .subheadline, pointSize: 15, color: .secondary, lineLimit: 3)
                 }
                 HStack(spacing: 10) {
                     if let f = item.thread_info?.forum_name, !f.isEmpty {
@@ -417,7 +412,6 @@ struct FollowListView: View {
     @State private var cursor = SequentialPageCursor()
     @State private var requests = RequestGeneration()
     @State private var hasMore = false
-    @State private var path = NavigationPath()
     @ObservedObject private var prefs = AppPreferences.shared
 
     struct FollowUser: Decodable {
@@ -430,7 +424,7 @@ struct FollowListView: View {
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
+        Group {
             Group {
                 if isLoading && users.isEmpty {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -466,9 +460,8 @@ struct FollowListView: View {
             }
             .navigationTitle(isFollow ? "关注" : "粉丝")
             .navigationBarTitleDisplayMode(.inline)
-            .bottomBarHidden()
+            .toolbar(.hidden, for: .tabBar)
             .task { if cursor.page == 0 { await load(refresh: true) } }
-            .navigationDestination(for: AppRoute.self) { RouteView(route: $0) }
         }
     }
 
@@ -480,7 +473,7 @@ struct FollowListView: View {
                                         showBoth: prefs.showBothUsernameAndNickname))
                     .font(.subheadline.weight(.medium))
                 if let intro = u.intro, !intro.isEmpty {
-                    Text(intro).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    EmoticonText(text: intro, font: .caption, pointSize: 12, color: .secondary, lineLimit: 1)
                 }
             }
         }
@@ -547,13 +540,13 @@ struct FollowListView: View {
 
 // MARK: - 关注吧列表（他人可见，对应 Android UserLikeForumPage）
 
+@MainActor
 struct UserLikeForumListPage: View {
     let uid: Int64
 
     @State private var forums: [ForumItem] = []
     @State private var isLoading = false
     @State private var errorText: String?
-    @State private var path = NavigationPath()
 
     struct ForumItem: Decodable {
         let id: String?
@@ -564,7 +557,7 @@ struct UserLikeForumListPage: View {
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
+        Group {
             Group {
                 if isLoading && forums.isEmpty {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -580,7 +573,7 @@ struct UserLikeForumListPage: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(f.name ?? "").font(.subheadline.weight(.medium))
                                     if let s = f.slogan, !s.isEmpty {
-                                        Text(s).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                        EmoticonText(text: s, font: .caption, pointSize: 12, color: .secondary, lineLimit: 1)
                                     }
                                 }
                             }
@@ -592,9 +585,8 @@ struct UserLikeForumListPage: View {
             }
             .navigationTitle("关注的吧")
             .navigationBarTitleDisplayMode(.inline)
-            .bottomBarHidden()
+            .toolbar(.hidden, for: .tabBar)
             .task { if forums.isEmpty { await load() } }
-            .navigationDestination(for: AppRoute.self) { RouteView(route: $0) }
         }
     }
 

@@ -1,5 +1,23 @@
 import Foundation
 
+extension Array where Element == Tieba_PbContent {
+    /// Inline counterpart of PbContentView, retaining server-provided name/ID aliases.
+    var previewText: String {
+        map { content in
+            switch Int(content.type) {
+            case 2:
+                EmoticonManager.shared.register(id: content.text, name: content.c)
+                return TiebaTextParser.emoticonToken(id: content.text, name: content.c)
+            case 4: return content.text.hasPrefix("@") ? content.text : "@" + content.text
+            case 3, 20: return "[图片]"
+            case 5: return "[视频]"
+            case 10: return "[语音]"
+            default: return content.text
+            }
+        }.joined()
+    }
+}
+
 /// ThreadInfo 的 UI 辅助扩展（对应 Android `StringUtil` / `Extensions` 的取值逻辑）
 extension Tieba_ThreadInfo {
     /// 帖子的**业务 id**（tid）。
@@ -13,8 +31,7 @@ extension Tieba_ThreadInfo {
     var tid: Int64 { id != 0 ? id : threadID }
 
     var displayAuthorName: String {
-        displayAccountName(username: author.name, nickname: author.nameShow,
-                           showBoth: UserDefaults.standard.bool(forKey: "show_both_username_and_nickname"))
+        AuthorResolver.displayName(author, fallbackID: authorID)
     }
 
     /// 头像 URL：`http://tb.himg.baidu.com/sys/portrait/item/{portrait}`
@@ -39,20 +56,7 @@ extension Tieba_ThreadInfo {
     /// 摘要（Android `ThreadInfo.abstractText` 1:1）：type 0/40 纯文本（多空格压缩）、
     /// 9/27/35 同文本、type 2 = 表情段（text=id, c=名字 → 动态注册 + `#(名字)`）
     var abstractText: String {
-        richAbstract.compactMap { item -> String? in
-            switch Int(item.type) {
-            case 0, 40:
-                return item.text.replacingOccurrences(
-                    of: #" {2,}"#, with: " ", options: .regularExpression)
-            case 2:
-                EmoticonManager.shared.register(id: item.text, name: item.c)
-                return "#(\(item.c))"
-            default:
-                return nil
-            }
-        }
-        .joined()
-        .trimmingCharacters(in: .whitespacesAndNewlines)
+        TiebaTextParser.normalized(richAbstract.previewText)
     }
 
     /// 缩略图列表（最多 3 张，对应 FeedCard ThreadMedia）
@@ -89,16 +93,14 @@ extension Tieba_ThreadInfo {
 
 extension Tieba_Post {
     var displayAuthorName: String {
-        displayAccountName(username: author.name, nickname: author.nameShow,
-                           showBoth: UserDefaults.standard.bool(forKey: "show_both_username_and_nickname"))
+        AuthorResolver.displayName(author, fallbackID: authorID)
     }
     var authorAvatarURL: URL? { Tieba_ThreadInfo.portraitURL(author.portrait) }
 }
 
 extension Tieba_SubPostList {
     var displayAuthorName: String {
-        displayAccountName(username: author.name, nickname: author.nameShow,
-                           showBoth: UserDefaults.standard.bool(forKey: "show_both_username_and_nickname"))
+        AuthorResolver.displayName(author, fallbackID: authorID)
     }
     var authorAvatarURL: URL? { Tieba_ThreadInfo.portraitURL(author.portrait) }
 }
@@ -109,8 +111,33 @@ extension Tieba_SubPostList {
 enum AuthorResolver {
     static func map(_ users: [Tieba_User]) -> [Int64: Tieba_User] {
         var dict: [Int64: Tieba_User] = [:]
-        for u in users where u.id != 0 { dict[u.id] = u }
+        for u in users where u.id != 0 {
+            dict[u.id] = resolve(u, id: u.id, users: dict)
+        }
         return dict
+    }
+
+    static func displayName(_ author: Tieba_User, fallbackID: Int64 = 0) -> String {
+        let name = displayAccountName(
+            username: author.name.trimmingCharacters(in: .whitespacesAndNewlines),
+            nickname: author.nameShow.trimmingCharacters(in: .whitespacesAndNewlines),
+            showBoth: UserDefaults.standard.bool(forKey: "show_both_username_and_nickname"))
+        if !name.isEmpty { return name }
+        let uid = author.id != 0 ? author.id : fallbackID
+        return uid != 0 ? "用户 \(uid)" : "贴吧用户"
+    }
+
+    /// Preserve populated inline author fields and fill sparse messages from user_list.
+    static func resolve(_ author: Tieba_User, id: Int64, users: [Int64: Tieba_User]) -> Tieba_User {
+        let key = id != 0 ? id : author.id
+        guard let known = users[key] else { return author }
+        var result = author
+        if result.id == 0 { result.id = known.id }
+        if result.name.isEmpty { result.name = known.name }
+        if result.nameShow.isEmpty { result.nameShow = known.nameShow }
+        if result.portrait.isEmpty { result.portrait = known.portrait }
+        if result.ipAddress.isEmpty { result.ipAddress = known.ipAddress }
+        return result
     }
 }
 
@@ -188,17 +215,24 @@ func uniqueItems<Item, ID: Hashable>(
 extension Tieba_ThreadInfo {
     /// author 为空时从 user_list 按 authorID 回填（Android userList.find { it.id == authorId }）
     mutating func resolveAuthor(_ users: [Int64: Tieba_User]) {
-        if author.id == 0, authorID != 0, let u = users[authorID] {
-            author = u
-        }
+        author = AuthorResolver.resolve(author, id: authorID, users: users)
     }
 }
 
 extension Tieba_Post {
     mutating func resolveAuthor(_ users: [Int64: Tieba_User]) {
-        if author.id == 0, authorID != 0, let u = users[authorID] {
-            author = u
+        author = AuthorResolver.resolve(author, id: authorID, users: users)
+        var previews = subPostList
+        for index in previews.subPostList.indices {
+            previews.subPostList[index].resolveAuthor(users)
         }
+        if !previews.subPostList.isEmpty { subPostList = previews }
+    }
+}
+
+extension Tieba_SubPostList {
+    mutating func resolveAuthor(_ users: [Int64: Tieba_User]) {
+        author = AuthorResolver.resolve(author, id: authorID, users: users)
     }
 }
 

@@ -2,14 +2,14 @@ import SwiftUI
 
 // MARK: - 热榜页（对应 Android `HotPage`：/c/f/forum/hotThreadList?cmd=309661）
 
+@MainActor
 struct HotPage: View {
     @State private var threads: [Tieba_ThreadInfo] = []
     @State private var isLoading = false
     @State private var errorText: String?
-    @State private var path = NavigationPath()
 
     var body: some View {
-        NavigationStack(path: $path) {
+        Group {
             Group {
                 if isLoading && threads.isEmpty {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -20,6 +20,7 @@ struct HotPage: View {
                     ScrollView {
                         LazyVStack(spacing: 0) {
                             ForEach(Array(threads.enumerated()), id: \.element.tid) { idx, t in
+                                NavigationLink(value: AppRoute.thread(id: t.tid, title: t.title, forumId: t.forumID)) {
                                 HStack(alignment: .top, spacing: 12) {
                                     Text("\(idx + 1)")
                                         .font(.headline.monospacedDigit())
@@ -30,9 +31,8 @@ struct HotPage: View {
                                             EmoticonText(text: t.abstractText, font: .subheadline,
                                                          pointSize: 15, color: .primary, lineLimit: 2)
                                         } else {
-                                            Text(t.title)
-                                                .font(.subheadline)
-                                                .lineLimit(2)
+                                            EmoticonText(text: t.title, font: .subheadline,
+                                                         pointSize: 15, color: .primary, lineLimit: 2)
                                                 .multilineTextAlignment(.leading)
                                         }
                                         HStack(spacing: 8) {
@@ -47,16 +47,15 @@ struct HotPage: View {
                                     // 封面固定右侧（对齐 Android 热榜卡片）
                                     if let cover = t.mediaURLs.first ?? t.videoThumbnailURL {
                                         RemoteImage(url: cover)
-                                            .frame(width: 84, height: 56)
-                                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                                            .frame(width: 88, height: 88)
+                                            .clipShape(RoundedRectangle(cornerRadius: 12))
                                     }
                                 }
                                 .padding(.horizontal, 16)
-                                .padding(.vertical, 10)
+                                .padding(.vertical, 14)
                                 .contentShape(Rectangle())
-                                .onTapGesture {
-                                    path.append(AppRoute.thread(id: t.tid, title: t.title, forumId: t.forumID))
                                 }
+                                .buttonStyle(.plain)
                                 Divider().padding(.leading, 16)
                             }
                         }
@@ -65,8 +64,9 @@ struct HotPage: View {
                 }
             }
             .navigationTitle("热榜")
+            .toolbar(.hidden, for: .tabBar)
+            .background(Color(.systemGroupedBackground))
             .task { if threads.isEmpty { await load() } }
-            .navigationDestination(for: AppRoute.self) { RouteView(route: $0) }
         }
     }
 
@@ -86,28 +86,35 @@ struct HotPage: View {
 // MARK: - 关注动态页（对应 Android `ConcernPage`：/c/f/concern/userlike?cmd=309474）
 
 struct ConcernPage: View {
-    @State private var path = NavigationPath()
-
     var body: some View {
-        NavigationStack(path: $path) {
-            ConcernFeedView()
-                .navigationTitle("关注动态")
-                .bottomBarHidden()
-                .navigationDestination(for: AppRoute.self) { RouteView(route: $0) }
-        }
+        ConcernFeedView()
+            .navigationTitle("关注动态")
+            .toolbar(.hidden, for: .tabBar)
     }
 }
 
 // MARK: - 进吧页（对应 Android `HomePage`：关注吧 + 浏览过的吧 + 推荐）
 
+@MainActor
 struct HomeFeedPage: View {
+    @Binding var path: NavigationPath
+    var ownsNavigationStack: Bool
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var likeForums: [Tieba_ForumRecommend_LikeForum] = []
     @State private var historyForums: [Tieba_HistoryForumInfo] = []
     @State private var isLoading = false
     @State private var errorText: String?
-    @State private var path = NavigationPath()
     @State private var toast: String?
+    @State private var selectedForum: String?
+    @State private var loadedUID: String?
+    @State private var requests = RequestGeneration()
     @ObservedObject private var prefs = AppPreferences.shared
+
+    init(path: Binding<NavigationPath> = .constant(NavigationPath()), ownsNavigationStack: Bool = true) {
+        _path = path
+        self.ownsNavigationStack = ownsNavigationStack
+    }
 
     /// Android HomePage 排序：0 热度 / 1 发帖时间(按吧ID代理) / 2 等级 / 3 名称；
     /// 自定义置顶优先且保持置顶先后顺序（Published 驱动即时重排）
@@ -132,8 +139,19 @@ struct HomeFeedPage: View {
         return pinnedList + rest
     }
 
+    @ViewBuilder
     var body: some View {
-        NavigationStack(path: $path) {
+        if ownsNavigationStack {
+            NavigationStack(path: $path) {
+                content
+                    .navigationDestination(for: AppRoute.self) { RouteView(route: $0) }
+            }
+        } else {
+            content
+        }
+    }
+
+    private var content: some View {
             Group {
                 if isLoading && likeForums.isEmpty && historyForums.isEmpty {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -145,12 +163,12 @@ struct HomeFeedPage: View {
                         if prefs.showRecentForums, !historyForums.isEmpty {
                             Section("浏览过的吧") {
                                 ScrollView(.horizontal, showsIndicators: false) {
-                                    HStack(spacing: 14) {
+                                    HStack(spacing: 16) {
                                         ForEach(historyForums, id: \.forumID) { f in
                                             NavigationLink(value: AppRoute.forum(f.forumName)) {
                                                 VStack(spacing: 6) {
-                                                    RemoteImage(url: URL(string: f.avatar))
-                                                        .frame(width: 56, height: 56)
+                                                    RemoteImage(url: tiebaImageURL(f.avatar))
+                                                        .frame(width: 48, height: 48)
                                                         .clipShape(RoundedRectangle(cornerRadius: 12))
                                                     Text(f.forumName)
                                                         .font(.caption2)
@@ -161,7 +179,7 @@ struct HomeFeedPage: View {
                                             .buttonStyle(.plain)
                                         }
                                     }
-                                    .padding(.vertical, 4)
+                                    .padding(.vertical, 8)
                                 }
                             }
                         }
@@ -178,8 +196,9 @@ struct HomeFeedPage: View {
                                         forumCard(f)
                                     }
                                 }
-                                .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
+                                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
                                 .listRowBackground(Color.clear)
+                                .listRowSeparator(.hidden)
                             } else {
                                 ForEach(sortedForums, id: \.forumID) { f in
                                     forumRow(f)
@@ -189,11 +208,11 @@ struct HomeFeedPage: View {
                     }
                     .listStyle(.insetGrouped)
                     .refreshable { await load() }
-                    // tab 根页内容让位悬浮底栏（RootView ZStack 覆盖，见 RootView 注释）
-                    .tabRootScrollBottomInset()
+                    .floatingScrollEdge([.top, .bottom])
                 }
             }
             .navigationTitle("进吧")
+            .background(Color(.systemGroupedBackground))
             .toast($toast)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -215,9 +234,15 @@ struct HomeFeedPage: View {
                     }
                 }
             }
-            .task { if likeForums.isEmpty { await load() } }
-            .navigationDestination(for: AppRoute.self) { RouteView(route: $0) }
-        }
+            .task(id: appState.account?.uid) {
+                if loadedUID != appState.account?.uid {
+                    likeForums = []
+                    historyForums = []
+                    loadedUID = appState.account?.uid
+                }
+                if likeForums.isEmpty { await load() }
+            }
+            .navigationDestination(item: $selectedForum) { ForumPage(forumName: $0) }
     }
 
     /// 吧行（单列）：行内跳转用 NavigationLink(value:)——依赖所在栈已注册的
@@ -235,8 +260,8 @@ struct HomeFeedPage: View {
                         Text(f.forumName).font(.subheadline.weight(.medium))
                     }
                     if !f.content.isEmpty {
-                        Text(f.content).font(.caption)
-                            .foregroundStyle(.secondary).lineLimit(1)
+                        EmoticonText(text: f.content, font: .caption,
+                                     pointSize: 12, color: .secondary, lineLimit: 1)
                     }
                 }
                 Spacer()
@@ -256,29 +281,47 @@ struct HomeFeedPage: View {
     /// 吧卡片（两列）：紧凑版——头像 + 吧名 + 等级（用户反馈：砍掉热帖行/箭头，优化空间）
     private func forumCard(_ f: Tieba_ForumRecommend_LikeForum) -> some View {
         Button {
-            path.append(AppRoute.forum(f.forumName))
-        } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                forumAvatar(f, side: 48, radius: 10)
-                HStack(spacing: 4) {
-                    if prefs.isPinnedForum(f.forumName) {
-                        Image(systemName: "pin.fill")
-                            .font(.caption2).foregroundStyle(.orange)
-                    }
-                    Text(f.forumName)
-                        .font(.footnote.weight(.medium))
-                        .lineLimit(1)
-                }
-                if f.isSign != 0 {
-                    Text("已签").font(.caption2).foregroundStyle(.green)
-                } else {
-                    Text("\(f.levelID)级").font(.caption2).foregroundStyle(.secondary)
-                }
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) {
+                if ownsNavigationStack { path.append(AppRoute.forum(f.forumName)) }
+                else { selectedForum = f.forumName }
             }
-            .padding(8)
+        } label: {
+            HStack(spacing: 10) {
+                forumAvatar(f, side: 42, radius: 11)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 3) {
+                        if prefs.isPinnedForum(f.forumName) {
+                            Image(systemName: "pin.fill")
+                                .font(.caption2).foregroundStyle(.orange)
+                        }
+                        Text(f.forumName)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                    }
+                    HStack(spacing: 5) {
+                        Text("Lv.\(f.levelID)")
+                            .font(.caption2.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(.blue)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(Color.blue.opacity(0.1), in: RoundedRectangle(cornerRadius: 6))
+                        if f.isSign != 0 {
+                            Image(systemName: "checkmark.seal.fill")
+                                .font(.caption2)
+                                .foregroundStyle(.green)
+                                .accessibilityLabel("已签到")
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color(.secondarySystemGroupedBackground),
-                        in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 16))
         }
         .buttonStyle(.plain)
         .contextMenu { forumContextMenu(f) }
@@ -286,7 +329,7 @@ struct HomeFeedPage: View {
 
     private func forumAvatar(_ f: Tieba_ForumRecommend_LikeForum,
                              side: CGFloat, radius: CGFloat) -> some View {
-        RemoteImage(url: URL(string: f.avatar))
+        RemoteImage(url: tiebaImageURL(f.avatar))
             .frame(width: side, height: side)
             .clipShape(RoundedRectangle(cornerRadius: radius))
             .overlay {
@@ -337,19 +380,25 @@ struct HomeFeedPage: View {
     }
 
     private func load() async {
+        let generation = requests.begin()
+        let uid = appState.account?.uid
         isLoading = true
-        defer { isLoading = false }
+        defer { if requests.isCurrent(generation) { isLoading = false } }
         // 浏览过的吧（需登录，未登录时静默为空）
         if let hist = try? await TiebaExtraEndpoints.historyForum(client: .shared) {
+            guard !Task.isCancelled, requests.isCurrent(generation), appState.account?.uid == uid else { return }
             historyForums = hist.historyForum
         }
+        guard !Task.isCancelled, requests.isCurrent(generation), appState.account?.uid == uid else { return }
         // 关注吧（签名通道）
         do {
             let data = try await TiebaExtraEndpoints.forumRecommend(client: .shared)
+            guard !Task.isCancelled, requests.isCurrent(generation), appState.account?.uid == uid else { return }
             likeForums = data.likeForum
             errorText = likeForums.isEmpty && historyForums.isEmpty
                 ? "登录后可查看关注的吧（当前未登录）" : nil
         } catch {
+            guard !Task.isCancelled, requests.isCurrent(generation), appState.account?.uid == uid else { return }
             if historyForums.isEmpty { errorText = error.localizedDescription }
         }
     }
@@ -371,10 +420,9 @@ struct ThreadStorePage: View {
     @State private var paginationFailed = false
     @State private var hasMore = false
     @State private var offset = 0
-    @State private var path = NavigationPath()
 
     var body: some View {
-        NavigationStack(path: $path) {
+        Group {
             Group {
                 if isLoading && items.isEmpty {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -389,7 +437,7 @@ struct ThreadStorePage: View {
                 }
             }
             .navigationTitle("我的收藏")
-            .bottomBarHidden()
+            .toolbar(.hidden, for: .tabBar)
             .task(id: appState.account?.uid) {
                 items = []
                 offset = 0
@@ -400,7 +448,6 @@ struct ThreadStorePage: View {
                 paginationFailed = false
                 await load()
             }
-            .navigationDestination(for: AppRoute.self) { RouteView(route: $0) }
         }
     }
 
@@ -430,7 +477,8 @@ struct ThreadStorePage: View {
                     if info.is_deleted?.value == "1" {
                         Text("已删除").font(.caption2).foregroundStyle(.red)
                     }
-                    Text(info.title ?? "").font(.subheadline).lineLimit(2)
+                    EmoticonText(text: info.title ?? "", font: .subheadline,
+                                 pointSize: 15, color: .primary, lineLimit: 2)
                 }
                 HStack(spacing: 8) {
                     if let name = info.forum_name, !name.isEmpty {
@@ -515,17 +563,18 @@ struct ThreadStorePage: View {
 
 // MARK: - 浏览历史页（对应 Android `HistoryPage`，本地持久化）
 
+@MainActor
 struct HistoryPageView: View {
     /// 双 tab（Android HistoryPage：贴子记录 / 经过贴吧）
     @State private var tab: Tab = .thread
     @State private var items: [HistoryStore.Item] = []
-    @State private var path = NavigationPath()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     enum Tab: String, CaseIterable { case thread = "贴子记录"; case forum = "经过贴吧" }
 
     /// 按「今天 / 更早」分组（对齐 Android 分组头）
-    private var grouped: [(header: String, items: [HistoryStore.Item])] {
-        let filtered = items.filter { tab == .thread ? $0.type == 2 : $0.type == 1 }
+    private func grouped(for selectedTab: Tab) -> [(header: String, items: [HistoryStore.Item])] {
+        let filtered = items.filter { selectedTab == .thread ? $0.type == 2 : $0.type == 1 }
         let cal = Calendar.current
         var today: [HistoryStore.Item] = []
         var earlier: [HistoryStore.Item] = []
@@ -543,55 +592,32 @@ struct HistoryPageView: View {
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
+        Group {
             Group {
                 if items.isEmpty {
                     UnavailableView(title: "暂无浏览记录", systemImage: "clock.arrow.circlepath",
                                     description: "浏览过的帖子与贴吧会显示在这里")
                 } else {
                     VStack(spacing: 0) {
-                        Picker("记录", selection: $tab) {
+                        Picker("记录", selection: Binding(get: { tab }, set: { value in
+                            withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { tab = value }
+                        })) {
                             ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                         }
                         .pickerStyle(.segmented)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
-                        if grouped.isEmpty {
-                            UnavailableView(title: "暂无记录", systemImage: "clock.arrow.circlepath")
-                        } else {
-                            List {
-                                ForEach(grouped, id: \.header) { group in
-                                    Section(group.header) {
-                                        ForEach(Array(group.items.enumerated()), id: \.offset) { _, item in
-                                            row(item)
-                                                .contextMenu {
-                                                    Button(role: .destructive) {
-                                                        HistoryStore.remove(type: item.type, id: item.id)
-                                                        items = HistoryStore.all()
-                                                    } label: {
-                                                        Label("删除", systemImage: "trash")
-                                                    }
-                                                }
-                                        }
-                                        .onDelete { offsets in
-                                            // 按当前 tab 的扁平索引删除
-                                            let flat = items.filter { tab == .thread ? $0.type == 2 : $0.type == 1 }
-                                            for i in offsets {
-                                                let item = flat[i]
-                                                HistoryStore.remove(type: item.type, id: item.id)
-                                            }
-                                            items = HistoryStore.all()
-                                        }
-                                    }
-                                }
-                            }
-                            .listStyle(.insetGrouped)
+                        TabView(selection: $tab) {
+                            historyList(for: .thread).tag(Tab.thread)
+                            historyList(for: .forum).tag(Tab.forum)
                         }
+                        .tabViewStyle(.page(indexDisplayMode: .never))
+                        .nativePagingNavigation()
                     }
                 }
             }
             .navigationTitle("浏览历史")
-            .bottomBarHidden()
+            .toolbar(.hidden, for: .tabBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("清空", role: .destructive) {
@@ -601,7 +627,40 @@ struct HistoryPageView: View {
                 }
             }
             .onAppear { items = HistoryStore.all() }
-            .navigationDestination(for: AppRoute.self) { RouteView(route: $0) }
+        }
+    }
+
+    @ViewBuilder
+    private func historyList(for selectedTab: Tab) -> some View {
+        let groups = grouped(for: selectedTab)
+        if groups.isEmpty {
+            UnavailableView(title: "暂无记录", systemImage: "clock.arrow.circlepath")
+        } else {
+            List {
+                ForEach(groups, id: \.header) { group in
+                    Section(group.header) {
+                        ForEach(Array(group.items.enumerated()), id: \.offset) { _, item in
+                            row(item)
+                                .contextMenu {
+                                    Button(role: .destructive) {
+                                        HistoryStore.remove(type: item.type, id: item.id)
+                                        items = HistoryStore.all()
+                                    } label: {
+                                        Label("删除", systemImage: "trash")
+                                    }
+                                }
+                        }
+                        .onDelete { offsets in
+                            for index in offsets where group.items.indices.contains(index) {
+                                let item = group.items[index]
+                                HistoryStore.remove(type: item.type, id: item.id)
+                            }
+                            items = HistoryStore.all()
+                        }
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
         }
     }
 
@@ -623,7 +682,8 @@ struct HistoryPageView: View {
             NavigationLink(value: AppRoute.thread(id: Int64(item.id) ?? 0,
                                                   title: item.title, forumId: 0)) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(item.title.isEmpty ? item.id : item.title).font(.subheadline).lineLimit(2)
+                    EmoticonText(text: item.title.isEmpty ? item.id : item.title,
+                                 font: .subheadline, pointSize: 15, color: .primary, lineLimit: 2)
                     HStack {
                         if !item.subtitle.isEmpty {
                             Text(item.subtitle).font(.caption2).foregroundStyle(.blue)
@@ -655,10 +715,9 @@ struct UserPostListPage: View {
     @State private var cursor = SequentialPageCursor()
     @State private var requests = RequestGeneration()
     @State private var hasMore = false
-    @State private var path = NavigationPath()
 
     var body: some View {
-        NavigationStack(path: $path) {
+        Group {
             Group {
                 if isLoading && posts.isEmpty && replies.isEmpty {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -673,9 +732,8 @@ struct UserPostListPage: View {
             }
             .navigationTitle(isThread ? "\(name)的主题贴" : "\(name)的回复")
             .navigationBarTitleDisplayMode(.inline)
-            .bottomBarHidden()
+            .toolbar(.hidden, for: .tabBar)
             .task { if cursor.page == 0 { await load(refresh: true) } }
-            .navigationDestination(for: AppRoute.self) { RouteView(route: $0) }
         }
     }
 
@@ -688,13 +746,15 @@ struct UserPostListPage: View {
                     id: Int64(bitPattern: post.threadID),
                     title: post.title,
                     forumId: Int64(bitPattern: post.forumID))) {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 10) {
                         if post.isThread != 0, !post.title.isEmpty {
-                            Text(post.title).font(.subheadline).lineLimit(2)
+                            EmoticonText(text: post.title, font: .headline,
+                                         pointSize: 17, color: .primary, lineLimit: 2)
                         }
                         if !post.contentThread.isEmpty {
-                            Text(post.contentThread).font(.caption)
-                                .foregroundStyle(.secondary).lineLimit(2)
+                            EmoticonText(text: post.contentThread, font: .subheadline,
+                                         pointSize: 15, color: .secondary, lineLimit: 3)
+                                .lineSpacing(3)
                         }
                         HStack(spacing: 8) {
                             if !post.forumName.isEmpty {
@@ -705,7 +765,7 @@ struct UserPostListPage: View {
                             Text("回复 \(post.replyNum)").font(.caption2).foregroundStyle(.secondary)
                         }
                     }
-                    .padding(.vertical, 2)
+                    .padding(.vertical, 8)
                 }
             }
             paginationFooter
@@ -724,10 +784,10 @@ struct UserPostListPage: View {
                     title: reply.title ?? "",
                     forumId: reply.forumId ?? 0)) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(reply.content ?? "")
-                            .font(.subheadline)
-                            .lineLimit(4)
+                        EmoticonText(text: reply.content ?? "", font: .subheadline,
+                                     pointSize: 15, color: .primary, lineLimit: 4)
                             .fixedSize(horizontal: false, vertical: true)
+                            .lineSpacing(3)
                         HStack(spacing: 8) {
                             if let fname = reply.forumName, !fname.isEmpty {
                                 Text(fname).font(.caption2).foregroundStyle(.blue)
@@ -740,18 +800,16 @@ struct UserPostListPage: View {
                         }
                         if let t = reply.title, !t.isEmpty {
                             // 原帖标题卡片（Android floorCard 样式）
-                            Text("原帖：\(t)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+                            EmoticonText(text: "原帖：\(t)", font: .caption,
+                                         pointSize: 12, color: .secondary, lineLimit: 2)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 6)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(Color(.secondarySystemGroupedBackground),
-                                            in: RoundedRectangle(cornerRadius: 6))
+                                .background(Color(.tertiarySystemFill),
+                                            in: RoundedRectangle(cornerRadius: 10))
                         }
                     }
-                    .padding(.vertical, 2)
+                    .padding(.vertical, 8)
                 }
             }
             paginationFooter

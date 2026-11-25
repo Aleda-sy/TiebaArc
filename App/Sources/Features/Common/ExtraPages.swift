@@ -14,7 +14,7 @@ struct WebViewPage: View {
         WebView(url: url, title: $title, reloadToken: reloadToken)
             .ignoresSafeArea(edges: .bottom)
             .navigationTitle(title.isEmpty ? url.host ?? "网页" : title)
-            .bottomBarHidden()
+            .toolbar(.hidden, for: .tabBar)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -122,6 +122,7 @@ struct WebView: UIViewRepresentable {
 
 // MARK: - 修改资料（对应 Android EditProfileActivity / profileModify）
 
+@MainActor
 struct EditProfilePage: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
@@ -132,7 +133,7 @@ struct EditProfilePage: View {
     @State private var message: String?
 
     var body: some View {
-        NavigationStack {
+        Group {
             Form {
                 Section("昵称") {
                     TextField("昵称", text: $nickName)
@@ -170,13 +171,8 @@ struct EditProfilePage: View {
                 }
             }
             .navigationTitle("修改资料")
-            .bottomBarHidden()
+            .toolbar(.hidden, for: .tabBar)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("取消") { dismiss() }
-                }
-            }
             .onAppear {
                 if let user = appState.account {
                     nickName = user.name
@@ -205,6 +201,7 @@ struct EditProfilePage: View {
 
 // MARK: - 通用标签帖子流（对应 Android GeneralTabListPage，V12_POST 通道）
 
+@MainActor
 struct GeneralTabListPage: View {
     let forumId: Int64
     let forumName: String
@@ -226,10 +223,9 @@ struct GeneralTabListPage: View {
     @State private var page = 1
     @State private var hasMore = true
     @State private var lastThreadId: Int64 = 0
-    @State private var path = NavigationPath()
 
     var body: some View {
-        NavigationStack(path: $path) {
+        Group {
             Group {
                 if isLoading && threads.isEmpty {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -247,9 +243,8 @@ struct GeneralTabListPage: View {
             }
             .navigationTitle(tab.name.isEmpty ? forumName : tab.name)
             .navigationBarTitleDisplayMode(.inline)
-            .bottomBarHidden()
+            .toolbar(.hidden, for: .tabBar)
             .task { if threads.isEmpty { await load() } }
-            .navigationDestination(for: AppRoute.self) { RouteView(route: $0) }
         }
     }
 

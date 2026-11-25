@@ -9,19 +9,38 @@ struct UserProfilePage: View {
     @EnvironmentObject private var appState: AppState
     @ObservedObject private var blocker = BlockManager.shared
     @ObservedObject private var prefs = AppPreferences.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var data: Tieba_Profile_ProfileResponseData?
     @State private var isLoading = false
     @State private var errorText: String?
     @State private var toast: String?
     @State private var showReplyDisabled = false
+    @State private var statDestination: StatDestination?
+    @State private var followBusy = false
+    @State private var requestGeneration = RequestGeneration()
 
     // MARK: 内容 tab（Android UserPage pages：threads/posts/concern_forums，后两个仅自己）
-    enum UpTab: Hashable { case threads, replies, forums }
+    enum UpTab: String, CaseIterable, Hashable {
+        case threads = "主题贴"
+        case replies = "回帖"
+        case forums = "关注的吧"
+    }
+    private enum StatDestination: Hashable { case following, fans, posts }
     @State private var upTab: UpTab = .threads
     @State private var upPosts: [Tieba_PostInfoList] = []
     @State private var upReplies: [UserReplyItem] = []
     @State private var upForums: [MyForumsView.LikeForum] = []
-    @State private var upLoading = false
+    @State private var upLoading: Set<UpTab> = []
+    @State private var upLoaded: Set<UpTab> = []
+    @State private var upContentUID: String?
+    @State private var upGenerations: [UpTab: UInt64] = [:]
+    @State private var upErrors: [UpTab: String] = [:]
+
+    private var tabSelection: Binding<UpTab> {
+        Binding(get: { upTab }, set: { value in
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { upTab = value }
+        })
+    }
 
     var body: some View {
         Group {
@@ -36,7 +55,8 @@ struct UserProfilePage: View {
         }
         .navigationTitle(data.map(displayName) ?? "用户主页")
         .navigationBarTitleDisplayMode(.inline)
-        .bottomBarHidden()
+        .toolbar(.hidden, for: .tabBar)
+        .background(CommunityDesign.background)
         .toast($toast)
         .alert("拉黑范围", isPresented: $showBlackDialog) {
             Button("保存") { Task { await saveBlackInfo() } }
@@ -44,12 +64,46 @@ struct UserProfilePage: View {
         } message: {
             Text("禁止 TA 关注 / 互动 / 私信（perm_list 将提交到 setUserBlack）")
         }
-        .task { await load() }
-        .task(id: upTab) { await loadUpTab() }
+        .navigationDestination(item: $statDestination) { destination in
+            Group {
+                switch destination {
+                case .following: FollowListView(isFollow: true, uid: uid)
+                case .fans: FollowListView(isFollow: false, uid: uid)
+                case .posts: UserPostListPage(uid: uid, name: data.map(displayName) ?? "", isThread: true)
+                }
+            }
+            .toolbar(.hidden, for: .tabBar)
+        }
+        .task(id: appState.account?.uid) { await load() }
+        .task(id: "\(appState.account?.uid ?? "")-\(upTab.rawValue)") { await loadUpTab(upTab) }
     }
 
     @ViewBuilder
     private func content(_ data: Tieba_Profile_ProfileResponseData) -> some View {
+        if isSelfProfile {
+            TabView(selection: tabSelection) {
+                ForEach(UpTab.allCases, id: \.self) { category in
+                    profileList(data, tab: category)
+                        .tag(category)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .nativePagingNavigation()
+            .safeAreaInset(edge: .top, spacing: 0) {
+                Picker("内容", selection: tabSelection) {
+                    ForEach(UpTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(CommunityDesign.background)
+            }
+        } else {
+            profileList(data, tab: .threads)
+        }
+    }
+
+    private func profileList(_ data: Tieba_Profile_ProfileResponseData, tab: UpTab) -> some View {
         List {
             Section {
                 HStack(spacing: 14) {
@@ -58,34 +112,34 @@ struct UserProfilePage: View {
                         Text(displayName(data))
                             .font(.headline)
                         if !data.user.intro.isEmpty {
-                            Text(data.user.intro).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            EmoticonText(text: data.user.intro, font: .footnote, pointSize: 13,
+                                         color: .secondary, lineLimit: 3)
                         }
                         Text("ID: \(data.user.id)").font(.caption2).foregroundStyle(.secondary)
                     }
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, 8)
 
-                HStack {
-                    stat("关注", data.user.concernNum)
-                    Divider()
-                    stat("粉丝", data.user.fansNum)
-                    Divider()
-                    stat("发帖", data.user.postNum)
+                HStack(spacing: 0) {
+                    Button { statDestination = .following } label: { stat("关注", data.user.concernNum) }
+                        .frame(maxWidth: .infinity)
+                    Divider().frame(height: 28)
+                    Button { statDestination = .fans } label: { stat("粉丝", data.user.fansNum) }
+                        .frame(maxWidth: .infinity)
+                    Divider().frame(height: 28)
+                    Button { statDestination = .posts } label: { stat("发帖", data.user.postNum) }
+                        .frame(maxWidth: .infinity)
                 }
+                .buttonStyle(.plain)
                 .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
             }
 
             // 内容 tab（对齐 Android UserPage ScrollableTabRow：主题贴/回帖/关注的吧，
             // 后两个仅自己可见——Android takeIf { isSelf }）
             if isSelfProfile {
                 Section {
-                    Picker("内容", selection: $upTab) {
-                        Text("主题贴").tag(UpTab.threads)
-                        Text("回帖").tag(UpTab.replies)
-                        Text("关注的吧").tag(UpTab.forums)
-                    }
-                    .pickerStyle(.segmented)
-                    upTabContent
+                    upTabContent(tab)
                 }
             }
 
@@ -95,33 +149,33 @@ struct UserProfilePage: View {
                     NavigationLink {
                         UserPostListPage(uid: uid, name: displayName(data), isThread: true)
                     } label: {
-                        Label("TA 的主题贴", systemImage: "doc.text")
+                        CommunityIconLabel(title: "TA 的主题贴", systemImage: "doc.text")
                     }
                     NavigationLink {
                         UserPostListPage(uid: uid, name: displayName(data), isThread: false)
                     } label: {
-                        Label("TA 的回复", systemImage: "bubble.right")
+                        CommunityIconLabel(title: "TA 的回复", systemImage: "bubble.right")
                     }
                     NavigationLink {
                         FollowListView(isFollow: true, uid: uid)
                     } label: {
-                        Label("关注 \(shortNum(Int64(data.user.concernNum)))", systemImage: "person.badge.plus")
+                        CommunityIconLabel(title: "关注 \(shortNum(Int64(data.user.concernNum)))", systemImage: "person.badge.plus")
                     }
                     NavigationLink {
                         FollowListView(isFollow: false, uid: uid)
                     } label: {
-                        Label("粉丝 \(shortNum(Int64(data.user.fansNum)))", systemImage: "person.2")
+                        CommunityIconLabel(title: "粉丝 \(shortNum(Int64(data.user.fansNum)))", systemImage: "person.2")
                     }
                     NavigationLink {
                         UserLikeForumListPage(uid: uid)
                     } label: {
-                        Label("TA 关注的吧", systemImage: "square.grid.2x2")
+                        CommunityIconLabel(title: "TA 关注的吧", systemImage: "square.grid.2x2")
                     }
                 }
                 NavigationLink {
                     PostAnalysisPage(uid: uid, name: displayName(data))
                 } label: {
-                    Label("发言分析", systemImage: "chart.bar")
+                    CommunityIconLabel(title: "发言分析", systemImage: "chart.bar", tint: .teal)
                 }
                 if !isSelfProfile {
                     Button {
@@ -130,12 +184,12 @@ struct UserProfilePage: View {
                                                     username: name, uid: String(uid))
                         toast = added ? "已添加到黑名单" : "该用户已在黑名单中"
                     } label: {
-                        Label("添加到黑名单", systemImage: "person.crop.circle.badge.minus")
+                        CommunityIconLabel(title: "添加到黑名单", systemImage: "person.crop.circle.badge.minus", tint: .orange)
                     }
                     Button {
                         Task { await loadBlackInfo() }
                     } label: {
-                        Label("禁止互动范围", systemImage: "nosign")
+                        CommunityIconLabel(title: "禁止互动范围", systemImage: "nosign", tint: .red)
                     }
                 }
             }
@@ -149,10 +203,10 @@ struct UserProfilePage: View {
                                        forumId: Int64(bitPattern: post.forumID))
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(post.title).font(.subheadline).lineLimit(2)
+                                EmoticonText(text: post.title, font: .headline, pointSize: 17, lineLimit: 2)
                                 if !post.contentThread.isEmpty {
-                                    Text(post.contentThread).font(.caption)
-                                        .foregroundStyle(.secondary).lineLimit(2)
+                                    EmoticonText(text: post.contentThread, font: .subheadline, pointSize: 15,
+                                                 color: .secondary, lineLimit: 3)
                                 }
                                 HStack(spacing: 8) {
                                     if !post.forumName.isEmpty {
@@ -169,6 +223,10 @@ struct UserProfilePage: View {
             }
         }
         .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(CommunityDesign.background)
+        .floatingScrollEdge([.top, .bottom])
+        .refreshable { await load() }
         .toolbar {
             // 非自己主页时显示关注/取关（对应 Android followFlow/unfollowFlow）
             if !isSelfProfile {
@@ -180,6 +238,7 @@ struct UserProfilePage: View {
                               systemImage: isFollowing ? "person.badge.minus" : "person.badge.plus")
                             .font(.footnote)
                     }
+                    .disabled(followBusy)
                 }
             }
         }
@@ -190,36 +249,65 @@ struct UserProfilePage: View {
 
     // MARK: 内容 tab 数据与行
 
-    private func loadUpTab() async {
-        guard isSelfProfile else { return }
-        upLoading = true
-        defer { upLoading = false }
-        switch upTab {
-        case .threads:
-            if upPosts.isEmpty {
-                let data = try? await TiebaExtraEndpoints.userPost(
+    private func loadUpTab(_ tab: UpTab) async {
+        guard !Task.isCancelled, isSelfProfile, let account = appState.account else { return }
+        if upContentUID != account.uid {
+            upContentUID = account.uid
+            upPosts = []
+            upReplies = []
+            upForums = []
+            upLoaded = []
+            upErrors = [:]
+            upLoading = []
+        }
+        guard !upLoaded.contains(tab) else { return }
+        let generation = (upGenerations[tab] ?? 0) &+ 1
+        upGenerations[tab] = generation
+        upLoading.insert(tab)
+        upErrors[tab] = nil
+        defer {
+            if upGenerations[tab] == generation { upLoading.remove(tab) }
+        }
+        func isCurrent() -> Bool {
+            !Task.isCancelled && appState.account == account && upGenerations[tab] == generation
+        }
+        do {
+            switch tab {
+            case .threads:
+                let response = try await TiebaExtraEndpoints.userPost(
                     client: .shared, uid: uid, page: 1, isThread: true)
-                upPosts = data?.postList ?? []
+                guard isCurrent() else { return }
+                upPosts = response.postList
+            case .replies:
+                let response = try await UserReplyMirror.fetch(uid: uid, page: 1)
+                guard isCurrent() else { return }
+                upReplies = response
+            case .forums:
+                let response = try await MyForumsView.fetchLikeForums(uid: uid)
+                guard isCurrent() else { return }
+                upForums = response
             }
-        case .replies:
-            if upReplies.isEmpty {
-                // 官方回帖接口缺陷恒空 → 直接走只读镜像（Android 同策略）
-                upReplies = (try? await UserReplyMirror.fetch(uid: uid, page: 1)) ?? []
-            }
-        case .forums:
-            if upForums.isEmpty {
-                upForums = (try? await MyForumsView.fetchLikeForums(uid: uid)) ?? []
-            }
+            upLoaded.insert(tab)
+        } catch {
+            guard isCurrent() else { return }
+            upErrors[tab] = error.localizedDescription
         }
     }
 
     @ViewBuilder
-    private var upTabContent: some View {
-        if upLoading {
+    private func upTabContent(_ tab: UpTab) -> some View {
+        if upLoading.contains(tab) {
             HStack { Spacer(); ProgressView(); Spacer() }
                 .padding(.vertical, 12)
+        } else if let error = upErrors[tab] {
+            Button {
+                Task { await loadUpTab(tab) }
+            } label: {
+                Label("加载失败，轻点重试：\(error)", systemImage: "arrow.clockwise")
+                    .font(.footnote)
+            }
         } else {
-            switch upTab {
+            switch tab {
             case .threads:
                 if upPosts.isEmpty {
                     Text("暂无主题贴").font(.footnote).foregroundStyle(.secondary)
@@ -232,8 +320,12 @@ struct UserProfilePage: View {
                                                  forumId: Int64(bitPattern: post.forumID)))
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(post.title.isEmpty ? post.contentThread : post.title)
-                                .font(.subheadline).lineLimit(2)
+                            EmoticonText(text: post.title.isEmpty ? post.contentThread : post.title,
+                                         font: .headline, pointSize: 17, lineLimit: 2)
+                            if !post.title.isEmpty, !post.contentThread.isEmpty {
+                                EmoticonText(text: post.contentThread, font: .subheadline, pointSize: 15,
+                                             color: .secondary, lineLimit: 3)
+                            }
                             HStack(spacing: 8) {
                                 if !post.forumName.isEmpty {
                                     Text(post.forumName).font(.caption2).foregroundStyle(.blue)
@@ -257,7 +349,7 @@ struct UserProfilePage: View {
                                                  forumId: reply.forumId ?? 0))
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(reply.content ?? "").font(.subheadline).lineLimit(3)
+                            EmoticonText(text: reply.content ?? "", font: .body, pointSize: 17, lineLimit: 3)
                             HStack(spacing: 8) {
                                 if let fname = reply.forumName, !fname.isEmpty {
                                     Text(fname).font(.caption2).foregroundStyle(.blue)
@@ -321,43 +413,66 @@ struct UserProfilePage: View {
     }
 
     private func displayName(_ data: Tieba_Profile_ProfileResponseData) -> String {
-        displayAccountName(username: data.user.name, nickname: data.user.nameShow,
-                           showBoth: prefs.showBothUsernameAndNickname)
+        let name = displayAccountName(username: data.user.name, nickname: data.user.nameShow,
+                                      showBoth: prefs.showBothUsernameAndNickname)
+        return name.isEmpty ? "贴吧用户" : name
     }
 
     private func toggleFollow(_ data: Tieba_Profile_ProfileResponseData) async {
-        guard appState.isLoggedIn else { toast = "请先登录"; return }
+        guard appState.isLoggedIn, let account = appState.account else { toast = "请先登录"; return }
+        guard !followBusy else { return }
         let portrait = data.user.portrait
         guard !portrait.isEmpty else { toast = "无法获取用户标识"; return }
+        followBusy = true
+        let targetFollowing = !isFollowing
+        defer { followBusy = false }
         do {
-            if isFollowing {
+            if !targetFollowing {
                 try await TiebaWriteEndpoints.unfollowUser(portrait: portrait)
-                toast = "已取消关注"
             } else {
                 try await TiebaWriteEndpoints.followUser(portrait: portrait)
-                toast = "关注成功"
+            }
+            guard !Task.isCancelled, appState.account == account else { return }
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) {
+                self.data?.user.hasConcerned_p = targetFollowing ? 1 : 0
+                toast = targetFollowing ? "关注成功" : "已取消关注"
             }
         } catch {
+            guard !Task.isCancelled, appState.account == account else { return }
             toast = error.localizedDescription
         }
     }
 
     private func stat(_ title: String, _ value: Int32) -> some View {
-        VStack(spacing: 2) {
-            Text(shortNum(Int64(value))).font(.subheadline.weight(.semibold))
+        VStack(spacing: 4) {
+            Text(shortNum(Int64(value)))
+                .font(.title3.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
             Text(title).font(.caption).foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, minHeight: 48)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 
     private func load() async {
+        guard !Task.isCancelled else { return }
+        let generation = requestGeneration.begin()
+        let account = appState.account
         isLoading = true
-        defer { isLoading = false }
-        let selfUid = appState.account.flatMap { Int64($0.uid) } ?? 0
+        errorText = nil
+        defer {
+            if requestGeneration.isCurrent(generation) { isLoading = false }
+        }
+        let selfUid = account.flatMap { Int64($0.uid) } ?? 0
         do {
-            data = try await TiebaEndpoints.userProfile(
+            let response = try await TiebaEndpoints.userProfile(
                 client: .shared, uid: uid, selfUid: selfUid, isSelf: uid == selfUid)
+            guard !Task.isCancelled, requestGeneration.isCurrent(generation), appState.account == account else { return }
+            data = response
         } catch {
+            guard !Task.isCancelled, requestGeneration.isCurrent(generation), appState.account == account else { return }
             errorText = error.localizedDescription
         }
     }

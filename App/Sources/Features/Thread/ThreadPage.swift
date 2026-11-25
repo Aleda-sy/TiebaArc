@@ -6,9 +6,10 @@ import ImageIO
 
 /// PbContent 富文本渲染（对应 Android PbContentRender 的 iOS 版）：
 /// type 0/9/27/35/40=文字、1=链接、2=表情、3/20=图片、4=@用户、5=视频、10=语音
+@MainActor
 struct PbContentView: View {
     let contents: [Tieba_PbContent]
-    var fontSize: Font = .subheadline
+    var fontSize: Font = .body
     /// 沉浸阅读：不渲染图片/视频段
     var hideImages: Bool = false
     /// 点击图片回调（对齐 Android PbContentRender：点击进 PhotoViewActivity）
@@ -44,7 +45,7 @@ struct PbContentView: View {
             case 2:
                 // Android：registerEmoticon(text, c) 后渲染 `#(c)`（text=id, c=名字）
                 EmoticonManager.shared.register(id: c.text, name: c.c)
-                textBuffer += "#(\(c.c))"
+                textBuffer += TiebaTextParser.emoticonToken(id: c.text, name: c.c)
             case 3, 20:
                 guard !hideImages else { break }
                 flush()
@@ -74,16 +75,17 @@ struct PbContentView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(items.enumerated()), id: \.offset) { idx, item in
                 switch item {
                 case .text(let t):
                     EmoticonText(text: t, font: fontSize, pointSize: fontSizePointSize,
-                                 color: .primary)
+                                 color: .primary, parseHTML: false)
                 case .image(let url, let aspect):
                     imageItem(url: url, aspect: aspect, ordinal: imageOrdinal(idx) ?? 0)
                 case .link(let text):
-                    Text(text).font(fontSize).foregroundStyle(.blue)
+                    EmoticonText(text: text, font: fontSize, pointSize: fontSizePointSize,
+                                 color: .accentColor, parseHTML: false)
                 case .video(let url, let poster, let aspect):
                     InlineVideoPlayer(videoURL: url, posterURL: poster, aspect: aspect)
                 case .videoWeb(let url):
@@ -161,7 +163,7 @@ struct PbContentView: View {
         let img = RemoteImage(url: url, contentMode: .fit)
             .frame(maxWidth: .infinity)
             .aspectRatio(aspect, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
         if let onImageTap, url != nil {
             img.contentShape(Rectangle())
                 .onTapGesture { onImageTap(picViewItems, ordinal) }
@@ -246,7 +248,10 @@ struct ThreadPage: View {
     @EnvironmentObject private var appState: AppState
     @ObservedObject private var blocker = BlockManager.shared
     @ObservedObject private var prefs = AppPreferences.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var posts: [Tieba_Post] = []
+    @State private var resolvedTitle = ""
+    @State private var threadAuthorID: Int64 = 0
     @State private var forumName = ""
     @State private var isLoading = false
     @State private var isLoadingMore = false
@@ -279,8 +284,6 @@ struct ThreadPage: View {
     @State private var pollInfo: Tieba_PollInfo?
     /// 全帖点赞状态（PbPage 响应的 thread.agree，Android BottomBar 同源）
     @State private var threadAgree: Tieba_Agree?
-    /// 楼层列表首个楼层 pid（回复主题作者用）
-    @State private var threadAuthorName = ""
     /// 指定楼层回复（楼层 contextMenu「回复」）
     @State private var replyToFloor: Tieba_Post?
     /// 回复完成后滚动锚点
@@ -303,7 +306,7 @@ struct ThreadPage: View {
 
     var body: some View {
         content
-            .navigationTitle(title.isEmpty ? (forumName.isEmpty ? "帖子" : forumName) : title)
+            .navigationTitle(forumName.isEmpty ? "帖子" : forumName)
             .navigationBarTitleDisplayMode(.inline)
             // 导航栏中央吧名：点击进对应贴吧（Android 顶栏吧名可点对齐）
             .toolbar {
@@ -324,7 +327,7 @@ struct ThreadPage: View {
                     }
                 }
             }
-            .bottomBarHidden()
+            .toolbar(.hidden, for: .tabBar)
             // 底部回复栏（对齐 Android ThreadPage BottomBar 2021-2060：回复输入框 + 全帖点赞）；
             // 悬浮胶囊 + Liquid Glass（与主底栏一致）；安全模式（只读）不显示（用户验收）
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -336,12 +339,13 @@ struct ThreadPage: View {
                             } label: {
                                 Label("回复", systemImage: "arrowshape.turn.up.left")
                                     .font(.subheadline)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.primary)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .frame(minHeight: 44)
                                     .padding(.horizontal, 14)
                             }
                             .floatingButtonStyle()
+                            .tint(.primary)
                             LikeButton(threadId: threadID,
                                        postId: Int64(bitPattern: posts.first?.id ?? 0),
                                        isLiked: threadAgree?.hasAgree_p == 1,
@@ -350,7 +354,7 @@ struct ThreadPage: View {
                                 .floatingButtonStyle()
                         }
                     }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 16)
                     .padding(.vertical, 8)
                 }
             }
@@ -460,12 +464,13 @@ struct ThreadPage: View {
                     replyPosted = false
                     Task {
                         await reload()
-                        try? await Task.sleep(nanoseconds: 300_000_000)
-                        withAnimation { scrollTarget = "threadBottom" }
+                        scrollTarget = "threadBottom"
                     }
                 }
             }
             .toast($toast)
+            .background(Color(.systemGroupedBackground))
+            .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: isLoading && posts.isEmpty)
             .task {
                 if resolvedForumId == 0, forumId != 0 { resolvedForumId = forumId }
                 if posts.isEmpty {
@@ -576,6 +581,15 @@ struct ThreadPage: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
+                        if !displayTitle.isEmpty {
+                            EmoticonText(text: displayTitle, font: .title2.weight(.bold),
+                                         pointSize: 22, parseHTML: false)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 16)
+                                .padding(.top, 20)
+                                .padding(.bottom, 16)
+                                .accessibilityAddTraits(.isHeader)
+                        }
                         if let errorText {
                             Button(errorText) { Task { await reload() } }
                                 .font(.footnote).padding(12)
@@ -601,7 +615,7 @@ struct ThreadPage: View {
                             }
                             .buttonStyle(.plain)
                         }
-                        ForEach(Array(posts.enumerated()), id: \.offset) { idx, post in
+                        ForEach(Array(posts.enumerated()), id: \.element.id) { idx, post in
                             let floor = floorNumber(post, index: idx)
                             let visibility = blocker.visibility(
                                 authorID: post.authorID != 0 ? post.authorID : post.author.id,
@@ -630,15 +644,22 @@ struct ThreadPage: View {
                         Color.clear.frame(height: 1).id("threadBottom")
                     }
                 }
-                .floatingScrollEdge(.bottom)
+                .background(Color(.secondarySystemGroupedBackground))
+                .floatingScrollEdge([.top, .bottom])
                 .refreshable { await reload() }
                 .onChange(of: scrollTarget) { _, target in
                     guard let target else { return }
-                    proxy.scrollTo(target, anchor: .bottom)
+                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) {
+                        proxy.scrollTo(target, anchor: .bottom)
+                    }
                     self.scrollTarget = nil
                 }
             }
         }
+    }
+
+    private var displayTitle: String {
+        resolvedTitle.isEmpty ? TiebaTextParser.normalized(title) : resolvedTitle
     }
 
     /// 楼层号：Android 用 Post.floor
@@ -726,11 +747,22 @@ struct ThreadPage: View {
         do {
             let data = try await fetchPosts(page: page, filter: requestedFilter)
             guard canCommit(generation, filter: requestedFilter) else { return }
-            posts = data.postList
-            posts.resolveAuthors(AuthorResolver.map(data.userList))
+            posts = uniqueItems(data.postList, existingIDs: [], id: \.id)
+            if page <= 1, !requestedFilter.descending,
+               !posts.contains(where: { $0.floor == 1 || $0.id == data.firstFloorPost.id }),
+               data.hasFirstFloorPost, data.firstFloorPost.id != 0 {
+                var firstFloor = data.firstFloorPost
+                if firstFloor.floor == 0 { firstFloor.floor = 1 }
+                if firstFloor.authorID == 0 { firstFloor.authorID = data.thread.author.id }
+                if !firstFloor.hasAuthor { firstFloor.author = data.thread.author }
+                posts.insert(firstFloor, at: 0)
+            }
+            posts.resolveAuthors(AuthorResolver.map(data.userList + [data.thread.author]))
             loadedFilter = requestedFilter
             forumName = data.forum.name
             threadAgree = data.thread.agree
+            resolvedTitle = data.thread.title
+            threadAuthorID = data.thread.author.id != 0 ? data.thread.author.id : data.thread.authorID
             if resolvedForumId == 0 {
                 resolvedForumId = forumId != 0 ? forumId : data.forum.id
             }
@@ -743,7 +775,7 @@ struct ThreadPage: View {
             let poll = data.thread.pollInfo
             pollInfo = (!poll.options.isEmpty || !poll.title.isEmpty) ? poll : nil
             // 记录浏览历史（对齐 Android HistoryUtil.recordThread）
-            HistoryStore.record(type: 2, id: "\(threadID)", title: title,
+            HistoryStore.record(type: 2, id: "\(threadID)", title: displayTitle,
                                 subtitle: forumName, avatar: "")
         } catch {
             guard canCommit(generation, filter: requestedFilter) else { return }
@@ -763,7 +795,7 @@ struct ThreadPage: View {
             let data = try await fetchPosts(page: requestedPage, filter: requestedFilter)
             guard canCommit(generation, filter: requestedFilter) else { return }
             var more = data.postList
-            more.resolveAuthors(AuthorResolver.map(data.userList))
+            more.resolveAuthors(AuthorResolver.map(data.userList + [data.thread.author]))
             posts += uniqueItems(more, existingIDs: Set(posts.map(\.id)), id: \.id)
             pageCursor.commit(requestedPage: requestedPage, responseCurrentPage: Int(data.page.currentPage),
                               hasMore: data.page.hasMore_p != 0)
@@ -787,7 +819,7 @@ struct ThreadPage: View {
             let data = try await fetchPosts(page: previousPage, filter: requestedFilter)
             guard canCommit(generation, filter: requestedFilter) else { return }
             var earlier = data.postList
-            earlier.resolveAuthors(AuthorResolver.map(data.userList))
+            earlier.resolveAuthors(AuthorResolver.map(data.userList + [data.thread.author]))
             posts = uniqueItems(earlier, existingIDs: Set(posts.map(\.id)), id: \.id) + posts
             lowestPage = previousPage
         } catch {
@@ -808,13 +840,24 @@ struct ThreadPage: View {
 
     @ViewBuilder
     private func postCard(_ post: Tieba_Post, floor: Int) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 14) {
             // 作者行
             HStack(spacing: 8) {
-                AvatarView(url: post.authorAvatarURL, size: 32)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(post.displayAuthorName)
-                        .font(.footnote.weight(.medium))
+                NavigationLink(value: AppRoute.user(uid: post.authorID != 0 ? post.authorID : post.author.id)) {
+                    AvatarView(url: post.authorAvatarURL, size: 38)
+                }
+                .buttonStyle(.plain)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Text(post.displayAuthorName)
+                            .font(.subheadline.weight(.semibold))
+                        if floor == 1 || (threadAuthorID != 0 && post.author.id == threadAuthorID) {
+                            Text("楼主").font(.caption2.weight(.medium))
+                                .foregroundStyle(Color.accentColor)
+                                .padding(.horizontal, 5).padding(.vertical, 2)
+                                .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 6))
+                        }
+                    }
                     HStack(spacing: 6) {
                         if post.time > 0 {
                             Text(formattedTime(fromUnixSeconds: Int64(post.time)))
@@ -850,7 +893,7 @@ struct ThreadPage: View {
                     (sub, blocker.visibility(for: sub, hideBlocked: prefs.hideBlockedContent))
                 }.filter { $0.1 != .hidden }.prefix(3)
                 if !subs.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 10) {
                         ForEach(Array(subs.enumerated()), id: \.offset) { _, entry in
                             let (sub, visibility) = entry
                             if visibility == .blocked {
@@ -858,15 +901,11 @@ struct ThreadPage: View {
                             } else {
                             NavigationLink(value: FloorSelection(postId: Int64(bitPattern: post.id),
                                                                  floor: floor)) {
-                                HStack(alignment: .top, spacing: 6) {
-                                    Text("\(sub.displayAuthorName)：")
-                                        .font(.caption).foregroundStyle(.blue)
-                                    EmoticonText(text: sub.content.map(\.text).joined(),
-                                                 font: .caption, pointSize: 12,
-                                                 color: .primary)
-                                        .lineLimit(2)
-                                    Spacer(minLength: 0)
-                                }
+                                EmoticonText(text: sub.content.previewText,
+                                             font: .footnote, pointSize: 13,
+                                             color: .primary, lineLimit: 2,
+                                             prefix: "\(sub.displayAuthorName)：", parseHTML: false)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             }
                             .buttonStyle(.plain)
                             }
@@ -874,16 +913,16 @@ struct ThreadPage: View {
                         if post.subPostNumber > 3 {
                             NavigationLink(value: FloorSelection(postId: Int64(bitPattern: post.id),
                                                                  floor: floor)) {
-                                Text("查看全部 \(post.subPostNumber) 条回复")
-                                    .font(.caption).foregroundStyle(.blue)
+                                Label("查看全部 \(post.subPostNumber) 条回复", systemImage: "chevron.right")
+                                    .font(.footnote.weight(.medium)).foregroundStyle(Color.accentColor)
                             }
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding(10)
+                    .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(.secondarySystemGroupedBackground),
-                                in: RoundedRectangle(cornerRadius: 8))
+                    .background(Color(.tertiarySystemFill),
+                                in: RoundedRectangle(cornerRadius: 12))
                 }
                 HStack(spacing: 16) {
                     LikeButton(threadId: threadID, postId: Int64(bitPattern: post.id),
@@ -1039,7 +1078,7 @@ struct FloorDetailPage: View {
                         }
                     }
                     Section("评论 \(subPosts.count)") {
-                        ForEach(Array(subPosts.enumerated()), id: \.offset) { _, sub in
+                        ForEach(subPosts, id: \.id) { sub in
                             switch blocker.visibility(for: sub, hideBlocked: prefs.hideBlockedContent) {
                             case .visible:
                             subPostRow(sub)
@@ -1063,7 +1102,8 @@ struct FloorDetailPage: View {
                         }
                     }
                 }
-                .listStyle(.plain)
+                .listStyle(.insetGrouped)
+                .floatingScrollEdge([.top, .bottom])
                 .refreshable { await reload() }
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -1095,7 +1135,7 @@ struct FloorDetailPage: View {
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .bottomBarHidden()
+        .toolbar(.hidden, for: .tabBar)
         .sheet(isPresented: $showSubReport) {
             if let subReportURL {
                 NavigationStack { WebViewPage(url: subReportURL) }
@@ -1108,17 +1148,18 @@ struct FloorDetailPage: View {
     private var forumNameOfHost: String { forumName }
 
     private func subPostRow(_ sub: Tieba_SubPostList) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                AvatarView(url: sub.authorAvatarURL, size: 26)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(sub.displayAuthorName).font(.footnote.weight(.medium))
+                AvatarView(url: sub.authorAvatarURL, size: 34)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(sub.displayAuthorName).font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
                     Text(relativeTime(fromUnixSeconds: Int64(sub.time)))
                         .font(.caption2).foregroundStyle(.secondary)
                 }
                 Spacer()
             }
-            PbContentView(contents: sub.content, fontSize: .footnote,
+            PbContentView(contents: sub.content, fontSize: .body,
                           onImageTap: { items, index in
                               guard !items.isEmpty else { return }
                               photoItems = items; photoIndex = index; showPhoto = true
@@ -1130,7 +1171,7 @@ struct FloorDetailPage: View {
                            count: sub.agree.agreeNum)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 8)
         // 楼中楼长按菜单（对齐 Android SubPostItem LongClickMenu：复制/回复/举报/删除）
         .contextMenu {
             Button {
@@ -1262,6 +1303,8 @@ struct ReplySheet: View {
     @EnvironmentObject private var appState: AppState
     @ObservedObject private var prefs = AppPreferences.shared
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @FocusState private var editorFocused: Bool
     @State private var text = ""
     @State private var title = ""
     @State private var showEmoticon = false
@@ -1293,7 +1336,10 @@ struct ReplySheet: View {
                     }
                     Section {
                         TextEditor(text: $text)
-                            .frame(minHeight: 120)
+                            .font(.body)
+                            .lineSpacing(5)
+                            .frame(minHeight: 180)
+                            .focused($editorFocused)
                             .disabled(busy)
                             .onChange(of: text) { _, newValue in
                                 scheduleDraftSave(newValue)
@@ -1344,10 +1390,12 @@ struct ReplySheet: View {
                         }
                     }
                 }
+                .scrollDismissesKeyboard(.interactively)
                 if showEmoticon {
                     EmoticonPanel { code in
                         text += code
                     }
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 }
             }
             .disabled(busy)
@@ -1371,7 +1419,10 @@ struct ReplySheet: View {
                     .accessibilityLabel("选择图片")
                     .disabled(busy || prefs.safeMode || !appState.isLoggedIn)
                     Button {
-                        showEmoticon.toggle()
+                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) {
+                            showEmoticon.toggle()
+                            editorFocused = !showEmoticon
+                        }
                     } label: {
                         Image(systemName: showEmoticon ? "keyboard" : "face.smiling")
                     }
@@ -1384,11 +1435,14 @@ struct ReplySheet: View {
                 if let draft = DraftStore.get(draftKey), !draft.isEmpty {
                     text = draft
                 }
+                editorFocused = true
             }
             .onDisappear {
                 draftSaveTask?.cancel()
             }
         }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
     }
 
     /// 草稿防抖保存（对齐 Android curTextFlow.sample(500)）
@@ -1502,6 +1556,7 @@ struct ReplySheet: View {
 // MARK: - 点赞按钮
 
 /// 点赞按钮：调用 MINI 通道 `/c/c/agree/opAgree`（需登录）
+@MainActor
 struct LikeButton: View {
     let threadId: Int64
     let postId: Int64
@@ -1510,6 +1565,7 @@ struct LikeButton: View {
     let floating: Bool
 
     @EnvironmentObject private var appState: AppState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var liked: Bool
     @State private var num: Int64
     @State private var busy = false
@@ -1532,9 +1588,13 @@ struct LikeButton: View {
             Label(shortNum(num), systemImage: liked ? "hand.thumbsup.fill" : "hand.thumbsup")
                 .font(.caption)
                 .foregroundStyle(liked ? .blue : .secondary)
+                .contentTransition(.numericText())
                 .frame(minWidth: floating ? 44 : nil, minHeight: floating ? 44 : nil)
         }
         .disabled(busy)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: liked)
+        .onChange(of: isLiked) { _, value in if !busy { liked = value } }
+        .onChange(of: count) { _, value in if !busy { num = value } }
         .alert("提示", isPresented: Binding(get: { alertText != nil },
                                           set: { if !$0 { alertText = nil } })) {
             Button("好", role: .cancel) {}
@@ -1544,6 +1604,7 @@ struct LikeButton: View {
     }
 
     private func toggle() async {
+        guard !busy else { return }
         guard appState.isLoggedIn else {
             alertText = "请先登录后再点赞"
             return

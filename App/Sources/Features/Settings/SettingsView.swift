@@ -95,7 +95,7 @@ struct SettingsView: View {
             }
         }
         .navigationTitle("设置")
-        .bottomBarHidden()
+        .toolbar(.hidden, for: .tabBar)
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -597,7 +597,7 @@ struct AboutView: View {
             }
         }
         .navigationTitle("关于")
-        .bottomBarHidden()
+        .toolbar(.hidden, for: .tabBar)
         .navigationBarTitleDisplayMode(.inline)
     }
 }

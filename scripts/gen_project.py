@@ -189,12 +189,14 @@ def main():
         bid, fid = add_file(rel, IDS["res_group"], comment, ftype=ftype, in_sources=False)
         res_children.append((fid, comment))
         res_buildfiles.append(bid)
-    # SKPhotoBrowser 图标 bundle（folder reference：整体拷入包内，子路径不展开）
-    bundle_rel = os.path.join("App", "Resources", "SKPhotoBrowser.bundle")
-    if os.path.isdir(os.path.join(ROOT, bundle_rel)):
-        bid, fid = add_file(bundle_rel, IDS["res_group"], "SKPhotoBrowser.bundle",
+    # Folder references preserve icon and offline emoticon filenames.
+    for bundle_name in ("SKPhotoBrowser.bundle", "Emoticons.bundle"):
+        bundle_rel = os.path.join("App", "Resources", bundle_name)
+        if not os.path.isdir(os.path.join(ROOT, bundle_rel)):
+            continue
+        bid, fid = add_file(bundle_rel, IDS["res_group"], bundle_name,
                             ftype="folder", in_sources=False)
-        res_children.append((fid, "SKPhotoBrowser.bundle"))
+        res_children.append((fid, bundle_name))
         res_buildfiles.append(bid)
     for rel in protos:
         bid, fid = add_file(os.path.join("Generated/Protos", rel), IDS["protos_group"], rel, in_sources=True)

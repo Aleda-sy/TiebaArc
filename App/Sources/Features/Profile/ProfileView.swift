@@ -1,179 +1,229 @@
 import SwiftUI
 
-/// 我的页面（对应 Android `UserPage`）：登录态、头像、账号信息、登出
-/// 头部卡片在 List 之外（List 同一行放多个 NavigationLink 会同时激活——
-/// 之前"点卡片一次弹出回复/粉丝/关注"即此 bug；navigationDestination(item:)
-/// 在 iOS 26 上还会推出空白页，一并移除）
+@MainActor
 struct ProfileView: View {
+    @Binding var path: NavigationPath
     @EnvironmentObject var appState: AppState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showLogin = false
     @State private var profile: Tieba_Profile_ProfileResponseData?
-    @State private var isLoading = false
+    @State private var profileUID: String?
+    @State private var requestGeneration = RequestGeneration()
+
+    private enum Destination: Hashable {
+        case following(uid: Int64, isFollow: Bool)
+        case forums, edit, settings, service, about
+    }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
+        NavigationStack(path: $path) {
+            List {
+                Section {
+                    if let account = appState.account {
+                        profileHeader(account)
+                    } else {
+                        loginHeader
+                    }
+                }
+                .listRowInsets(EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16))
+
                 if let account = appState.account {
-                    // 头部卡片（List 外：NavigationLink 在普通布局中行为可靠）
-                    VStack(spacing: 12) {
-                        NavigationLink {
-                            UserProfilePage(uid: Int64(account.uid) ?? 0)
-                        } label: {
-                            HStack(spacing: 12) {
-                                AvatarView(url: account.avatarURL, size: 56)
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(account.name).font(.headline)
-                                    Text("UID: \(account.uid) · 查看主页")
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(.tertiary)
-                            }
+                    let uid = Int64(account.uid) ?? 0
+                    Section("我的内容") {
+                        NavigationLink(value: AppRoute.userPosts(uid: uid, name: account.name, isThread: true)) {
+                            rowLabel("我的发帖", icon: "doc.text", color: .blue)
                         }
-                        .buttonStyle(.plain)
-
-                        if let user = profile?.user {
-                            HStack(spacing: 0) {
-                                // 统计可点（对齐 Android UserPage：跳对应列表）
-                                NavigationLink {
-                                    FollowListView(isFollow: true, uid: Int64(account.uid) ?? 0)
-                                } label: { statItem("关注", user.concernNum) }
-                                    .buttonStyle(.plain)
-                                Divider().frame(height: 24)
-                                NavigationLink {
-                                    FollowListView(isFollow: false, uid: Int64(account.uid) ?? 0)
-                                } label: { statItem("粉丝", user.fansNum) }
-                                    .buttonStyle(.plain)
-                                Divider().frame(height: 24)
-                                NavigationLink {
-                                    UserPostListPage(uid: Int64(account.uid) ?? 0,
-                                                     name: account.name, isThread: true)
-                                } label: { statItem("发帖", user.postNum) }
-                                    .buttonStyle(.plain)
-                            }
-                            .frame(maxWidth: .infinity)
+                        NavigationLink(value: AppRoute.userPosts(uid: uid, name: account.name, isThread: false)) {
+                            rowLabel("我的回帖", icon: "bubble.right", color: .teal)
+                        }
+                        NavigationLink(value: AppRoute.store) {
+                            rowLabel("我的收藏", icon: "star", color: .orange)
+                        }
+                        NavigationLink(value: AppRoute.history) {
+                            rowLabel("浏览历史", icon: "clock.arrow.circlepath", color: .purple)
                         }
                     }
-                    .padding(16)
-                    .background(Color(.secondarySystemGroupedBackground))
-                    List {
-                        Section {
-                            NavigationLink {
-                                UserPostListPage(uid: Int64(account.uid) ?? 0, name: account.name,
-                                                 isThread: true)
-                            } label: {
-                                Label("我的发帖", systemImage: "doc.text")
-                            }
-                            NavigationLink {
-                                UserPostListPage(uid: Int64(account.uid) ?? 0, name: account.name,
-                                                 isThread: false)
-                            } label: {
-                                Label("我的回帖", systemImage: "bubble.right")
-                            }
-                            NavigationLink {
-                                MyForumsView()
-                            } label: {
-                                Label("我的关注吧", systemImage: "square.grid.2x2")
-                            }
-                            NavigationLink {
-                                FollowListView(isFollow: true, uid: Int64(account.uid) ?? 0)
-                            } label: {
-                                Label("关注列表", systemImage: "person.2")
-                            }
-                            NavigationLink {
-                                FollowListView(isFollow: false, uid: Int64(account.uid) ?? 0)
-                            } label: {
-                                Label("粉丝列表", systemImage: "person.2.wave.2")
-                            }
-                            NavigationLink {
-                                EditProfilePage()
-                            } label: {
-                                Label("修改资料", systemImage: "pencil.line")
-                            }
-                            NavigationLink {
-                                ThreadStorePage()
-                            } label: {
-                                Label("我的收藏", systemImage: "star")
-                            }
-                            NavigationLink {
-                                HistoryPageView()
-                            } label: {
-                                Label("浏览历史", systemImage: "clock.arrow.circlepath")
-                            }
+                    Section("关注与资料") {
+                        NavigationLink(value: Destination.forums) {
+                            rowLabel("我的关注吧", icon: "square.grid.2x2", color: .indigo)
                         }
-
-                        Section {
-                            NavigationLink {
-                                SettingsView()
-                            } label: {
-                                Label("设置", systemImage: "gearshape")
-                            }
-                            // 服务中心（Android UserPage 菜单：WebView）
-                            NavigationLink {
-                                WebViewPage(url: URL(string: "https://tieba.baidu.com/mo/q/service/pages/index")!)
-                            } label: {
-                                Label("服务中心", systemImage: "headphones")
-                            }
-                            NavigationLink {
-                                AboutView()
-                            } label: {
-                                Label("关于", systemImage: "info.circle")
-                            }
+                        NavigationLink(value: Destination.following(uid: uid, isFollow: true)) {
+                            rowLabel("关注列表", icon: "person.2", color: .blue)
                         }
-
-                        Section {
-                            Button("退出登录", role: .destructive) { appState.logout() }
+                        NavigationLink(value: Destination.following(uid: uid, isFollow: false)) {
+                            rowLabel("粉丝列表", icon: "person.2.wave.2", color: .pink)
+                        }
+                        NavigationLink(value: Destination.edit) {
+                            rowLabel("修改资料", icon: "pencil.line", color: .teal)
                         }
                     }
-                    .listStyle(.insetGrouped)
-                    .tabRootScrollBottomInset()
-                } else {
-                    VStack(spacing: 12) {
-                        Button {
-                            showLogin = true
-                        } label: {
-                            Label("登录百度账号", systemImage: "person.crop.circle.badge.plus")
-                                .font(.headline)
-                        }
-                        Text("通过百度通行证登录，客户端仅在本机 Keychain 保存 BDUSS/STOKEN 用于调用贴吧接口。")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 32)
+                }
+
+                Section {
+                    NavigationLink(value: Destination.settings) {
+                        rowLabel("设置", icon: "gearshape", color: .secondary)
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    NavigationLink(value: Destination.service) {
+                        rowLabel("服务中心", icon: "headphones", color: .green)
+                    }
+                    NavigationLink(value: Destination.about) {
+                        rowLabel("关于", icon: "info.circle", color: .secondary)
+                    }
+                }
+
+                if appState.isLoggedIn {
+                    Section {
+                        Button(role: .destructive) { appState.logout() } label: {
+                            rowLabel("退出登录", icon: "rectangle.portrait.and.arrow.right", color: .red)
+                        }
+                    }
                 }
             }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(CommunityDesign.background)
+            .floatingScrollEdge([.top, .bottom])
             .navigationTitle("我的")
+            .navigationBarTitleDisplayMode(.large)
+            .navigationDestination(for: AppRoute.self) { RouteView(route: $0) }
+            .navigationDestination(for: Destination.self) { destination in
+                destinationView(destination)
+                    .toolbar(.hidden, for: .tabBar)
+            }
             .sheet(isPresented: $showLogin) { LoginView() }
+            .refreshable { await loadProfile() }
             .task(id: appState.account?.uid) { await loadProfile() }
+            .onChange(of: appState.account?.uid) { _, _ in path = NavigationPath() }
         }
     }
 
-    private func statItem(_ title: String, _ value: Int32) -> some View {
-        VStack(spacing: 1) {
-            Text(shortNum(Int64(value))).font(.footnote.weight(.semibold))
-            Text(title).font(.caption2).foregroundStyle(.secondary)
+    private func profileHeader(_ account: Account) -> some View {
+        let uid = Int64(account.uid) ?? 0
+        let user = profileUID == account.uid ? profile?.user : nil
+        return VStack(spacing: 20) {
+            Button {
+                path.append(AppRoute.user(uid: uid))
+            } label: {
+                HStack(spacing: 14) {
+                    AvatarView(url: account.avatarURL, size: 64)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(account.name.isEmpty ? "贴吧用户" : account.name)
+                            .font(.title3.weight(.bold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(2)
+                        Text("UID：\(account.uid)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text("查看个人主页")
+                            .font(.caption)
+                            .foregroundStyle(Color.accentColor)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            HStack(spacing: 0) {
+                Button {
+                    path.append(Destination.following(uid: uid, isFollow: true))
+                } label: { statItem("关注", user?.concernNum) }
+                .frame(maxWidth: .infinity)
+                Divider().frame(height: 28)
+                Button {
+                    path.append(Destination.following(uid: uid, isFollow: false))
+                } label: { statItem("粉丝", user?.fansNum) }
+                .frame(maxWidth: .infinity)
+                Divider().frame(height: 28)
+                Button {
+                    path.append(AppRoute.userPosts(uid: uid, name: account.name, isThread: true))
+                } label: { statItem("发帖", user?.postNum) }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.plain)
+        }
+        .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: profileUID)
+    }
+
+    private var loginHeader: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "person.crop.circle")
+                .font(.system(size: 52, weight: .light))
+                .foregroundStyle(.secondary)
+            Text("发现你的贴吧")
+                .font(.title3.weight(.bold))
+            Button("登录百度账号") { showLogin = true }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+            Text("登录后查看消息、收藏和关注。账号凭证仅保存在本机。")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 16)
+    }
+
+    private func rowLabel(_ title: String, icon: String, color: Color) -> some View {
+        CommunityIconLabel(title: title, systemImage: icon, tint: color)
+    }
+
+    private func statItem(_ title: String, _ value: Int32?) -> some View {
+        VStack(spacing: 4) {
+            Text(value.map { shortNum(Int64($0)) } ?? "—")
+                .font(.title3.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+                .contentTransition(.numericText())
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, minHeight: 48)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private func destinationView(_ destination: Destination) -> some View {
+        switch destination {
+        case let .following(uid, isFollow): FollowListView(isFollow: isFollow, uid: uid)
+        case .forums: MyForumsView()
+        case .edit: EditProfilePage()
+        case .settings: SettingsView()
+        case .service:
+            WebViewPage(url: URL(string: "https://tieba.baidu.com/mo/q/service/pages/index")!)
+        case .about: AboutView()
         }
     }
 
     private func loadProfile() async {
+        let generation = requestGeneration.begin()
         guard let account = appState.account, let uid = Int64(account.uid), uid != 0 else {
             profile = nil
+            profileUID = nil
             return
         }
-        isLoading = true
-        defer { isLoading = false }
-        profile = try? await TiebaEndpoints.userProfile(
+        if profileUID != account.uid { profile = nil }
+        let response = try? await TiebaEndpoints.userProfile(
             client: .shared, uid: uid, selfUid: uid, isSelf: true)
+        guard !Task.isCancelled, requestGeneration.isCurrent(generation), appState.account == account else { return }
+        if let response {
+            profile = response
+            profileUID = account.uid
+        }
     }
 }
 
 /// 我的关注吧（对齐 Android `UserLikeForumPage`：
 /// `/c/f/forum/like` official 通道，page_no/page_size/uid；
 /// 此前误用 /c/u/feed/userlikeforum + like_forum 解析 → 恒空）
+@MainActor
 struct MyForumsView: View {
     struct LikeForum: Identifiable {
         let id: String
@@ -215,21 +265,24 @@ struct MyForumsView: View {
             }
         }
         .navigationTitle("我的关注吧")
-        .bottomBarHidden()
+        .toolbar(.hidden, for: .tabBar)
         .task { if forums.isEmpty { await load() } }
     }
 
     private func load() async {
-        guard TiebaJSONClient.shared.accountProvider() != nil else {
+        guard let account = TiebaJSONClient.shared.accountProvider() else {
             errorText = "请先登录"
             return
         }
         isLoading = true
         defer { isLoading = false }
         do {
-            forums = try await Self.fetchLikeForums(uid: nil)
+            let response = try await Self.fetchLikeForums(uid: nil)
+            guard !Task.isCancelled, TiebaJSONClient.shared.accountProvider() == account else { return }
+            forums = response
             errorText = nil
         } catch {
+            guard !Task.isCancelled, TiebaJSONClient.shared.accountProvider() == account else { return }
             errorText = error.localizedDescription
             forums = []
         }

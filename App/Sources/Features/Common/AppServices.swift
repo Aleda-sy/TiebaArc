@@ -131,6 +131,7 @@ final class EmoticonManager: ObservableObject, @unchecked Sendable {
 
     /// Android registerEmoticon(id, name) 1:1；"image_emoticon" 规范化为 image_emoticon1
     func register(id: String, name: String) {
+        guard TiebaTextParser.isEmoticonID(id) else { return }
         let realId = id == "image_emoticon" ? "image_emoticon1" : id
         var changed = false
         lock.lock()
@@ -162,8 +163,13 @@ final class EmoticonManager: ObservableObject, @unchecked Sendable {
 
     private func fileURL(_ id: String) -> URL { cacheDir.appendingPathComponent("\(id).png") }
 
+    private func bundledURL(_ id: String) -> URL? {
+        Bundle.main.url(forResource: id, withExtension: "webp", subdirectory: "Emoticons.bundle")
+    }
+
     /// 展示 URL（面板用）：优先本地文件缓存，否则网络地址
     func displayURL(_ id: String) -> URL {
+        if let bundled = bundledURL(id) { return bundled }
         let f = fileURL(id)
         if FileManager.default.fileExists(atPath: f.path) { return f }
         return URL(string: "http://static.tieba.baidu.com/tb/editor/images/client/\(id).png")
@@ -180,7 +186,7 @@ final class EmoticonManager: ObservableObject, @unchecked Sendable {
             return img
         }
         lock.unlock()
-        let f = fileURL(id)
+        let f = bundledURL(id) ?? fileURL(id)
         if let source = UIImage(contentsOfFile: f.path) {
             let img = resized(source, pointSize: pointSize)
             lock.lock()
@@ -232,7 +238,9 @@ final class EmoticonManager: ObservableObject, @unchecked Sendable {
 
     /// 预下载全部缺失表情（Android fetchEmoticons 1:1；串行避免瞬时 76 请求）
     private func prefetchMissing() {
-        let missing = emoticonIds.filter { !FileManager.default.fileExists(atPath: fileURL($0).path) }
+        let missing = emoticonIds.filter {
+            bundledURL($0) == nil && !FileManager.default.fileExists(atPath: fileURL($0).path)
+        }
         Task { [weak self] in
             for id in missing {
                 guard let self else { return }
@@ -268,51 +276,29 @@ final class EmoticonManager: ObservableObject, @unchecked Sendable {
 }
 
 /// 内联表情文本渲染（对应 Android `String.emoticonString` + EmoticonText）：
-/// `#(名字)` 匹配段替换为行内图片；未知名/未加载时保留原文本
+/// HTML、protobuf 表情 ID 和命名表情共用管线；缓存未就绪时显示可读占位。
 struct EmoticonText: View {
     let text: String
     var font: Font = .body
     var pointSize: CGFloat = 17
     var color: Color = .primary
     var lineLimit: Int? = nil
+    var prefix: String = ""
+    var parseHTML = true
 
     @ObservedObject private var mgr = EmoticonManager.shared
 
-    private enum Seg {
-        case plain(String)
-        case emoticon(raw: String, name: String, id: String?)
-    }
-
-    private var segments: [Seg] {
-        let ns = text as NSString
-        let matches = EmoticonManager.emoticonRegex.matches(in: text, range: NSRange(location: 0, length: ns.length))
-        guard !matches.isEmpty else { return [.plain(text)] }
-        var result: [Seg] = []
-        var cursor = 0
-        for m in matches {
-            if m.range.location > cursor {
-                result.append(.plain(ns.substring(with: NSRange(location: cursor, length: m.range.location - cursor))))
-            }
-            let name = ns.substring(with: m.range(at: 1))
-            result.append(.emoticon(raw: ns.substring(with: m.range), name: name, id: mgr.idByName(name)))
-            cursor = m.range.location + m.range.length
-        }
-        if cursor < ns.length {
-            result.append(.plain(ns.substring(from: cursor)))
-        }
-        return result
-    }
-
     var body: some View {
-        let composed = segments.reduce(Text("")) { acc, seg in
+        let leading = Text(prefix).font(font.weight(.semibold)).foregroundColor(.accentColor)
+        let composed = TiebaTextParser.segments(text, parseHTML: parseHTML).reduce(leading) { acc, seg in
             switch seg {
-            case .plain(let s):
+            case .text(let s):
                 return acc + Text(s)
-            case .emoticon(let raw, _, let id):
-                if let id, let img = mgr.image(id: id, pointSize: pointSize) {
+            case .emoticon(let name, let rawID):
+                if let id = rawID ?? mgr.idByName(name), let img = mgr.image(id: id, pointSize: pointSize) {
                     return acc + Text(Image(uiImage: img))
                 }
-                return acc + Text(raw)
+                return acc + Text("[\(name)]")
             }
         }
         composed
@@ -320,6 +306,7 @@ struct EmoticonText: View {
             .foregroundStyle(color)
             .lineLimit(lineLimit)
             .multilineTextAlignment(.leading)
+            .lineSpacing(4)
     }
 }
 

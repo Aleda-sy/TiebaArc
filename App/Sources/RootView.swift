@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// 根视图：底部导航 = 自定义底栏（CustomTabBar）+ 4 个常驻 Tab 页。
-/// 系统底栏在各 tab 根视图统一隐藏（iOS 26 系统 tabBar 隐藏动画有 ~0.5s 闪现，
-/// 用户验收不通过）；push 详情页通过 `bottomBarHidden()` 隐藏自定义底栏。
+/// Each native tab owns an independent navigation history. Details inherit that stack.
+@MainActor
 struct RootView: View {
     @EnvironmentObject var appState: AppState
     @ObservedObject private var prefs = AppPreferences.shared
@@ -10,10 +9,12 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var notifyBadge = NotifyBadge.shared
     @State private var selectedTab = 0
-    /// 详情页是否要求隐藏底栏（PreferenceKey 汇总）
-    @State private var bottomBarHidden = false
-    /// 剪贴板链接等外部跳转（sheet 承载，含关闭按钮）
-    @State private var externalRoute: ExternalRoute?
+    @State private var explorePath = NavigationPath()
+    @State private var forumsPath = NavigationPath()
+    @State private var notificationsPath = NavigationPath()
+    @State private var profilePath = NavigationPath()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var photoRoute: ExternalRoute?
 
     struct ExternalRoute: Identifiable {
         let id = UUID()
@@ -56,38 +57,7 @@ struct RootView: View {
     }
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            TabView(selection: $selectedTab) {
-                if !prefs.hideExplore {
-                    ExploreView()
-                        .tabItem { Label("发现", systemImage: "safari") }
-                        .tag(0)
-                        .toolbar(.hidden, for: .tabBar)
-                }
-
-                HomeFeedPage()
-                    .tabItem { Label("进吧", systemImage: "square.grid.2x2") }
-                    .tag(1)
-                    .toolbar(.hidden, for: .tabBar)
-
-                NotificationsView()
-                    .tabItem { Label("通知", systemImage: "bell") }
-                    .tag(2)
-                    .toolbar(.hidden, for: .tabBar)
-
-                ProfileView()
-                    .tabItem { Label("我的", systemImage: "person.crop.circle") }
-                    .tag(3)
-                    .toolbar(.hidden, for: .tabBar)
-            }
-            .onPreferenceChange(BottomBarHiddenKey.self) { bottomBarHidden = $0 }
-            // 自定义悬浮底栏（隐藏声明由 TabView 内页面通过 preference 汇总上来）。
-            // 注意：悬浮底栏是 ZStack 覆盖；TabView 层的 safeAreaInset 无法可靠穿透到
-            // tab 内容（用户验收：列表最后一项仍被挡），内容让位由 4 个 tab 根页各自
-            // safeAreaPadding(.bottom, 70) 承担。
-            CustomTabBar(selection: $selectedTab, isHidden: bottomBarHidden,
-                         unreadCount: notifyBadge.count, hideExplore: prefs.hideExplore)
-        }
+        nativeTabs
         // 强制导航栏玻璃材质跟随应用内主题（修复 iOS 26 滚动后胶囊变浅色不跟随深色）
         .toolbarColorScheme(usesDarkTheme ? .dark : .light, for: .navigationBar)
         .tint(tintColor)
@@ -96,15 +66,21 @@ struct RootView: View {
         .onChange(of: prefs.hideExplore) { _, hidden in
             if hidden && selectedTab == 0 { selectedTab = 1 }
         }
+        .onChange(of: appState.account?.uid) { _, _ in
+            explorePath = NavigationPath()
+            forumsPath = NavigationPath()
+            notificationsPath = NavigationPath()
+            profilePath = NavigationPath()
+        }
         .modifier(ClipBoardLinkDialog())
         // 剪贴板链接「打开」的真实跳转（对齐 Android 深链：/p/{tid} → 帖子，/f?kw= → 吧）
         .onAppear {
             guard LinkNavigator.handler == nil else { return }
             LinkNavigator.handler = { tid in
-                externalRoute = ExternalRoute(route: .thread(id: tid, title: "帖子", forumId: 0))
+                open(.thread(id: tid, title: "", forumId: 0))
             }
             LinkNavigator.forumHandler = { kw in
-                externalRoute = ExternalRoute(route: .forum(kw))
+                open(.forum(kw))
             }
         }
         #if DEBUG
@@ -113,24 +89,22 @@ struct RootView: View {
             let args = ProcessInfo.processInfo.arguments
             if let i = args.firstIndex(of: "-openThread"), i + 1 < args.count,
                let tid = Int64(args[i + 1]) {
-                externalRoute = ExternalRoute(route: .thread(id: tid, title: "帖子", forumId: 0))
+                open(.thread(id: tid, title: "", forumId: 0))
             }
             if let i = args.firstIndex(of: "-openPhoto"), i + 1 < args.count {
                 let url = args[i + 1]
-                externalRoute = ExternalRoute(route: .photoView(
+                photoRoute = ExternalRoute(route: .photoView(
                     items: [PicViewItem(id: tiebaPicId(from: url), url: url, originUrl: url)],
                     index: 0))
             }
         }
         #endif
-        // 外部路由全屏呈现（Android 全页对齐；卡片式 sheet 顶部会露出黑色背景带，
-        // 用户验收指出「不沉浸」），保留关闭按钮供深链场景退出
-        .fullScreenCover(item: $externalRoute) { item in
+        .fullScreenCover(item: $photoRoute) { item in
             NavigationStack {
                 RouteView(route: item.route)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("关闭") { externalRoute = nil }
+                            Button("关闭") { photoRoute = nil }
                         }
                     }
             }
@@ -144,14 +118,14 @@ struct RootView: View {
             switch host {
             case "thread":
                 if let tid = Int64(key) {
-                    externalRoute = ExternalRoute(route: .thread(id: tid, title: "帖子", forumId: 0))
+                    open(.thread(id: tid, title: "", forumId: 0))
                 }
             case "forum":
                 if !key.isEmpty {
-                    externalRoute = ExternalRoute(route: .forum(key))
+                    open(.forum(key))
                 }
             case "history":
-                externalRoute = ExternalRoute(route: .history)
+                open(.history)
             case "notifications":
                 selectedTab = 2
             default:
@@ -169,6 +143,47 @@ struct RootView: View {
                     await NotifyScheduler.pollOnce()
                     await appState.runAutoSignIfDue()
                 }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var nativeTabs: some View {
+        if #available(iOS 26, *) {
+            TabView(selection: $selectedTab) {
+                if !prefs.hideExplore {
+                    Tab("发现", systemImage: "safari", value: 0) { ExploreView(path: $explorePath) }
+                }
+                Tab("进吧", systemImage: "square.grid.2x2", value: 1) { HomeFeedPage(path: $forumsPath) }
+                Tab("通知", systemImage: "bell", value: 2) { NotificationsView(path: $notificationsPath) }
+                    .badge(notifyBadge.count)
+                Tab("我的", systemImage: "person.crop.circle", value: 3) { ProfileView(path: $profilePath) }
+            }
+            .tabBarMinimizeBehavior(.onScrollDown)
+        } else {
+            TabView(selection: $selectedTab) {
+                if !prefs.hideExplore {
+                    ExploreView(path: $explorePath)
+                        .tabItem { Label("发现", systemImage: "safari") }.tag(0)
+                }
+                HomeFeedPage(path: $forumsPath)
+                    .tabItem { Label("进吧", systemImage: "square.grid.2x2") }.tag(1)
+                NotificationsView(path: $notificationsPath)
+                    .tabItem { Label("通知", systemImage: "bell") }.tag(2)
+                    .badge(notifyBadge.count)
+                ProfileView(path: $profilePath)
+                    .tabItem { Label("我的", systemImage: "person.crop.circle") }.tag(3)
+            }
+        }
+    }
+
+    private func open(_ route: AppRoute) {
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) {
+            switch selectedTab {
+            case 0: explorePath.append(route)
+            case 1: forumsPath.append(route)
+            case 2: notificationsPath.append(route)
+            default: profilePath.append(route)
             }
         }
     }

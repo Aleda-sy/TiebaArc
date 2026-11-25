@@ -17,7 +17,7 @@ struct RemoteImage: View {
                let source = url.isFileURL ? url : tiebaImageURL(url.absoluteString) {
                 KFImage(source)
                     .placeholder {
-                        Color(.systemGray5)
+                        CommunityDesign.subtleFill
                     }
                     .onFailure { _ in failed = true }
                     .retry(DelayRetryStrategy(maxRetryCount: 1, retryInterval: .seconds(1)))
@@ -43,7 +43,7 @@ struct RemoteImage: View {
                         }
                     }
             } else {
-                Color(.systemGray5)
+                CommunityDesign.subtleFill
                     .frame(width: geo.size.width, height: geo.size.height)
             }
         }
@@ -62,7 +62,7 @@ struct AvatarView: View {
         RemoteImage(url: url)
             .frame(width: size, height: size)
             .clipShape(Circle())
-            .overlay(Circle().strokeBorder(Color(.systemGray5), lineWidth: 0.5))
+            .overlay(Circle().strokeBorder(CommunityDesign.separator.opacity(0.25), lineWidth: 0.5))
     }
 }
 
@@ -74,32 +74,42 @@ struct FeedCard: View {
     var onDislike: (() -> Void)?
     @ObservedObject private var prefs = AppPreferences.shared
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dislikeClickTime: Int64 = 0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 12) {
             header
-            content
-            actionBar
+            NavigationLink(value: AppRoute.thread(id: thread.tid, title: thread.title, forumId: thread.forumID)) {
+                VStack(alignment: .leading, spacing: 12) {
+                    content
+                    coverView
+                    actionBar
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .simultaneousGesture(TapGesture().onEnded {
+                HistoryStore.record(type: 2, id: "\(thread.tid)",
+                                    title: thread.title.isEmpty ? thread.abstractText : thread.title,
+                                    subtitle: thread.forumName, avatar: thread.author.portrait)
+            })
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .padding(CommunityDesign.cardInset)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(CommunityDesign.surface, in: RoundedRectangle(cornerRadius: CommunityDesign.cardRadius))
         .contentShape(Rectangle())
     }
 
     private var header: some View {
         HStack(spacing: 8) {
-            AvatarView(url: thread.authorAvatarURL, size: 36)
+            NavigationLink(value: AppRoute.user(uid: thread.authorID != 0 ? thread.authorID : thread.author.id)) {
+                AvatarView(url: thread.authorAvatarURL, size: 36)
+            }
+            .buttonStyle(.plain)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
-                    if thread.isTopThread {
-                        Text("置顶")
-                            .font(.caption2)
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 1)
-                            .background(Color.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 3))
-                            .foregroundStyle(.red)
-                    }
                     Text(thread.displayAuthorName)
                         .font(.subheadline.weight(.medium))
                         .lineLimit(1)
@@ -107,12 +117,8 @@ struct FeedCard: View {
                 HStack(spacing: 6) {
                     if !thread.forumName.isEmpty {
                         NavigationLink(value: AppRoute.forum(thread.forumName)) {
-                            Text(thread.forumName)
-                                .font(.caption)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 1)
-                                .background(Color.blue.opacity(0.12), in: Capsule())
-                                .foregroundStyle(.blue)
+                            CommunityBadge(title: thread.forumName)
+                                .lineLimit(1)
                         }
                         .buttonStyle(.plain)
                     }
@@ -136,8 +142,9 @@ struct FeedCard: View {
                     Image(systemName: "chevron.down")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                        .padding(4)
+                        .frame(width: 44, height: 44)
                 }
+                .accessibilityLabel("不感兴趣")
             }
         }
     }
@@ -150,22 +157,24 @@ struct FeedCard: View {
                 threadId: thread.tid, forumId: thread.forumID,
                 reasons: [(id: reason.dislikeID, extra: reason.extra)],
                 clickTime: dislikeClickTime)
-            onDislike?()
+            withAnimation(CommunityDesign.animation(reduceMotion: reduceMotion)) { onDislike?() }
         } catch {
-            onDislike?() // 提交失败也本地移除（对齐 Android Dislike.Success 语义）
+            withAnimation(CommunityDesign.animation(reduceMotion: reduceMotion)) { onDislike?() }
         }
     }
 
     @ViewBuilder
     private var content: some View {
-        HStack(alignment: .top, spacing: 8) {
-            VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 8) {
+                if thread.isTopThread || thread.isGood == 1 {
+                    HStack(spacing: 6) {
+                        if thread.isTopThread { CommunityBadge(title: "置顶", tint: .red) }
+                        if thread.isGood == 1 { CommunityBadge(title: "精华", tint: .orange) }
+                    }
+                }
                 if thread.isNoTitle != 1 && !thread.title.isEmpty {
-                    Text((thread.isGood == 1 ? "[精] " : "") + thread.title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(3)
-                        .multilineTextAlignment(.leading)
+                    EmoticonText(text: thread.title, font: .headline, pointSize: 17,
+                                 lineLimit: 3, parseHTML: false)
                 }
                 if !thread.abstractText.isEmpty {
                     // Android FeedCard：abstractText.emoticonString（内联表情）
@@ -182,15 +191,10 @@ struct FeedCard: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-            }
-            // 封面固定在卡片右侧（Spacer 撑开，无论文字长短都贴右边缘）
-            Spacer(minLength: 8)
-            coverView
         }
     }
 
-    /// 右侧封面：多图成排（≤3 张，84x56）；单图 108x72；视频用封面图
-    /// 「隐藏媒体」开关开启时不渲染（Android 收起贴子列表的图片和视频）
+    /// Media follows the summary so text always retains the full reading width.
     @ViewBuilder
     private var coverView: some View {
         if prefs.hideMedia || prefs.imageLoadMode == 2 {
@@ -206,19 +210,27 @@ struct FeedCard: View {
         // 夜间模式压暗缩略图（Android 同款黑色叠加；此前误用 .brightness(0.72)
         // ——SwiftUI brightness 正值是加亮，导致缩略图发白）
         let dim = colorScheme == .dark && prefs.imageDarkenWhenNightMode
-        // 首图封面（用户验收：不要有多少张塞多少张）
-        if let first = urls.first {
+        if urls.count > 1 {
+            HStack(spacing: 6) {
+                ForEach(Array(urls.prefix(3).enumerated()), id: \.offset) { _, url in
+                    RemoteImage(url: url)
+                        .aspectRatio(1, contentMode: .fit)
+                        .overlay(Color.black.opacity(dim ? 0.35 : 0))
+                        .clipShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
+                }
+            }
+        } else if let first = urls.first {
             RemoteImage(url: first, contentMode: .fill)
-                .frame(maxWidth: .infinity)
-                .frame(height: 176)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .aspectRatio(1.6, contentMode: .fit)
+                .frame(maxHeight: 220)
                 .overlay(Color.black.opacity(dim ? 0.35 : 0))
+                .clipShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
         } else if let vThumb = thread.videoThumbnailURL {
             RemoteImage(url: vThumb, contentMode: .fill)
-                .frame(maxWidth: .infinity)
-                .frame(height: 176)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .aspectRatio(16.0 / 9, contentMode: .fit)
+                .frame(maxHeight: 220)
                 .overlay(Color.black.opacity(dim ? 0.35 : 0))
+                .clipShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
                 .overlay {
                     Image(systemName: "play.circle.fill")
                         .font(.title2)
@@ -237,7 +249,9 @@ struct FeedCard: View {
                 .frame(maxWidth: .infinity)
         }
         .font(.caption)
+        .monospacedDigit()
         .foregroundStyle(.secondary)
+        .padding(.top, 4)
     }
 }
 
@@ -268,31 +282,22 @@ struct ThreadListView: View {
     }
 
     var body: some View {
-        LazyVStack(spacing: 0) {
+        LazyVStack(spacing: 12) {
             ForEach(visibleThreads, id: \.tid) { t in
                 if isBlocked(t) {
                     BlockedContentRow()
                 } else {
-                NavigationLink(value: AppRoute.thread(id: t.tid, title: t.title,
-                                                      forumId: t.forumID)) {
                     FeedCard(thread: t,
                              dislikeReasons: dislikeProvider?(t.tid) ?? [],
                              onDislike: onDislike != nil ? { onDislike?(t) } : nil)
                 }
-                .buttonStyle(.plain)
-                .simultaneousGesture(TapGesture().onEnded {
-                    // 记录浏览历史（对齐 Android HistoryUtil.recordThread）
-                    HistoryStore.record(type: 2, id: "\(t.tid)",
-                                        title: t.title.isEmpty ? t.abstractText : t.title,
-                                        subtitle: t.forumName, avatar: t.author.portrait)
-                })
-                }
-                Divider().padding(.leading, 16)
             }
             if let onLoadMore {
                 LoadMoreFooter(action: onLoadMore)
             }
         }
+        .padding(.horizontal, CommunityDesign.horizontalInset)
+        .padding(.vertical, 12)
     }
 }
 

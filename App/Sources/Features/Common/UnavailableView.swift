@@ -7,6 +7,7 @@ import SwiftUI
 /// 全局轻提示（消除各页面重复复制的 overlay 胶囊）
 private struct ToastModifier: ViewModifier {
     @Binding var message: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
@@ -31,7 +32,7 @@ private struct ToastModifier: ViewModifier {
                         }
                 }
             }
-            .animation(.easeInOut(duration: 0.15), value: message)
+            .animation(CommunityDesign.animation(reduceMotion: reduceMotion), value: message)
     }
 }
 

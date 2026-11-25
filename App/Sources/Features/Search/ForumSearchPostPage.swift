@@ -7,17 +7,18 @@ struct FlowWordList: View {
     var onDelete: ((String) -> Void)?
 
     var body: some View {
-        var width: CGFloat = 0
-        var height: CGFloat = 0
-        return GeometryReader { geo in
-            ZStack(alignment: .topLeading) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 8)],
+                  alignment: .leading, spacing: 8) {
                 ForEach(words, id: \.self) { word in
-                    Text(word)
+                    Button { onTap(word) } label: {
+                      Text(word)
                         .font(.footnote)
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(Color(.systemGray6), in: Capsule())
-                        .onTapGesture { onTap(word) }
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                        .lineLimit(2)
+                        .background(CommunityDesign.subtleFill, in: RoundedRectangle(cornerRadius: 8))
+                    }
+                        .buttonStyle(.plain)
                         .contextMenu {
                             if let onDelete {
                                 Button(role: .destructive) {
@@ -27,28 +28,8 @@ struct FlowWordList: View {
                                 }
                             }
                         }
-                        .alignmentGuide(.leading) { d in
-                            if abs(width - d.width) > geo.size.width {
-                                width = 0
-                                height -= d.height + 8
-                            }
-                            let result = width
-                            if word == words.last {
-                                width = 0
-                            } else {
-                                width -= d.width + 8
-                            }
-                            return result
-                        }
-                        .alignmentGuide(.top) { _ in
-                            let result = height
-                            if word == words.last { height = 0 }
-                            return result
-                        }
                 }
-            }
         }
-        .frame(height: CGFloat((words.count / 4 + 1)) * 36)
         .padding(.horizontal, 16)
     }
 }
@@ -93,7 +74,7 @@ struct ForumSearchPostPage: View {
         }
         .navigationTitle("\(forumName) 吧内搜索")
         .navigationBarTitleDisplayMode(.inline)
-        .bottomBarHidden()
+        .toolbar(.hidden, for: .tabBar)
         .onAppear { history = SearchStore.all() }
         .task(id: query) { await search() }
     }
@@ -179,9 +160,9 @@ struct ForumSearchPostPage: View {
                         title: t.title ?? "",
                         forumId: Int64(t.forum_id?.value ?? "0") ?? 0)) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(t.title ?? "").font(.subheadline.weight(.medium)).lineLimit(2)
+                            EmoticonText(text: t.title ?? "", font: .headline, pointSize: 17, lineLimit: 2)
                             if let c = t.content, !c.isEmpty {
-                                Text(c).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                EmoticonText(text: c, font: .subheadline, pointSize: 15, color: .secondary, lineLimit: 3)
                             }
                             HStack(spacing: 8) {
                                 if let n = t.post_num?.value {

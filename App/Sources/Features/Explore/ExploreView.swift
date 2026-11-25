@@ -2,9 +2,11 @@ import SwiftUI
 
 /// 发现页（对应 Android `ExplorePage`）：子 Tab 个性化推荐 / 关注动态 / 找人；
 /// toolbar 右上角放大镜 → 全局搜索（Android 顶部 search icon）。
+@MainActor
 struct ExploreView: View {
     @State private var subTab: SubTab = .recommend
-    @State private var path = NavigationPath()
+    @Binding var path: NavigationPath
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     enum SubTab: String, CaseIterable, Hashable {
         case recommend = "推荐"
@@ -15,23 +17,26 @@ struct ExploreView: View {
     var body: some View {
         NavigationStack(path: $path) {
             VStack(spacing: 0) {
-                switch subTab {
-                case .recommend: RecommendFeedView()
-                case .concern: ConcernFeedView(reservesTabBarSpace: true)
-                case .findUser: FindUserView(path: $path)
+                Picker("频道", selection: Binding(get: { subTab }, set: { tab in
+                    withAnimation(CommunityDesign.animation(reduceMotion: reduceMotion)) { subTab = tab }
+                })) {
+                    ForEach(SubTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, CommunityDesign.horizontalInset)
+                .padding(.vertical, 10)
+
+                TabView(selection: $subTab) {
+                    RecommendFeedView().tag(SubTab.recommend)
+                    ConcernFeedView().tag(SubTab.concern)
+                    FindUserView().tag(SubTab.findUser)
+                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
             }
+            .background(CommunityDesign.background)
             .navigationTitle("发现")
             .navigationBarTitleDisplayMode(.inline)
-            // 频道选择器入导航栏 principal 位（原内嵌固定条滚动时形成不透明遮挡带）
             .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Picker("频道", selection: $subTab) {
-                        ForEach(SubTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(maxWidth: 260)
-                }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
                         path.append(AppRoute.search)
@@ -80,8 +85,10 @@ private struct RecommendFeedView: View {
     @State private var pageCursor = SequentialPageCursor()
     @State private var requestGeneration = RequestGeneration()
     @State private var hasMore = true
+    @State private var loadedUID: String?
     @State private var errorText: String?
     @ObservedObject private var prefs = AppPreferences.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Group {
@@ -99,7 +106,7 @@ private struct RecommendFeedView: View {
                                 .font(.caption).foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity)
                                 .padding(6)
-                                .background(Color(.systemGray6))
+                                .background(CommunityDesign.subtleFill)
                         }
                         if let followError {
                             Button(followError) { Task { await loadFollowedForums() } }
@@ -127,11 +134,15 @@ private struct RecommendFeedView: View {
                     if prefs.showFollowedOnly { await loadFollowedForums() }
                     await load(refresh: true)
                 }
-                // tab 根页内容让位悬浮底栏
-                .tabRootScrollBottomInset()
+                .floatingScrollEdge(.vertical)
             }
         }
+        .background(CommunityDesign.background)
+        .animation(CommunityDesign.animation(reduceMotion: reduceMotion), value: isLoading && threads.isEmpty)
         .task(id: appState.account?.uid) {
+            let uid = appState.account?.uid ?? ""
+            guard loadedUID != uid else { return }
+            loadedUID = uid
             _ = requestGeneration.begin()
             threads = []
             dislikeResources = [:]
@@ -226,7 +237,6 @@ private struct RecommendFeedView: View {
 
 @MainActor
 struct ConcernFeedView: View {
-    var reservesTabBarSpace = false
     @EnvironmentObject private var appState: AppState
     @State private var threads: [Tieba_ThreadInfo] = []
     @State private var pageTag = ""
@@ -236,6 +246,7 @@ struct ConcernFeedView: View {
     @State private var paginationFailed = false
     @State private var requestGeneration = RequestGeneration()
     @State private var displayedUID: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var uid: String? { appState.isLoggedIn ? appState.account?.uid : nil }
 
@@ -248,13 +259,16 @@ struct ConcernFeedView: View {
             } else if let err = errorText, threads.isEmpty {
                 UnavailableView(title: "加载失败", systemImage: "person.2",
                                 description: err, retry: { Task { await load() } })
-            } else if reservesTabBarSpace {
-                feed.tabRootScrollBottomInset()
             } else {
                 feed
             }
         }
-        .task(id: uid) { await load() }
+        .background(CommunityDesign.background)
+        .animation(CommunityDesign.animation(reduceMotion: reduceMotion), value: isLoading && threads.isEmpty)
+        .task(id: uid) {
+            guard displayedUID != uid || threads.isEmpty else { return }
+            await load()
+        }
     }
 
     private var feed: some View {
@@ -280,6 +294,7 @@ struct ConcernFeedView: View {
             }
         }
         .refreshable { await load() }
+        .floatingScrollEdge(.vertical)
     }
 
     private func load() async {
@@ -344,8 +359,8 @@ struct ConcernFeedView: View {
 
 // MARK: - 找人（Android SearchUserTabPage：UID 直达个人主页）
 
+@MainActor
 private struct FindUserView: View {
-    @Binding var path: NavigationPath
     @State private var input = ""
     @State private var searching = false
     @State private var result: Tieba_Profile_ProfileResponseData?
@@ -387,7 +402,6 @@ private struct FindUserView: View {
                 }
             }
         }
-        .navigationDestination(for: AppRoute.self) { RouteView(route: $0) }
     }
 
     private var uid: Int64 { Int64(input) ?? 0 }
@@ -412,6 +426,7 @@ struct RouteView: View {
     let route: AppRoute
 
     var body: some View {
+        Group {
         switch route {
         case .forum(let name):
             ForumPage(forumName: name)
@@ -425,7 +440,7 @@ struct RouteView: View {
         case .concern:
             ConcernPage()
         case .homeFeed:
-            HomeFeedPage()
+            HomeFeedPage(ownsNavigationStack: false)
         case .store:
             ThreadStorePage()
         case .history:
@@ -447,5 +462,7 @@ struct RouteView: View {
         case .forumSearch(let name):
             ForumSearchPostPage(forumName: name)
         }
+        }
+        .toolbar(.hidden, for: .tabBar)
     }
 }
