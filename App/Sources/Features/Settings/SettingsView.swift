@@ -5,6 +5,7 @@ import UserNotifications
 /// iOS 版合并为分组列表 + 子页面；写操作受安全模式约束（对齐 Android SafeModeInterceptor）。
 struct SettingsView: View {
     @Bindable private var prefs = AppPreferences.shared
+    @State private var showSafetyReset = false
 
     var body: some View {
         Form {
@@ -17,9 +18,19 @@ struct SettingsView: View {
             Section("安全") {
                 Toggle(isOn: $prefs.safeMode) {
                     SettingsLabel("安全模式", systemImage: "shield.lefthalf.filled", tint: .green,
-                                  subtitle: "开启后所有写操作（发帖/点赞/签到等）将被拦截，客户端只读")
+                                  subtitle: "阻止发帖、回复、点赞、关注等互动操作；签到不受影响")
                 }
                 .accessibilityIdentifier("settings.safeMode")
+                Toggle(isOn: $prefs.skipReplyRiskWarning) {
+                    SettingsLabel("不再提示回复风险", systemImage: "exclamationmark.bubble", tint: .orange,
+                                  subtitle: "开启后，回复发送前不再显示账号风险提醒")
+                }
+                .accessibilityIdentifier("settings.skipReplyRiskWarning")
+                Button {
+                    showSafetyReset = true
+                } label: {
+                    SettingsLabel("重置安全设置", systemImage: "arrow.counterclockwise", tint: .gray)
+                }
                 Toggle(isOn: $prefs.incognitoMode) {
                     SettingsLabel("无痕模式（不记录浏览历史）", systemImage: "eye.slash", tint: .indigo)
                 }
@@ -44,7 +55,8 @@ struct SettingsView: View {
                     SettingsLabel("屏蔽词管理", systemImage: "text.badge.minus", tint: .orange)
                 }
                 Toggle(isOn: $prefs.hideBlockedContent) {
-                    SettingsLabel("隐藏被屏蔽内容", systemImage: "line.3.horizontal.decrease.circle", tint: .gray)
+                    SettingsLabel("隐藏屏蔽占位行", systemImage: "line.3.horizontal.decrease.circle", tint: .gray,
+                                  subtitle: "关闭时保留“已屏蔽”占位；开启后从列表中移除")
                 }
                 Toggle(isOn: $prefs.blockVideo) {
                     SettingsLabel("屏蔽视频帖", systemImage: "video.slash", tint: .purple)
@@ -86,11 +98,6 @@ struct SettingsView: View {
                 Toggle(isOn: $prefs.hideForumIntroAndStat) {
                     SettingsLabel("隐藏吧简介和统计", systemImage: "chart.bar", tint: .teal)
                 }
-                Picker(selection: $prefs.forumFabFunction) {
-                    ForEach(ForumFabFunction.allCases, id: \.self) { Text($0.label).tag($0) }
-                } label: {
-                    SettingsLabel("吧页悬浮按钮", systemImage: "plus.circle", tint: .green)
-                }
                 Toggle(isOn: $prefs.showBothUsernameAndNickname) {
                     SettingsLabel("同时显示用户名和昵称", systemImage: "person.text.rectangle", tint: .indigo)
                 }
@@ -124,6 +131,11 @@ struct SettingsView: View {
         }
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog("重置安全设置？", isPresented: $showSafetyReset, titleVisibility: .visible) {
+            Button("重置安全设置", role: .destructive) { prefs.resetSafetySettings() }
+        } message: {
+            Text("安全模式将关闭，回复发送前将恢复风险提醒。")
+        }
     }
 }
 
@@ -236,57 +248,69 @@ struct ClearCacheButton: View {
 
 struct ThemeSettingsView: View {
     @Bindable private var prefs = AppPreferences.shared
-    @State private var customHex = ""
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Form {
-            Section("跟随系统") {
-                Toggle(isOn: $prefs.followSystemNight) {
-                    SettingsLabel("深色模式跟随系统", systemImage: "circle.lefthalf.filled", tint: .indigo)
-                }
-            }
-
-            Section("深色主题样式") {
-                Picker(selection: $prefs.darkTheme) {
-                    ForEach([AppTheme.blueDark, .greyDark, .amoledDark]) { t in
-                        SettingsLabel(t.displayName, systemImage: "moon.fill", tint: t.primary).tag(t.rawValue)
+            Section("外观模式") {
+                Picker(selection: $prefs.appearanceMode) {
+                    ForEach(AppearanceMode.allCases) { mode in
+                        Text(mode.label).tag(mode)
                     }
                 } label: {
-                    SettingsLabel("深色主题", systemImage: "paintpalette", tint: .purple)
+                    SettingsLabel("外观", systemImage: "circle.lefthalf.filled", tint: .indigo)
                 }
-                .pickerStyle(.inline)
-                .labelsHidden()
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("settings.appearanceMode")
             }
 
-            Section("自定义主色") {
-                HStack(spacing: 12) {
-                    SettingsIconBadge(systemImage: "number", tint: .teal)
-                    TextField("#RRGGBB（留空使用主题默认）", text: $customHex)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.characters)
+            Section("主色") {
+                HStack(spacing: 0) {
+                    ForEach(AppTheme.presets) { theme in
+                        Button {
+                            prefs.selectAccentTheme(theme)
+                        } label: {
+                            Image(systemName: "circle.fill")
+                                .font(.system(size: 30))
+                                .foregroundStyle(theme.primary)
+                                .overlay {
+                                    Circle().stroke(.secondary.opacity(0.5), lineWidth: 1)
+                                        .frame(width: 30, height: 30)
+                                    if prefs.customPrimaryColor.isEmpty && prefs.theme == theme.rawValue {
+                                        Image(systemName: "checkmark")
+                                            .font(.system(size: 14, weight: .bold))
+                                            .foregroundStyle(.white)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(theme.displayName)
+                        .accessibilityAddTraits(prefs.customPrimaryColor.isEmpty && prefs.theme == theme.rawValue
+                                                ? .isSelected : [])
+                    }
+                }
+                .accessibilityIdentifier("settings.accentPresets")
+                ColorPicker(selection: Binding(
+                    get: { Color(hexString: prefs.customPrimaryColor.isEmpty
+                        ? (AppTheme(rawValue: prefs.theme) ?? .tieba).primaryHex : prefs.customPrimaryColor) },
+                    set: { color in
+                        if let hex = color.hexRGB { prefs.customPrimaryColor = hex }
+                    }), supportsOpacity: false) {
+                    SettingsLabel("自选颜色", systemImage: "paintpalette", tint: .purple)
+                }
+                .accessibilityIdentifier("settings.customAccent")
+                LabeledContent("当前主色") {
+                    Text(prefs.resolvedAccentHex(for: colorScheme))
+                        .monospaced()
+                        .foregroundStyle(prefs.resolvedAccentColor(for: colorScheme))
                 }
                 Button {
-                    let hex = customHex.trimmingCharacters(in: .whitespaces)
-                    if hex.range(of: "^#[0-9a-fA-F]{6}$", options: .regularExpression) != nil {
-                        prefs.customPrimaryColor = hex
-                    }
+                    prefs.selectAccentTheme(.tieba)
                 } label: {
-                    SettingsLabel("应用自定义主色", systemImage: "checkmark", tint: .green)
+                    SettingsLabel("恢复默认主色", systemImage: "arrow.counterclockwise", tint: .gray)
                 }
-                .disabled(customHex.range(of: "^#[0-9a-fA-F]{6}$", options: .regularExpression) == nil)
-                if !prefs.customPrimaryColor.isEmpty {
-                    HStack(spacing: 12) {
-                        SettingsIconBadge(systemImage: "paintbrush.pointed", tint: Color(hexString: prefs.customPrimaryColor))
-                        Text(prefs.customPrimaryColor).font(.footnote)
-                        Spacer()
-                        Button("清除") { prefs.customPrimaryColor = "" }
-                            .font(.footnote).foregroundStyle(.red)
-                    }
-                }
-            }
-
-            Section("App 图标") {
-                AppIconPicker()
             }
         }
         .navigationTitle("主题设置")
@@ -333,26 +357,26 @@ struct FontScaleView: View {
 struct OKSignSettingsView: View {
     @Environment(AppState.self) private var appState
     @Bindable private var prefs = AppPreferences.shared
-    @State private var running = false
-    @State private var signTask: Task<Void, Never>?
-    @State private var signProgress: OKSigner.SignProgress?
-    @State private var progressText = ""
-    @State private var resultText: String?
+    private var manager: SignInManager { appState.signInManager }
 
     var body: some View {
         Form {
-            Section("自动签到") {
+            Section {
                 Toggle(isOn: $prefs.autoSign) {
-                    SettingsLabel("每日自动签到", systemImage: "calendar.badge.checkmark", tint: .green)
+                    SettingsLabel("前台自动补签", systemImage: "calendar.badge.checkmark", tint: .green)
                 }
                 if prefs.autoSign {
                     DatePicker(selection: Binding(
                         get: { Self.time(from: prefs.autoSignTime) },
                         set: { prefs.autoSignTime = Self.string(from: $0) }),
                         displayedComponents: .hourAndMinute) {
-                        SettingsLabel("签到时间", systemImage: "clock", tint: .blue)
+                        SettingsLabel("每日补签时间", systemImage: "clock", tint: .blue)
                     }
                 }
+            } header: {
+                Text("自动签到")
+            } footer: {
+                Text("打开或回到 App 前台时，若已过设定时间且当天未完成签到，将自动补签；不在系统后台定时启动。")
             }
 
             Section("签到行为") {
@@ -369,87 +393,44 @@ struct OKSignSettingsView: View {
 
             Section {
                 Button {
-                    guard !running else { return }
-                    signTask = Task { await runSign() }
+                    appState.startSignIn()
                 } label: {
                     HStack {
                         SettingsLabel("立即一键签到", systemImage: "checkmark.seal", tint: .green)
                         Spacer()
-                        if running { ProgressView() }
+                        if manager.isRunning { ProgressView() }
                     }
                 }
-                .disabled(running || !appState.isLoggedIn)
+                .disabled(manager.isRunning || !appState.isLoggedIn)
                 .accessibilityIdentifier("sign.start")
-                if prefs.safeMode {
-                    Text("安全模式已开启，请在设置中关闭后再签到")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
                 if !appState.isLoggedIn {
                     Text("请先登录").font(.footnote).foregroundStyle(.secondary)
                 }
-                if !progressText.isEmpty {
-                    Text(progressText).font(.footnote).foregroundStyle(.secondary)
+                if let progress = manager.progress, !progress.finished {
+                    Text(progress.stage).font(.footnote).foregroundStyle(.secondary)
                         .accessibilityIdentifier("sign.progress")
                 }
-                if let progress = signProgress, progress.total > 0 {
-                    if running {
+                if let progress = manager.progress, progress.total > 0 {
+                    if manager.isRunning {
                         ProgressView(value: Double(progress.signedCount), total: Double(progress.total))
                     }
-                    Text("已处理 \(progress.signedCount)/\(progress.total) · 成功 \(progress.successCount) · 失败 \(progress.failureCount)")
+                    Text("已处理 \(progress.signedCount)/\(progress.total) · 成功 \(progress.successCount) · 跳过 \(progress.skippedCount) · 失败 \(progress.failureCount)")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                if running {
-                    Button("停止签到", role: .destructive) { signTask?.cancel() }
+                if manager.isRunning {
+                    Button("停止签到", role: .destructive) { manager.stop() }
                         .accessibilityIdentifier("sign.cancel")
                 }
-                if let resultText {
+                if let resultText = manager.resultText {
                     Text(resultText).font(.footnote)
                         .accessibilityIdentifier("sign.result")
                 }
             } footer: {
-                Text("一键签到会模拟桌面小组件入口（from_widget=1）以获得双倍经验；签到结果按等级门槛与 msign 上限分批处理。")
+                Text("关闭此页后签到会继续，再次进入可查看进度。安全模式不影响签到；切出 App 后会申请短暂后台执行时间，系统时限到达时会明确提示。")
             }
         }
         .navigationTitle("一键签到")
         .navigationBarTitleDisplayMode(.inline)
-        .onDisappear { signTask?.cancel() }
-    }
-
-    private func runSign() async {
-        guard !running else { return }
-        guard let account = appState.account else { resultText = "请先登录后再签到"; return }
-        guard !prefs.safeMode else {
-            resultText = "安全模式已开启，请在设置中关闭后再签到"
-            return
-        }
-        running = true
-        resultText = nil
-        signProgress = nil
-        progressText = "正在检查登录信息…"
-        defer { running = false; signTask = nil }
-        await appState.refreshTbsIfNeeded()
-        guard !Task.isCancelled else { progressText = ""; resultText = "签到已停止"; return }
-        guard appState.account?.uid == account.uid else {
-            progressText = ""; resultText = "当前账号已切换或退出，签到已停止"; return
-        }
-        let ok = await OKSigner.run(
-            account: appState.account ?? account,
-            slowMode: prefs.oksignSlowMode,
-            useMSign: prefs.oksignUseOfficialOksign,
-            failAutoStop: prefs.oksignFailAutoStop) { p in
-            signProgress = p
-            if p.finished {
-                progressText = ""
-                let summary = p.total > 0
-                    ? "签到结束：成功 \(p.successCount)，失败 \(p.failureCount)，共 \(p.total) 个吧"
-                    : "关注的贴吧今天都已签到"
-                resultText = p.errorText.map { p.total > 0 ? "\(summary)\n\($0)" : $0 } ?? summary
-            } else {
-                progressText = p.stage
-            }
-        }
-        // 记录当天已签
-        if ok { prefs.signDay = Calendar.current.component(.day, from: Date()) }
     }
 
     private static func time(from s: String) -> Date {
@@ -562,6 +543,7 @@ struct AccountManageView: View {
     @Environment(AppState.self) private var appState
     @State private var showLogin = false
     @State private var showTailEditor = false
+    @State private var tailDraft = ""
     @Bindable private var prefs = AppPreferences.shared
 
     var body: some View {
@@ -604,6 +586,7 @@ struct AccountManageView: View {
                 }
                 Section("小尾巴") {
                     Button {
+                        tailDraft = prefs.littleTail
                         showTailEditor = true
                     } label: {
                         HStack {
@@ -636,23 +619,18 @@ struct AccountManageView: View {
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showLogin) { LoginView() }
         .alert("修改小尾巴", isPresented: $showTailEditor) {
-            TextField("小尾巴内容", text: $prefs.littleTail)
-            Button("保存") { }
+            TextField("小尾巴内容", text: $tailDraft)
+            Button("保存") { prefs.littleTail = tailDraft.trimmingCharacters(in: .whitespacesAndNewlines) }
             Button("取消", role: .cancel) { }
         } message: {
-            Text("小尾巴会附加在回复内容末尾（对应 Android little_tail 设置）")
+            Text("小尾巴会附加在回复内容末尾，留空可关闭。")
         }
     }
 }
 
-// MARK: - 关于（对应 Android AboutPage + 7 连击彩蛋）
+// MARK: - 关于
 
 struct AboutView: View {
-    @Bindable private var prefs = AppPreferences.shared
-    @State private var tapCount = 0
-    @State private var lastTapTime: Date = .distantPast
-    @State private var eggToast = ""
-
     var body: some View {
         Form {
             Section {
@@ -666,16 +644,6 @@ struct AboutView: View {
                         Text(versionText).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                }
-                .onTapGesture {
-                    let now = Date()
-                    if now.timeIntervalSince(lastTapTime) < 0.5 { tapCount += 1 } else { tapCount = 1 }
-                    lastTapTime = now
-                    if tapCount >= 7 {
-                        prefs.showExperimentalFeatures.toggle()
-                        eggToast = prefs.showExperimentalFeatures ? "实验性功能已开启" : "实验性功能已关闭"
-                        tapCount = 0
-                    }
                 }
             } footer: {
                 Text("iOS 原生重写版，协议 1:1 对齐 Android 主分支。仅供学习研究。")
@@ -698,16 +666,6 @@ struct AboutView: View {
                     SettingsLabel("GNU GPL v3.0", systemImage: "doc.text", tint: .blue)
                 }
             }
-
-            if prefs.showExperimentalFeatures {
-                Section("实验性功能") {
-                    Text("实验性功能已开启").font(.footnote).foregroundStyle(.orange)
-                }
-            }
-
-            if !eggToast.isEmpty {
-                Section { Text(eggToast).font(.footnote) }
-            }
         }
         .navigationTitle("关于")
         .navigationBarTitleDisplayMode(.inline)
@@ -723,6 +681,15 @@ struct AboutView: View {
 // MARK: - 颜色扩展（主题自定义主色用）
 
 extension Color {
+    fileprivate var hexRGB: String? {
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        guard UIColor(self).getRed(&red, green: &green, blue: &blue, alpha: nil) else { return nil }
+        func byte(_ value: CGFloat) -> Int { Int((min(max(value, 0), 1) * 255).rounded()) }
+        return String(format: "#%02X%02X%02X", byte(red), byte(green), byte(blue))
+    }
+
     init(hexString: String) {
         var hex = hexString.trimmingCharacters(in: .whitespacesAndNewlines)
         if hex.hasPrefix("#") { hex.removeFirst() }

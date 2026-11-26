@@ -233,6 +233,7 @@ struct ThreadPage: View {
 
     @Environment(AppState.self) private var appState
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.openTiebaRoute) private var openRoute
     @ObservedObject private var blocker = BlockManager.shared
     @Bindable private var prefs = AppPreferences.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -268,6 +269,7 @@ struct ThreadPage: View {
     @State private var jumpPageInput = ""
     @State private var selectedPollOptions: Set<UInt64> = []
     @State private var pollVoted = false
+    @State private var pollVoting = false
     /// 主题贴的投票信息（PbPage 响应的 thread.poll_info）
     @State private var pollInfo: Tieba_PollInfo?
     /// 全帖点赞状态（PbPage 响应的 thread.agree，Android BottomBar 同源）
@@ -285,11 +287,14 @@ struct ThreadPage: View {
             .background(Color(.systemBackground))
             .navigationTitle(horizontalSizeClass == .regular ? "" : (forumName.isEmpty ? "帖子" : forumName))
             .navigationBarTitleDisplayMode(.inline)
+            .nativeLeadingTitle(displayForumName.isEmpty ? "帖子" : displayForumName,
+                                action: regularForumAction)
             // 导航栏中央吧名：点击进对应贴吧（Android 顶栏吧名可点对齐）
             .toolbar {
-                if let route = ThreadNavigationContext(forumName: displayForumName,
+                if horizontalSizeClass != .regular,
+                   let route = ThreadNavigationContext(forumName: displayForumName,
                                                        forumAvatar: forumAvatar.isEmpty ? (preview?.forumAvatar ?? "") : forumAvatar).forumRoute {
-                    ToolbarItem(placement: horizontalSizeClass == .regular ? .topBarLeading : .principal) {
+                    ToolbarItem(placement: .principal) {
                         TiebaRouteLink(value: route) {
                             HStack(spacing: 6) {
                                 forumToolbarAvatar
@@ -383,11 +388,13 @@ struct ThreadPage: View {
                 Text("当前第 \(max(1, pageCursor.currentPage)) 页")
             }
             .sheet(isPresented: $showReply) {
-                ReplySheet(threadId: threadID, forumId: resolvedForumId,
-                           forumName: forumName.isEmpty ? "" : forumName,
-                           postId: Int64(bitPattern: replyToFloor?.id ?? 0),
-                           quoteHint: replyToFloor.map { "回复 @\($0.displayAuthorName)" } ?? "",
-                           onReplied: { replyPosted = true })
+                ReplyRiskGate(threadID: threadID, postID: Int64(bitPattern: replyToFloor?.id ?? 0)) {
+                    ReplySheet(threadId: threadID, forumId: resolvedForumId,
+                               forumName: forumName.isEmpty ? "" : forumName,
+                               postId: Int64(bitPattern: replyToFloor?.id ?? 0),
+                               quoteHint: replyToFloor.map { "回复 @\($0.displayAuthorName)" } ?? "",
+                               onReplied: { replyPosted = true })
+                }
             }
             .onChange(of: showReply) { _, showing in
                 // 仅回复成功后刷新并滚到自己楼层；直接关闭 sheet 不动列表（用户反馈：关闭即回滚底部）
@@ -481,6 +488,13 @@ struct ThreadPage: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .background(Color(.systemBackground))
+    }
+
+    private var regularForumAction: (() -> Void)? {
+        guard let route = ThreadNavigationContext(
+            forumName: displayForumName,
+            forumAvatar: forumAvatar.isEmpty ? (preview?.forumAvatar ?? "") : forumAvatar).forumRoute else { return nil }
+        return { openRoute(route) }
     }
 
     private var forumToolbarAvatar: some View {
@@ -797,12 +811,9 @@ struct ThreadPage: View {
             let total = poll.options.reduce(0) { $0 + $1.num }
             ForEach(Array(poll.options.enumerated()), id: \.element.id) { _, opt in
                 Button {
-                    guard appState.isLoggedIn, !pollVoted else { return }
-                    if selectedPollOptions.contains(UInt64(opt.id)) {
-                        selectedPollOptions.remove(UInt64(opt.id))
-                    } else {
-                        selectedPollOptions.insert(UInt64(opt.id))
-                    }
+                    guard appState.isLoggedIn, !pollVoted, !pollVoting, !prefs.safeMode else { return }
+                    selectedPollOptions = PollSelection.toggling(UInt64(opt.id), in: selectedPollOptions,
+                                                                allowsMultiple: poll.isMulti == 1)
                 } label: {
                     HStack {
                         Image(systemName: selectedPollOptions.contains(UInt64(opt.id))
@@ -820,6 +831,7 @@ struct ThreadPage: View {
                                 in: RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)
+                .disabled(pollVoted || pollVoting || prefs.safeMode || !appState.isLoggedIn)
             }
             Button {
                 Task { await vote() }
@@ -829,7 +841,11 @@ struct ThreadPage: View {
                     .font(.footnote.bold())
             }
             .buttonStyle(.borderedProminent)
-            .disabled(selectedPollOptions.isEmpty || pollVoted || !appState.isLoggedIn)
+            .disabled(selectedPollOptions.isEmpty || pollVoted || pollVoting || prefs.safeMode || !appState.isLoggedIn)
+            if prefs.safeMode {
+                Text("安全模式已开启，投票已禁用。")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             if total > 0 {
                 Text("共 \(shortNum(total)) 人投票")
                     .font(.caption2).foregroundStyle(.secondary)
@@ -839,17 +855,21 @@ struct ThreadPage: View {
     }
 
     private func vote() async {
-        guard pollInfo != nil else { return }
-        guard appState.isLoggedIn, appState.account != nil else { return }
+        guard pollInfo != nil, !pollVoting, !pollVoted, !selectedPollOptions.isEmpty else { return }
+        guard appState.isLoggedIn, let uid = appState.account?.uid else { return }
         if AppPreferences.shared.safeMode { toast = "安全模式已开启，写操作被拦截"; return }
         let options = selectedPollOptions.map(String.init).joined(separator: ",")
+        pollVoting = true
+        defer { pollVoting = false }
         do {
             try await TiebaExtraEndpoints.addPollPost(client: .shared, forumId: resolvedForumId,
                                                       threadId: threadID, options: options)
+            guard appState.account?.uid == uid else { return }
             pollVoted = true
             toast = "投票成功"
             await reload()
         } catch {
+            guard appState.account?.uid == uid else { return }
             toast = error.localizedDescription
         }
     }
@@ -888,6 +908,8 @@ struct ThreadPage: View {
                 // 投票信息属于首楼，切换回复筛选不重置已加载的主题内容。
                 let poll = data.thread.pollInfo
                 pollInfo = (!poll.options.isEmpty || !poll.title.isEmpty) ? poll : nil
+                pollVoted = poll.isPolled == 1
+                selectedPollOptions = Set(poll.polledValue.split(separator: ",").compactMap { UInt64($0) })
             }
             lowestPage = page
             pageCursor = ThreadPageCursor()
@@ -1264,11 +1286,13 @@ struct FloorDetailPage: View {
                     }
                 }
                 .sheet(item: $replyTarget) { target in
-                    ReplySheet(threadId: threadId, forumId: forumId,
-                               forumName: forumNameOfHost,
-                               postId: target.postId,
-                               subPostId: target.subPostId,
-                               quoteHint: target.hint)
+                    ReplyRiskGate(threadID: threadId, postID: target.postId) {
+                        ReplySheet(threadId: threadId, forumId: forumId,
+                                   forumName: forumNameOfHost,
+                                   postId: target.postId,
+                                   subPostId: target.subPostId,
+                                   quoteHint: target.hint)
+                    }
                 }
             }
         }

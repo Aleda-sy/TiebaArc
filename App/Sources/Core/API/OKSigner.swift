@@ -142,6 +142,7 @@ enum OKSigner {
         var total: Int
         var signedCount: Int = 0
         var successCount: Int = 0
+        var skippedCount: Int = 0
         var failureCount: Int = 0
         var currentForum: String = ""
         var currentIndex: Int = 0
@@ -159,12 +160,11 @@ enum OKSigner {
 
     @MainActor struct Client {
         var account: () -> Account?
-        var isSafeMode: () -> Bool
         var post: (OKSignRequest) async throws -> Data
         var delay: () async throws -> Void
 
         static func live(slowMode: Bool) -> Self {
-            Self(account: { ActiveAccount.snapshot() }, isSafeMode: { AppPreferences.shared.safeMode },
+            Self(account: { ActiveAccount.snapshot() },
                  post: { request in
                     try await TiebaJSONClient.shared.post(path: request.path, params: request.parameters,
                                                          channel: .official, forceLogin: true, headers: request.headers)
@@ -176,7 +176,6 @@ enum OKSigner {
 
         func checkedAccount(expectedUID: String) throws -> Account {
             try Task.checkCancellation()
-            guard !isSafeMode() else { throw SignError.message("安全模式已开启，请在设置中关闭后再签到") }
             guard let account = account(), account.uid == expectedUID else {
                 throw SignError.message("当前账号已切换或退出，签到已停止")
             }
@@ -230,6 +229,7 @@ enum OKSigner {
             }
             let forums = allForums.filter { !$0.isSigned }
             progress.total = forums.count
+            progress.skippedCount = allForums.count - forums.count
             progress.stage = "准备签到"
             onProgress(progress)
             guard !forums.isEmpty else {

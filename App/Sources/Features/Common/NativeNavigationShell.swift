@@ -243,6 +243,18 @@ final class TiebaNavigationController: UINavigationController, UINavigationContr
 @MainActor
 final class TiebaHostingController: UIHostingController<AnyView> {
     var route: AppRoute?
+    private var capturedTitle: String?
+    private var explicitLeadingTitle: String?
+    private var leadingTitleAction: (() -> Void)?
+    private var leadingTitleView: NativeLeadingTitleView?
+    private var leadingTitleItem: UIBarButtonItem?
+    private let emptyTitleView = UIView(frame: .zero)
+
+    func setLeadingTitle(_ title: String, action: (() -> Void)?) {
+        explicitLeadingTitle = title
+        leadingTitleAction = action
+        applyTitleLayout()
+    }
 
     func applyNavigationChrome() {
         guard let navigationController, navigationController.topViewController === self else { return }
@@ -253,11 +265,40 @@ final class TiebaHostingController: UIHostingController<AnyView> {
 
     private func applyTitleLayout() {
         let regular = traitCollection.horizontalSizeClass == .regular
-        // Editor layout keeps titles on the leading edge and leaves the center for iPad tabs.
+        // Custom leading titles avoid the editor layout's severely compressed automatic title.
         let style: UINavigationItem.ItemStyle = regular ? .editor : .navigator
         if navigationItem.style != style { navigationItem.style = style }
         if navigationItem.leftItemsSupplementBackButton != regular {
             navigationItem.leftItemsSupplementBackButton = regular
+        }
+        guard route != nil else { return }
+        if regular {
+            if let title = navigationItem.title, !title.isEmpty { capturedTitle = title }
+            let title = explicitLeadingTitle ?? capturedTitle ?? ""
+            if !title.isEmpty {
+                let titleView = leadingTitleView ?? NativeLeadingTitleView(frame: .zero)
+                titleView.maximumWidth = min(260, max(120, (view.bounds.width - 420) / 2 - 48))
+                titleView.setTitle(title)
+                titleView.action = leadingTitleAction
+                if leadingTitleView == nil {
+                    leadingTitleView = titleView
+                    let item = UIBarButtonItem(customView: titleView)
+                    if #available(iOS 26, *) { item.hidesSharedBackground = true }
+                    leadingTitleItem = item
+                }
+                if let leadingTitleItem,
+                   navigationItem.leftBarButtonItems?.first !== leadingTitleItem {
+                    navigationItem.leftBarButtonItems = [leadingTitleItem]
+                }
+            }
+            if navigationItem.title?.isEmpty == false { navigationItem.title = "" }
+            if navigationItem.titleView !== emptyTitleView { navigationItem.titleView = emptyTitleView }
+        } else if leadingTitleView != nil || navigationItem.titleView === emptyTitleView {
+            leadingTitleView = nil
+            leadingTitleItem = nil
+            navigationItem.leftBarButtonItems = nil
+            navigationItem.titleView = nil
+            if navigationItem.title?.isEmpty != false { navigationItem.title = capturedTitle }
         }
     }
 
@@ -273,6 +314,7 @@ final class TiebaHostingController: UIHostingController<AnyView> {
         super.viewWillLayoutSubviews()
         applyTitleLayout()
     }
+
 }
 
 /// Environment values do not cross a UIViewControllerRepresentable into new hosting roots.

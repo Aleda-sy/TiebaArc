@@ -106,8 +106,12 @@ final class TiebaJSONClient {
     let accountProvider: @Sendable () -> Account?
 
     private let session: URLSession
-    init(accountProvider: @escaping @Sendable () -> Account? = { nil }) {
+    init(accountProvider: @escaping @Sendable () -> Account? = { nil }, session: URLSession? = nil) {
         self.accountProvider = accountProvider
+        if let session {
+            self.session = session
+            return
+        }
         let cfg = URLSessionConfiguration.default
         cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
         cfg.urlCache = nil
@@ -116,7 +120,7 @@ final class TiebaJSONClient {
         #endif
         cfg.timeoutIntervalForRequest = 60
         cfg.timeoutIntervalForResource = 60
-        session = URLSession(configuration: cfg)
+        self.session = URLSession(configuration: cfg)
     }
 
     /// POST form-urlencoded 请求
@@ -217,15 +221,15 @@ final class TiebaJSONClient {
     /// 搜吧 `GET /mo/q/search/forum?word=`（对应 Android searchForumFlow）
     func searchForum(keyword: String) async throws -> WebSearchForumResponse {
         let data = try await webGet(path: "/mo/q/search/forum", query: ["word": keyword],
-                                    referer: "https://tieba.baidu.com/mo/q/hybrid/search?keyword=\(keyword)")
-        return try TiebaJSONClient.decode(WebSearchForumResponse.self, from: data)
+                                    referer: Self.searchReferer(keyword: keyword))
+        return try Self.decodeSearch(WebSearchForumResponse.self, from: data)
     }
 
     /// 搜用户 `GET /mo/q/search/user?word=`（对应 Android searchUserFlow）
     func searchUser(keyword: String) async throws -> WebSearchUserResponse {
         let data = try await webGet(path: "/mo/q/search/user", query: ["word": keyword],
-                                    referer: "https://tieba.baidu.com/mo/q/hybrid/search?keyword=\(keyword)")
-        return try TiebaJSONClient.decode(WebSearchUserResponse.self, from: data)
+                                    referer: Self.searchReferer(keyword: keyword))
+        return try Self.decodeSearch(WebSearchUserResponse.self, from: data)
     }
 
     /// 搜帖子 `GET /mo/q/search/thread?word=&pn=&st=...`（对应 Android searchThreadFlow）
@@ -240,12 +244,22 @@ final class TiebaJSONClient {
         let data = try await webGet(
             path: "/mo/q/search/thread",
             query: query,
-            referer: "https://tieba.baidu.com/mo/q/hybrid/search?keyword=\(keyword)")
-        let response = try TiebaJSONClient.decode(WebSearchThreadResponse.self, from: data)
-        if let code = response.no?.value, code != 0 {
-            throw TiebaAPIError.apiError(code: Int(code), message: response.error ?? "搜索失败")
+            referer: Self.searchReferer(keyword: keyword))
+        return try Self.decodeSearch(WebSearchThreadResponse.self, from: data)
+    }
+
+    private static func searchReferer(keyword: String) -> String {
+        var components = URLComponents(string: "https://tieba.baidu.com/mo/q/hybrid/search")!
+        components.queryItems = [URLQueryItem(name: "keyword", value: keyword)]
+        return components.url!.absoluteString
+    }
+
+    private static func decodeSearch<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
+        let probe = try JSONDecoder().decode(WebSearchErrorProbe.self, from: data)
+        if let code = probe.no?.value, code != 0 {
+            throw TiebaAPIError.apiError(code: Int(code), message: probe.error ?? "搜索失败")
         }
-        return response
+        return try decode(type, from: data)
     }
 
     /// 热议话题详情 `GET /mo/q/newtopic/topicDetail`（HYBRID 通道 https://tieba.baidu.com）
@@ -351,7 +365,80 @@ struct FlexibleString: Decodable {
 
 // MARK: - hybrid 搜索响应模型（对应 Android SearchForumBean / SearchUserBean / SearchThreadBean）
 
-/// 搜吧：`{no, error, data:{has_more, pn, fuzzy_match:[forum], exact_match:forum}}`
+private struct WebSearchErrorProbe: Decodable {
+    let no: FlexibleInt?
+    let error: String?
+}
+
+/// 搜吧和搜用户共用 camelCase 匹配字段；Android adapter 同时接受数组、索引字典和空数组。
+struct WebSearchMatchData<Item: Decodable>: Decodable {
+    let has_more: FlexibleInt?
+    let pn: FlexibleInt?
+    let fuzzy_match: [Item]?
+    let exact_match: Item?
+
+    private enum CodingKeys: String, CodingKey {
+        case has_more, pn, fuzzyMatch, exactMatch, fuzzy_match, exact_match
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        has_more = try container.decodeIfPresent(FlexibleInt.self, forKey: .has_more)
+        pn = try container.decodeIfPresent(FlexibleInt.self, forKey: .pn)
+        let fuzzyKey: CodingKeys = container.contains(.fuzzyMatch) ? .fuzzyMatch : .fuzzy_match
+        let exactKey: CodingKeys = container.contains(.exactMatch) ? .exactMatch : .exact_match
+        fuzzy_match = try container.decodeIfPresent(WebSearchFuzzyMatches<Item>.self, forKey: fuzzyKey)?.values
+        exact_match = try container.decodeIfPresent(WebSearchExactMatch<Item>.self, forKey: exactKey)?.value
+    }
+}
+
+private struct WebSearchExactMatch<Item: Decodable>: Decodable {
+    let value: Item?
+
+    init(from decoder: Decoder) throws {
+        if (try? decoder.unkeyedContainer()) != nil {
+            value = nil
+        } else {
+            value = try Item(from: decoder)
+        }
+    }
+}
+
+private struct WebSearchFuzzyMatches<Item: Decodable>: Decodable {
+    let values: [Item]
+
+    private struct IndexKey: CodingKey {
+        let stringValue: String
+        var intValue: Int? { Int(stringValue) }
+        init?(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { stringValue = String(intValue) }
+    }
+
+    init(from decoder: Decoder) throws {
+        var items: [Item] = []
+        if var array = try? decoder.unkeyedContainer() {
+            while !array.isAtEnd {
+                let element = try array.superDecoder()
+                if (try? element.container(keyedBy: IndexKey.self)) != nil {
+                    items.append(try Item(from: element))
+                }
+            }
+        } else if let indexed = try? decoder.container(keyedBy: IndexKey.self) {
+            let keys = indexed.allKeys.sorted {
+                $0.stringValue.compare($1.stringValue, options: .numeric) == .orderedAscending
+            }
+            for key in keys {
+                let element = try indexed.superDecoder(forKey: key)
+                if (try? element.container(keyedBy: IndexKey.self)) != nil {
+                    items.append(try Item(from: element))
+                }
+            }
+        }
+        values = items
+    }
+}
+
+/// 搜吧：`{no, error, data:{has_more, pn, fuzzyMatch:[forum], exactMatch:forum}}`
 struct WebSearchForumResponse: Decodable {
     struct Forum: Decodable {
         let forum_id: FlexibleInt?
@@ -364,12 +451,7 @@ struct WebSearchForumResponse: Decodable {
         let intro: String?
         let slogan: String?
     }
-    struct Data: Decodable {
-        let has_more: FlexibleInt?
-        let pn: FlexibleInt?
-        let fuzzy_match: [Forum]?
-        let exact_match: Forum?
-    }
+    typealias Data = WebSearchMatchData<Forum>
     let no: FlexibleInt?
     let error: String?
     let data: Data?
@@ -383,7 +465,7 @@ struct WebSearchForumResponse: Decodable {
     }
 }
 
-/// 搜用户：`{no, error, data:{exact_match:User, fuzzy_match:[User]}}`
+/// 搜用户：`{no, error, data:{exactMatch:User, fuzzyMatch:[User]}}`
 struct WebSearchUserResponse: Decodable {
     struct User: Decodable {
         let id: FlexibleString?
@@ -394,10 +476,7 @@ struct WebSearchUserResponse: Decodable {
         let fans_num: FlexibleString?
         let intro: String?
     }
-    struct Data: Decodable {
-        let exact_match: User?
-        let fuzzy_match: [User]?
-    }
+    typealias Data = WebSearchMatchData<User>
     let no: FlexibleInt?
     let error: String?
     let data: Data?

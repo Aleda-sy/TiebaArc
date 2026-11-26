@@ -24,10 +24,8 @@ struct RootView: View {
         _router = State(initialValue: TiebaNavigationRouter(startTab: prefs.hideExplore && start == 0 ? 1 : start))
     }
 
-    /// 夜间主题：跟随系统时取系统色板，否则按用户选择的深色主题判定
     private var usesDarkTheme: Bool {
-        if prefs.followSystemNight { return systemColorScheme == .dark }
-        return (AppTheme(rawValue: prefs.darkTheme) ?? .greyDark).isDark
+        (prefs.preferredColorScheme ?? systemColorScheme) == .dark
     }
 
     private var tintColor: Color {
@@ -36,15 +34,20 @@ struct RootView: View {
 
 
     var body: some View {
-        NativeNavigationShell(router: router, appState: appState, hideExplore: prefs.hideExplore,
-                              badge: notifyBadge.count,
-                              colorScheme: prefs.followSystemNight ? nil : (usesDarkTheme ? .dark : .light),
-                              tintColor: tintColor)
-        .ignoresSafeArea()
+        ZStack(alignment: .top) {
+            NativeNavigationShell(router: router, appState: appState, hideExplore: prefs.hideExplore,
+                                  badge: notifyBadge.count,
+                                  colorScheme: prefs.preferredColorScheme,
+                                  tintColor: tintColor)
+                .ignoresSafeArea()
+            SignInCompletionBanner(manager: appState.signInManager)
+                .padding(.top, 8)
+                .padding(.horizontal, 16)
+        }
         // 强制导航栏玻璃材质跟随应用内主题（修复 iOS 26 滚动后胶囊变浅色不跟随深色）
         .toolbarColorScheme(usesDarkTheme ? .dark : .light, for: .navigationBar)
         .tint(tintColor)
-        .preferredColorScheme(prefs.followSystemNight ? nil : (usesDarkTheme ? .dark : .light))
+        .preferredColorScheme(prefs.preferredColorScheme)
         .onChange(of: prefs.hideExplore) { _, hidden in
             if hidden { router.select(tab: 1) }
         }
@@ -112,15 +115,15 @@ struct RootView: View {
             await warm
         }
         .task(id: appState.account?.uid) {
-            if scenePhase == .active { await NotifyScheduler.pollOnce() }
             await appState.runAutoSignIfDue()
+            if scenePhase == .active { await NotifyScheduler.pollOnce() }
         }
         .onChange(of: scenePhase) { _, phase in
             // 回前台补执行（当天已签/未到时间由方法内部判定）
             if phase == .active {
                 Task {
-                    await NotifyScheduler.pollOnce()
                     await appState.runAutoSignIfDue()
+                    await NotifyScheduler.pollOnce()
                 }
             }
         }

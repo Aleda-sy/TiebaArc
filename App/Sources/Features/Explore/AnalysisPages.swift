@@ -14,6 +14,7 @@ struct PostAnalysisPage: View {
     @State private var isLoading = false
     @State private var progressText = ""
     @State private var errorText: String?
+    @State private var reloadID = 0
 
     struct Record {
         var isThread: Bool
@@ -49,20 +50,28 @@ struct PostAnalysisPage: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let err = errorText, result == nil {
-                UnavailableView(title: "加载失败", systemImage: "chart.bar", description: err)
+                UnavailableView(title: "加载失败", systemImage: "chart.bar", description: err,
+                                retry: { reloadID += 1 })
             } else if let result {
                 content(result)
             }
         }
         .navigationTitle("\(name)的发言分析")
         .navigationBarTitleDisplayMode(.inline)
-        .task { if result == nil { await analyze() } }
+        .task(id: reloadID) { await analyze() }
     }
 
     @ViewBuilder
     private func content(_ r: AnalysisResult) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                if let errorText {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label("部分发言未能加载：\(errorText)", systemImage: "exclamationmark.triangle")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        Button("重新分析") { reloadID += 1 }.font(.footnote)
+                    }
+                }
                 // 概览
                 HStack {
                     overview("总发言", r.total)
@@ -151,16 +160,20 @@ struct PostAnalysisPage: View {
     // MARK: - 分析逻辑（对应 Android PostAnalysisViewModel/AnalysisRepository）
 
     private func analyze() async {
+        guard !Task.isCancelled else { return }
         isLoading = true
+        errorText = nil
         defer { isLoading = false }
         let maxPages = 5
         var records: [Record] = []
         for isThread in [true, false] {
             for page in 1...maxPages {
+                guard !Task.isCancelled else { return }
                 progressText = "拉取\(isThread ? "主题贴" : "回复")第 \(page)/\(maxPages) 页…"
                 do {
                     let data = try await TiebaExtraEndpoints.userPost(
                         client: .shared, uid: uid, page: page, isThread: isThread)
+                    guard !Task.isCancelled else { return }
                     if data.postList.isEmpty { break }
                     for p in data.postList {
                         records.append(Record(
@@ -171,12 +184,14 @@ struct PostAnalysisPage: View {
                             content: p.contentThread))
                     }
                 } catch {
+                    guard !Task.isCancelled else { return }
+                    errorText = error.localizedDescription
                     break
                 }
             }
         }
         guard !records.isEmpty else {
-            errorText = "没有可分析的发言（或接口未返回数据）"
+            errorText = errorText ?? "没有可分析的公开发言，或对方已隐藏发言记录"
             return
         }
         result = Self.aggregate(records)

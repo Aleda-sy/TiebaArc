@@ -498,8 +498,6 @@ struct RouteView: View {
             MyForumsView()
         case .editProfile:
             EditProfilePage()
-        case .service:
-            WebViewPage(url: URL(string: "https://tieba.baidu.com/mo/q/service/pages/index")!)
         case .forumRule(let id):
             ForumRulePage(forumId: id)
         case .forumTab(let id, let name, let tab):

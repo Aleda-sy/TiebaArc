@@ -8,12 +8,17 @@ import Observation
 final class AppState {
     var isLoggedIn: Bool = false
     private(set) var account: Account? {
-        didSet { ActiveAccount.update(account) }
+        didSet {
+            ActiveAccount.update(account)
+            signInManager.accountDidChange(to: account?.uid)
+        }
     }
     var allAccounts: [Account] = []
+    let signInManager = SignInManager()
 
     // 持久化设施不是视图状态；不可变引用不参与 Observation。
     private let store = AccountStore()
+    private let signHistory = SignInHistory()
 
     init() {
         #if DEBUG
@@ -82,31 +87,31 @@ final class AppState {
         }
     }
 
-    /// 自动签到补执行（Android OKSignService 的应用内替代：
-    /// 启动/回前台时若已到设定时间且当天未签，则静默执行一轮一键签到）
-    @ObservationIgnored private var autoSignRunning = false
     // 仅供任务读取；设置自身按被读取的属性独立观察，无需观察此引用。
     private let prefs = AppPreferences.shared
 
+    /// Both manual and scheduled entry points use the same AppState-owned task.
+    @discardableResult
+    func startSignIn() -> Bool {
+        guard let account, !account.bduss.isEmpty else { return false }
+        let options = SignInManager.Options(slowMode: prefs.oksignSlowMode,
+                                            useMSign: prefs.oksignUseOfficialOksign,
+                                            failAutoStop: prefs.oksignFailAutoStop)
+        return signInManager.start(account: account, options: options, prepareAccount: { [weak self] in
+            guard let self else { return nil }
+            await self.refreshTbsIfNeeded()
+            return self.account
+        }, onSuccess: { [weak self] uid, date in
+            guard let self, self.account?.uid == uid else { return }
+            self.signHistory.recordSuccess(for: uid, at: date)
+        })
+    }
+
+    /// Check on launch and foreground entry; execution does not belong to the caller.
     func runAutoSignIfDue() async {
-        guard prefs.autoSign, !prefs.safeMode, let current = account, !current.bduss.isEmpty else { return }
-        let cal = Calendar.current
-        guard prefs.signDay != cal.component(.day, from: Date()) else { return } // 当天已签
-        let parts = prefs.autoSignTime.split(separator: ":").compactMap { Int($0) }
-        guard let due = cal.date(bySettingHour: parts.first ?? 9,
-                                 minute: parts.count > 1 ? parts[1] : 0,
-                                 second: 0, of: Date()),
-              Date() >= due else { return } // 未到设定时间
-        guard !autoSignRunning else { return }
-        autoSignRunning = true
-        defer { autoSignRunning = false }
-        await refreshTbsIfNeeded()
-        guard let account, account.uid == current.uid else { return }
-        let ok = await OKSigner.run(
-            account: account,
-            slowMode: prefs.oksignSlowMode,
-            useMSign: prefs.oksignUseOfficialOksign,
-            failAutoStop: prefs.oksignFailAutoStop) { _ in }
-        if ok { prefs.signDay = cal.component(.day, from: Date()) }
+        guard let account, !account.bduss.isEmpty,
+              SignInSchedule.isDue(enabled: prefs.autoSign, time: prefs.autoSignTime,
+                                   lastSuccess: signHistory.lastSuccess(for: account.uid), now: Date()) else { return }
+        startSignIn()
     }
 }

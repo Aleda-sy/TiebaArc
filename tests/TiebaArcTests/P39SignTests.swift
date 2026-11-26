@@ -55,18 +55,24 @@ final class P39SignTests: XCTestCase {
         XCTAssertThrowsError(try OKSignGuidePage.decode(data(#"{"error_code":0,"is_login":0,"like_forum":[]}"#)))
     }
 
-    func testSafeModeStopsBeforeSendingAnyRequest() async {
+    func testSafeModeAllowsSigning() async {
+        let prefs = AppPreferences.shared
+        let original = prefs.safeMode
+        prefs.safeMode = true
+        defer { prefs.safeMode = original }
         var calls = 0
         var final: OKSigner.SignProgress?
-        let client = OKSigner.Client(account: { self.account }, isSafeMode: { true }, post: { _ in
+        let client = OKSigner.Client(account: { self.account }, post: { request in
             calls += 1
-            return Data()
+            return self.data(request.path == "/c/f/forum/getforumlist"
+                ? #"{"error_code":0,"can_use":0}"#
+                : #"{"error_code":0,"like_forum":[]}"#)
         }, delay: {})
         let result = await OKSigner.run(account: account, client: client) { final = $0 }
-        XCTAssertFalse(result)
-        XCTAssertEqual(calls, 0)
+        XCTAssertTrue(result)
+        XCTAssertEqual(calls, 2)
         XCTAssertTrue(final?.finished == true)
-        XCTAssertTrue(final?.errorText?.contains("安全模式") == true)
+        XCTAssertNil(final?.errorText)
     }
 
     func testMissingCredentialsHaveActionableError() async {
@@ -74,7 +80,7 @@ final class P39SignTests: XCTestCase {
         invalid.tbs = ""
         var calls = 0
         var final: OKSigner.SignProgress?
-        let client = OKSigner.Client(account: { invalid }, isSafeMode: { false }, post: { _ in
+        let client = OKSigner.Client(account: { invalid }, post: { _ in
             calls += 1
             return Data()
         }, delay: {})
@@ -88,7 +94,7 @@ final class P39SignTests: XCTestCase {
         var guidePages: [String] = []
         var singles: [String] = []
         var progress: [OKSigner.SignProgress] = []
-        let client = OKSigner.Client(account: { self.account }, isSafeMode: { false }, post: { request in
+        let client = OKSigner.Client(account: { self.account }, post: { request in
             switch request.path {
             case "/c/f/forum/getforumlist":
                 return self.data(#"{"error_code":0,"level":3,"msign_step_num":1}"#)
@@ -113,6 +119,7 @@ final class P39SignTests: XCTestCase {
         XCTAssertEqual(progress.last?.total, 2)
         XCTAssertEqual(progress.last?.signedCount, 2)
         XCTAssertEqual(progress.last?.successCount, 1)
+        XCTAssertEqual(progress.last?.skippedCount, 1)
         XCTAssertEqual(progress.last?.failureCount, 1)
         XCTAssertTrue(progress.last?.errorText?.contains("乙") == true)
         XCTAssertTrue(progress.contains { $0.currentForum == "乙" && $0.currentIndex == 2 })
@@ -121,7 +128,7 @@ final class P39SignTests: XCTestCase {
     func testConfigurationErrorIsReportedWithoutRequestingGuide() async {
         var paths: [String] = []
         var final: OKSigner.SignProgress?
-        let client = OKSigner.Client(account: { self.account }, isSafeMode: { false }, post: { request in
+        let client = OKSigner.Client(account: { self.account }, post: { request in
             paths.append(request.path)
             return self.data(#"{"error_code":"160002","error_msg":"请重新登录"}"#)
         }, delay: {})
@@ -133,7 +140,7 @@ final class P39SignTests: XCTestCase {
 
     func testBatchFailureRecoveredBySingleDoesNotLeaveFalseFailure() async {
         var final: OKSigner.SignProgress?
-        let client = OKSigner.Client(account: { self.account }, isSafeMode: { false }, post: { request in
+        let client = OKSigner.Client(account: { self.account }, post: { request in
             switch request.path {
             case "/c/f/forum/getforumlist": return self.data(#"{"error_code":0,"level":1,"msign_step_num":2}"#)
             case "/c/f/forum/forumGuide":
@@ -153,7 +160,7 @@ final class P39SignTests: XCTestCase {
         var active: Account? = account
         var calls = 0
         var final: OKSigner.SignProgress?
-        let client = OKSigner.Client(account: { active }, isSafeMode: { false }, post: { _ in
+        let client = OKSigner.Client(account: { active }, post: { _ in
             calls += 1
             active = nil
             return self.data(#"{"error_code":0,"level":1,"msign_step_num":2}"#)
@@ -166,7 +173,7 @@ final class P39SignTests: XCTestCase {
 
     func testCancellationEndsWithExplicitMessage() async {
         var final: OKSigner.SignProgress?
-        let client = OKSigner.Client(account: { self.account }, isSafeMode: { false }, post: { request in
+        let client = OKSigner.Client(account: { self.account }, post: { request in
             if request.path == "/c/f/forum/forumGuide" {
                 return self.data(#"{"error_code":0,"like_forum":[{"forum_id":1,"forum_name":"甲","is_sign":0},{"forum_id":2,"forum_name":"乙","is_sign":0}]}"#)
             }

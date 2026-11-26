@@ -45,6 +45,7 @@ struct NativePhotoViewer: View {
                 NativePhotoPager(items: gallery.items, index: gallery.index, reduceMotion: reduceMotion,
                                  onReady: onPagerReady, onDismissPan: onDismissPan,
                                  onSelect: { gallery = gallery.selecting($0) },
+                                 onShare: { export(save: false, item: $0) },
                                  onTap: {
                                      withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
                                          controlsVisible.toggle()
@@ -131,8 +132,8 @@ struct NativePhotoViewer: View {
             .accessibilityIdentifier("photo.position")
     }
 
-    private func export(save: Bool) {
-        guard !exporting, let item = gallery.selected else { return }
+    private func export(save: Bool, item requestedItem: PicViewItem? = nil) {
+        guard !exporting, share == nil, let item = requestedItem ?? gallery.selected else { return }
         exporting = true
         exportTask = Task { @MainActor in
             defer { exporting = false }
@@ -189,6 +190,7 @@ private struct NativePhotoPager: UIViewControllerRepresentable {
     let onReady: (PhotoPagerController) -> Void
     let onDismissPan: (UIPanGestureRecognizer) -> Void
     let onSelect: (Int) -> Void
+    let onShare: (PicViewItem) -> Void
     let onTap: () -> Void
     let onDismissInteraction: (Bool) -> Void
 
@@ -201,6 +203,7 @@ private struct NativePhotoPager: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: PhotoPagerController, context: Context) {
         controller.onSelect = onSelect
         controller.onTap = onTap
+        controller.onShare = onShare
         controller.reduceMotion = reduceMotion
         controller.onDismissPan = onDismissPan
         controller.onDismissInteraction = onDismissInteraction
@@ -214,6 +217,7 @@ final class PhotoPagerController: UIPageViewController, UIPageViewControllerData
                                           UIPageViewControllerDelegate, UIGestureRecognizerDelegate {
     var onSelect: (Int) -> Void = { _ in }
     var onTap: () -> Void = {}
+    var onShare: (PicViewItem) -> Void = { _ in }
     var onDismissPan: (UIPanGestureRecognizer) -> Void = { _ in }
     var reduceMotion = false
     var onDismissInteraction: (Bool) -> Void = { _ in }
@@ -256,6 +260,10 @@ final class PhotoPagerController: UIPageViewController, UIPageViewControllerData
         if let cached = pages[index] { return cached }
         let page = ZoomPhotoController(item: items[index], index: index)
         page.onTap = { [weak self] in self?.onTap() }
+        page.onShare = { [weak self] item in
+            guard let self, !self.transitioning else { return }
+            self.onShare(item)
+        }
         page.loadViewIfNeeded()
         page.scrollView.panGestureRecognizer.require(toFail: dismissPan)
         pages[index] = page
@@ -345,6 +353,7 @@ final class ZoomPhotoController: UIViewController, UIScrollViewDelegate {
     let index: Int
     let scrollView = UIScrollView()
     var onTap: () -> Void = {}
+    var onShare: (PicViewItem) -> Void = { _ in }
     private let item: PicViewItem
     private let imageView = AnimatedImageView()
     private let spinner = UIActivityIndicatorView(style: .large)
@@ -384,6 +393,14 @@ final class ZoomPhotoController: UIViewController, UIScrollViewDelegate {
         scrollView.alwaysBounceVertical = true
         view.addSubview(scrollView)
         imageView.contentMode = .scaleAspectFit
+        imageView.isUserInteractionEnabled = true
+        imageView.isAccessibilityElement = true
+        imageView.accessibilityLabel = "图片"
+        imageView.accessibilityIdentifier = "photo.image"
+        imageView.accessibilityHint = "长按分享或保存图片"
+        imageView.accessibilityCustomActions = [
+            UIAccessibilityCustomAction(name: "分享或保存图片", target: self, selector: #selector(shareImage))
+        ]
         imageView.framePreloadCount = 3
         imageView.purgeFramesOnBackground = true
         scrollView.addSubview(imageView)
@@ -398,7 +415,12 @@ final class ZoomPhotoController: UIViewController, UIScrollViewDelegate {
         let single = UITapGestureRecognizer(target: self, action: #selector(tapped))
         let double = UITapGestureRecognizer(target: self, action: #selector(doubleTapped(_:)))
         double.numberOfTapsRequired = 2
+        let longPress = UILongPressGestureRecognizer(target: self, action: #selector(longPressed(_:)))
+        longPress.minimumPressDuration = 0.5
+        imageView.addGestureRecognizer(longPress)
         single.require(toFail: double)
+        single.require(toFail: longPress)
+        double.require(toFail: longPress)
         scrollView.addGestureRecognizer(single)
         scrollView.addGestureRecognizer(double)
         loadImage()
@@ -465,6 +487,15 @@ final class ZoomPhotoController: UIViewController, UIScrollViewDelegate {
     func scrollViewDidZoom(_ scrollView: UIScrollView) { centerImage() }
     @objc private func tapped() { onTap() }
     @objc private func retry() { loadImage() }
+    @objc private func longPressed(_ gesture: UILongPressGestureRecognizer) {
+        guard gesture.state == .began else { return }
+        _ = shareImage()
+    }
+    @objc private func shareImage() -> Bool {
+        guard imageView.image != nil else { return false }
+        onShare(item)
+        return true
+    }
     @objc private func doubleTapped(_ gesture: UITapGestureRecognizer) {
         if !canDismiss {
             scrollView.setZoomScale(scrollView.minimumZoomScale, animated: !UIAccessibility.isReduceMotionEnabled)
@@ -509,7 +540,7 @@ enum PhotoImageCache {
     }()
 }
 
-private enum PhotoExport {
+enum PhotoExport {
     static func data(for item: PicViewItem) async throws -> Data {
         guard let url = tiebaImageURL(item.originUrl) ?? tiebaImageURL(item.url) else { throw URLError(.badURL) }
         let cached = await Task.detached(priority: .userInitiated) {

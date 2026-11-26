@@ -3,7 +3,11 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<string>zh_CN</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>zh-Hans</string>
+	</array>
 	<key>CFBundleDisplayName</key>
 	<string>TiebaArc</string>
 	<key>CFBundleExecutable</key>
@@ -38,23 +42,6 @@
 		<dict>
 			<key>CFBundleIconName</key>
 			<string>AppIcon</string>
-		</dict>
-		<key>CFBundleAlternateIcons</key>
-		<dict>
-			<key>AppIconInvert</key>
-			<dict>
-				<key>CFBundleIconFiles</key>
-				<array>
-					<string>AppIconInvert</string>
-				</array>
-			</dict>
-			<key>AppIconOld</key>
-			<dict>
-				<key>CFBundleIconFiles</key>
-				<array>
-					<string>AppIconOld</string>
-				</array>
-			</dict>
 		</dict>
 	</dict>
 	<key>LSRequiresIPhoneOS</key>

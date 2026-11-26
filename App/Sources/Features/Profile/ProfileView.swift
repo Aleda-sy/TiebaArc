@@ -56,9 +56,6 @@ struct ProfileView: View {
                 TiebaRouteLink(value: AppRoute.settings, showsDisclosure: true) {
                     rowLabel("设置", icon: "gearshape", color: .gray)
                 }
-                TiebaRouteLink(value: AppRoute.service, showsDisclosure: true) {
-                    rowLabel("服务中心", icon: "headphones", color: .green)
-                }
                 TiebaRouteLink(value: AppRoute.settingsPage(.about), showsDisclosure: true) {
                     rowLabel("关于", icon: "info.circle", color: .gray)
                 }

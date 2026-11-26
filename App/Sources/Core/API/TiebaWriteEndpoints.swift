@@ -37,11 +37,6 @@ enum TiebaWriteEndpoints {
     /// - Returns: 签到结果（经验/连续天数/排名，对齐 Android SignResultBean 弹窗字段）
     static func forumSign(forumName: String, forumId: Int64 = 0,
                           fromWidget: String = "0", tbs: String? = nil) async throws -> ForumSignResponse {
-        try await MainActor.run {
-            guard !AppPreferences.shared.safeMode else {
-                throw OKSigner.SignError.message("安全模式已开启，请在设置中关闭后再签到")
-            }
-        }
         guard let account = TiebaJSONClient.shared.accountProvider(),
               !account.uid.isEmpty else { throw TiebaAPIError.notLoggedIn }
         let request = OKSignRequest.single(name: forumName, id: forumId, tbs: tbs ?? account.tbs,
@@ -59,11 +54,6 @@ enum TiebaWriteEndpoints {
     /// 一键签到 `/c/c/forum/msign`（official 通道）
     /// - Returns: 签到结果（含成功/失败的吧名列表）
     static func multiSign(forumIds: [Int64]) async throws -> MultiSignResponse {
-        try await MainActor.run {
-            guard !AppPreferences.shared.safeMode else {
-                throw OKSigner.SignError.message("安全模式已开启，请在设置中关闭后再签到")
-            }
-        }
         guard let account = TiebaJSONClient.shared.accountProvider(),
               !account.uid.isEmpty else { throw TiebaAPIError.notLoggedIn }
         let request = OKSignRequest.batch(ids: forumIds, account: account)
@@ -426,9 +416,11 @@ enum TiebaWriteEndpoints {
             "need_keep_nickname_flag": "0",
             "_client_version": ClientVersion.v12.rawValue,
         ]
-        return try await TiebaJSONClient.shared.post(path: "/c/c/profile/modify",
-                                                     params: params, channel: .official,
-                                                     forceLogin: true)
+        let data = try await TiebaJSONClient.shared.post(path: "/c/c/profile/modify",
+                                                        params: params, channel: .official,
+                                                        forceLogin: true)
+        _ = try TiebaJSONClient.decode(SimpleErrorResponse.self, from: data)
+        return data
     }
 
     // MARK: - 客户端初始化

@@ -26,10 +26,16 @@ final class AppPreferences {
     }
 
     // MARK: - 主题
+    var appearanceMode: AppearanceMode { didSet { d.set(appearanceMode.rawValue, forKey: "appearance_mode") } }
     var theme: String { didSet { d.set(theme, forKey: "theme") } }
-    var darkTheme: String { didSet { d.set(darkTheme, forKey: "dark_theme") } }
-    var followSystemNight: Bool { didSet { d.set(followSystemNight, forKey: "follow_system_night") } }
     var customPrimaryColor: String { didSet { d.set(customPrimaryColor, forKey: "custom_primary_color") } }
+
+    var preferredColorScheme: ColorScheme? { appearanceMode.colorScheme }
+
+    func selectAccentTheme(_ theme: AppTheme) {
+        self.theme = theme.rawValue
+        customPrimaryColor = ""
+    }
 
     /// Content controls keep an accent independently of the navigation bar's neutral icons.
     func resolvedAccentColor(for colorScheme: ColorScheme) -> Color {
@@ -37,20 +43,19 @@ final class AppPreferences {
     }
 
     func resolvedAccentHex(for colorScheme: ColorScheme) -> String {
-        let selectedTheme = colorScheme == .dark ? darkTheme : theme
-        let themeHex = (AppTheme(rawValue: selectedTheme) ?? .tieba).primaryHex
+        let themeHex = (AppTheme(rawValue: theme) ?? .tieba).primaryHex
         let candidate = customPrimaryColor.isEmpty ? themeHex : customPrimaryColor
         let hex = candidate.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         guard hex.count == 7, hex.first == "#",
               hex.dropFirst().allSatisfy({ $0.isHexDigit }),
-              let rgb = UInt32(hex.dropFirst(), radix: 16) else { return "#4477E0" }
+              let rgb = UInt32(hex.dropFirst(), radix: 16) else { return AppTheme.tieba.primaryHex }
         let red = Double((rgb >> 16) & 0xFF) / 255
         let green = Double((rgb >> 8) & 0xFF) / 255
         let blue = Double(rgb & 0xFF) / 255
         // Near-white tint makes white prominent labels and switch thumbs disappear.
         // Keep the stored preference intact; only its control presentation falls back.
-        if min(red, green, blue) > 0.9 { return "#4477E0" }
-        if colorScheme == .dark, max(red, green, blue) < 0.12 { return "#4477E0" }
+        if min(red, green, blue) > 0.9 { return AppTheme.tieba.primaryHex }
+        if colorScheme == .dark, max(red, green, blue) < 0.12 { return AppTheme.tieba.primaryHex }
         return hex
     }
 
@@ -58,23 +63,21 @@ final class AppPreferences {
     var fontScale: Double { didSet { d.set(fontScale, forKey: "fontScale") } }
     var hideMedia: Bool { didSet { d.set(hideMedia, forKey: "hideMedia") } }
     var imageDarkenWhenNightMode: Bool { didSet { d.set(imageDarkenWhenNightMode, forKey: "imageDarkenWhenNightMode") } }
-    var listSingle: Bool { didSet { d.set(listSingle, forKey: "listSingle") } }
 
     // MARK: - 行为
     var safeMode: Bool { didSet { d.set(safeMode, forKey: "safeMode") } }
+    var skipReplyRiskWarning: Bool { didSet { d.set(skipReplyRiskWarning, forKey: "skip_reply_risk_warning") } }
     var incognitoMode: Bool { didSet { d.set(incognitoMode, forKey: "incognitoMode") } }
     var hideBlockedContent: Bool { didSet { d.set(hideBlockedContent, forKey: "hideBlockedContent") } }
     var blockVideo: Bool { didSet { d.set(blockVideo, forKey: "blockVideo") } }
     var hideExplore: Bool { didSet { d.set(hideExplore, forKey: "hideExplore") } }
     var hideForumIntroAndStat: Bool { didSet { d.set(hideForumIntroAndStat, forKey: "hideForumIntroAndStat") } }
-    var forumFabFunction: ForumFabFunction { didSet { d.set(forumFabFunction.rawValue, forKey: "forumFabFunction") } }
     var showBothUsernameAndNickname: Bool {
         didSet {
             d.set(showBothUsernameAndNickname, forKey: "show_both_username_and_nickname")
             DisplayNamePolicy.shared.update(showBothUsernameAndNickname: showBothUsernameAndNickname)
         }
     }
-    var showExperimentalFeatures: Bool { didSet { d.set(showExperimentalFeatures, forKey: "showExperimentalFeatures") } }
     var littleTail: String { didSet { d.set(littleTail, forKey: "little_tail") } }
 
     // MARK: - 一键签到
@@ -83,7 +86,6 @@ final class AppPreferences {
     var oksignSlowMode: Bool { didSet { d.set(oksignSlowMode, forKey: "oksign_slow_mode") } }
     var oksignUseOfficialOksign: Bool { didSet { d.set(oksignUseOfficialOksign, forKey: "oksign_use_official_oksign") } }
     var oksignFailAutoStop: Bool { didSet { d.set(oksignFailAutoStop, forKey: "oksign_fail_auto_stop") } }
-    var signDay: Int { didSet { d.set(signDay, forKey: "sign_day") } }
 
     // MARK: - 使用习惯（对齐 Android HabitSettingsPage）
     /// 图片加载：0 智能加载 / 1 全部原图 / 2 全部不加载
@@ -114,34 +116,42 @@ final class AppPreferences {
     var storeAutoDesc: Bool { didSet { d.set(storeAutoDesc, forKey: "store_auto_desc") } }
     var showFollowedOnly: Bool { didSet { d.set(showFollowedOnly, forKey: "showFollowedOnly") } }
 
+    func resetSafetySettings() {
+        safeMode = false
+        skipReplyRiskWarning = false
+    }
+
     private convenience init() { self.init(defaults: Self.defaultStore()) }
 
     init(defaults: UserDefaults) {
         d = defaults
-        theme = d.string(forKey: "theme") ?? "tieba"
-        darkTheme = d.string(forKey: "dark_theme") ?? "grey_dark"
-        followSystemNight = d.object(forKey: "follow_system_night") as? Bool ?? true
+        if let stored = d.string(forKey: "appearance_mode"), let mode = AppearanceMode(rawValue: stored) {
+            appearanceMode = mode
+        } else {
+            // The former manual switch always selected a dark style.
+            let migratedMode: AppearanceMode = (d.object(forKey: "follow_system_night") as? Bool == false) ? .dark : .system
+            appearanceMode = migratedMode
+            d.set(migratedMode.rawValue, forKey: "appearance_mode")
+        }
+        theme = (AppTheme(rawValue: d.string(forKey: "theme") ?? "") ?? .tieba).rawValue
         customPrimaryColor = d.string(forKey: "custom_primary_color") ?? ""
         fontScale = d.object(forKey: "fontScale") as? Double ?? 1.0
         hideMedia = d.object(forKey: "hideMedia") as? Bool ?? false
         imageDarkenWhenNightMode = d.object(forKey: "imageDarkenWhenNightMode") as? Bool ?? false
-        listSingle = d.object(forKey: "listSingle") as? Bool ?? false
-        safeMode = d.object(forKey: "safeMode") as? Bool ?? true
+        safeMode = d.object(forKey: "safeMode") as? Bool ?? false
+        skipReplyRiskWarning = d.object(forKey: "skip_reply_risk_warning") as? Bool ?? false
         incognitoMode = d.object(forKey: "incognitoMode") as? Bool ?? false
         hideBlockedContent = d.object(forKey: "hideBlockedContent") as? Bool ?? false
         blockVideo = d.object(forKey: "blockVideo") as? Bool ?? false
         hideExplore = d.bool(forKey: "hideExplore")
         hideForumIntroAndStat = d.bool(forKey: "hideForumIntroAndStat")
-        forumFabFunction = ForumFabFunction(rawValue: d.string(forKey: "forumFabFunction") ?? "") ?? .post
         showBothUsernameAndNickname = d.bool(forKey: "show_both_username_and_nickname")
-        showExperimentalFeatures = d.object(forKey: "showExperimentalFeatures") as? Bool ?? false
         littleTail = d.string(forKey: "little_tail") ?? ""
         autoSign = d.object(forKey: "auto_sign") as? Bool ?? false
         autoSignTime = d.string(forKey: "auto_sign_time") ?? "09:00"
         oksignSlowMode = d.object(forKey: "oksign_slow_mode") as? Bool ?? true
         oksignUseOfficialOksign = d.object(forKey: "oksign_use_official_oksign") as? Bool ?? true
         oksignFailAutoStop = d.object(forKey: "oksign_fail_auto_stop") as? Bool ?? true
-        signDay = d.object(forKey: "sign_day") as? Int ?? -1
         imageLoadMode = d.object(forKey: "image_load_mode") as? Int ?? 0
         watermarkType = d.object(forKey: "watermark_type") as? Int ?? 0
         homeForumSort = d.object(forKey: "home_forum_sort") as? Int ?? 0
@@ -157,24 +167,24 @@ final class AppPreferences {
     }
 }
 
-enum ForumFabFunction: String, CaseIterable {
-    case post, refresh, hidden = "hide", top = "back_to_top"
+enum AppearanceMode: String, CaseIterable, Identifiable {
+    case system, light, dark
+
+    var id: String { rawValue }
 
     var label: String {
         switch self {
-        case .post: return "发帖"
-        case .refresh: return "刷新"
-        case .hidden: return "隐藏"
-        case .top: return "返回顶部"
+        case .system: return "跟随系统"
+        case .light: return "浅色"
+        case .dark: return "深色"
         }
     }
 
-    var icon: String {
+    var colorScheme: ColorScheme? {
         switch self {
-        case .post: return "square.and.pencil"
-        case .refresh: return "arrow.clockwise"
-        case .hidden: return ""
-        case .top: return "arrow.up.to.line"
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
         }
     }
 }
@@ -185,42 +195,33 @@ func displayAccountName(username: String, nickname: String, showBoth: Bool) -> S
     return "\(nickname) (@\(username))"
 }
 
-/// 主题枚举（对应 Android `ThemeUtil` 的 theme 字符串集合 + arrays.xml）
+/// 主色预设；外观明暗由 AppearanceMode 独立控制。
 enum AppTheme: String, CaseIterable, Identifiable {
-    case tieba, blue, black, pink, red, purple
-    case blueDark = "blue_dark"
-    case greyDark = "grey_dark"
-    case amoledDark = "amoled_dark"
+    case tieba, teal, green, red, purple
+
+    static let presets: [AppTheme] = [.tieba, .teal, .green, .red, .purple]
 
     var id: String { rawValue }
     var displayName: String {
         switch self {
-        case .tieba: return "深海蓝"
-        case .blue: return "清新蓝"
-        case .black: return "高级黑"
-        case .pink: return "少女粉"
-        case .red: return "新年红"
-        case .purple: return "星空紫"
-        case .blueDark: return "静谧蓝"
-        case .greyDark: return "深邃灰"
-        case .amoledDark: return "纯黑"
+        case .tieba: return "蓝色"
+        case .teal: return "青色"
+        case .green: return "绿色"
+        case .red: return "红色"
+        case .purple: return "紫色"
         }
     }
-    var isDark: Bool { rawValue.contains("dark") }
     var primaryHex: String {
         switch self {
-        // 对齐 Android colors.xml：tieba=#4477E0；浅色主题 tieba/blue 同值；
-        // 深色主题（blueDark/greyDark/amoledDark）primary 全部为贴吧蓝；
-        // pink=#FF9A9E、red=#C51100、purple=#512DA8、black=#000000
-        case .tieba, .blue, .blueDark, .greyDark, .amoledDark: return "#4477E0"
-        case .black: return "#000000"
-        case .pink: return "#FF9A9E"
-        case .red: return "#C51100"
-        case .purple: return "#512DA8"
+        case .tieba: return "#3566BE"
+        case .teal: return "#087F8C"
+        case .green: return "#247A48"
+        case .red: return "#B23C43"
+        case .purple: return "#7450A7"
         }
     }
 
-    /// Theme swatches retain their original palette; content tint is resolved separately.
+    /// Presets keep white prominent-button labels readable in either appearance.
     var primary: Color { Color(hexString: primaryHex) }
 }
 

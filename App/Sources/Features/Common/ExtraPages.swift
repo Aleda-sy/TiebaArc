@@ -129,13 +129,32 @@ struct WebView: UIViewRepresentable {
 
 // MARK: - 修改资料（对应 Android EditProfileActivity / profileModify）
 
+struct ProfileEditDraft {
+    var nickName = ""
+    var intro = ""
+    var sex = 0
+    var birthdayTime: Int64 = 0
+    var birthdayShowStatus = false
+
+    init() { }
+
+    init(user: Tieba_User) {
+        nickName = user.nameShow.isEmpty ? user.name : user.nameShow
+        intro = user.intro
+        sex = Int(user.sex)
+        birthdayTime = user.birthdayInfo.birthdayTime
+        birthdayShowStatus = user.birthdayInfo.birthdayShowStatus != 0
+    }
+}
+
 @MainActor
 struct EditProfilePage: View {
     @Environment(AppState.self) private var appState
-    @Environment(\.dismiss) private var dismiss
-    @State private var nickName = ""
-    @State private var intro = ""
-    @State private var sex = 1
+    @Bindable private var prefs = AppPreferences.shared
+    @State private var draft = ProfileEditDraft()
+    @State private var hasLoaded = false
+    @State private var loading = false
+    @State private var requestGeneration = RequestGeneration()
     @State private var busy = false
     @State private var message: String?
 
@@ -143,21 +162,25 @@ struct EditProfilePage: View {
         Group {
             Form {
                 Section("昵称") {
-                    TextField("昵称", text: $nickName)
+                    TextField("昵称", text: $draft.nickName)
+                        .disabled(!hasLoaded || busy)
                 }
                 Section("简介") {
-                    TextField("简介（最多 500 字）", text: $intro, axis: .vertical)
+                    TextField("简介（最多 500 字）", text: $draft.intro, axis: .vertical)
                         .lineLimit(3...6)
-                    if intro.count > 500 {
+                        .disabled(!hasLoaded || busy)
+                    if draft.intro.count > 500 {
                         Text("简介超过 500 字限制").font(.caption).foregroundStyle(.red)
                     }
                 }
                 Section("性别") {
-                    Picker("性别", selection: $sex) {
+                    Picker("性别", selection: $draft.sex) {
+                        Text("保密").tag(0)
                         Text("男").tag(1)
                         Text("女").tag(2)
                     }
                     .pickerStyle(.segmented)
+                    .disabled(!hasLoaded || busy)
                 }
                 Section {
                     Button {
@@ -169,25 +192,58 @@ struct EditProfilePage: View {
                             Text("保存").frame(maxWidth: .infinity).bold()
                         }
                     }
-                    .disabled(nickName.isEmpty || intro.count > 500 || busy)
+                    .disabled(!hasLoaded || draft.nickName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                              || draft.intro.count > 500 || busy || prefs.safeMode)
+                    if loading {
+                        HStack(spacing: 8) { ProgressView(); Text("正在读取当前资料…") }
+                            .font(.footnote)
+                    } else if !hasLoaded {
+                        Button("重新读取资料") { Task { await load() } }
+                    }
+                    if prefs.safeMode {
+                        Text("安全模式已开启，修改资料已禁用。")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                     if let message {
                         Text(message).font(.footnote).foregroundStyle(.secondary)
                     }
                 } footer: {
-                    Text("生日字段跟随服务端默认（birthday_time 传 0），昵称不可为空。")
+                    Text("先读取当前资料后才可保存；生日与生日可见性保持原设置。")
                 }
             }
             .navigationTitle("修改资料")
             .navigationBarTitleDisplayMode(.inline)
-            .onAppear {
-                if let user = appState.account {
-                    nickName = user.name
-                }
-            }
+            .task(id: appState.account?.uid) { await load() }
+        }
+    }
+
+    private func load() async {
+        guard !Task.isCancelled else { return }
+        let generation = requestGeneration.begin()
+        hasLoaded = false
+        guard let uid = appState.account?.uid, let numericUID = Int64(uid) else {
+            loading = false
+            message = "请先登录后再修改资料"
+            return
+        }
+        loading = true
+        message = nil
+        defer { if requestGeneration.isCurrent(generation) { loading = false } }
+        do {
+            let data = try await TiebaEndpoints.userProfile(client: .shared, uid: numericUID,
+                                                           selfUid: numericUID, isSelf: true)
+            guard !Task.isCancelled, requestGeneration.isCurrent(generation), appState.account?.uid == uid else { return }
+            try UserProfileIdentity.validate(data, targetUID: numericUID)
+            draft = ProfileEditDraft(user: data.user)
+            hasLoaded = true
+        } catch {
+            guard !Task.isCancelled, requestGeneration.isCurrent(generation), appState.account?.uid == uid else { return }
+            message = error.localizedDescription
         }
     }
 
     private func submit() async {
+        guard hasLoaded, !busy, let uid = appState.account?.uid else { return }
         if AppPreferences.shared.safeMode {
             message = "安全模式已开启，写操作被拦截"
             return
@@ -196,10 +252,13 @@ struct EditProfilePage: View {
         defer { busy = false }
         do {
             _ = try await TiebaWriteEndpoints.profileModify(
-                nickName: nickName, intro: intro, sex: sex,
-                birthdayTime: 0, birthdayShowStatus: false)
+                nickName: draft.nickName.trimmingCharacters(in: .whitespacesAndNewlines),
+                intro: draft.intro, sex: draft.sex,
+                birthdayTime: draft.birthdayTime, birthdayShowStatus: draft.birthdayShowStatus)
+            guard appState.account?.uid == uid else { return }
             message = "保存成功"
         } catch {
+            guard appState.account?.uid == uid else { return }
             message = error.localizedDescription
         }
     }

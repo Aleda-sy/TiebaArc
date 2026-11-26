@@ -64,15 +64,18 @@ struct ForumPage: View {
         forumFeed
         .background(Color(.systemBackground))
         .navigationTitle("")
+        .nativeLeadingTitle(forumName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: horizontalSizeClass == .regular ? .topBarLeading : .principal) {
+            if horizontalSizeClass != .regular {
+            ToolbarItem(placement: .principal) {
                 Text(forumName)
                     .font(.headline)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .opacity(horizontalSizeClass == .regular ? 1 : titleOpacity)
                     .accessibilityHidden(horizontalSizeClass != .regular && titleOpacity < 0.5)
+            }
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 // 吧内搜索（Android ForumSearchPostPage）
@@ -331,7 +334,7 @@ struct ForumPage: View {
             toast = "请先登录"
             return
         }
-        if AppPreferences.shared.safeMode && !follow {
+        if AppPreferences.shared.safeMode {
             toast = "安全模式已开启，写操作被拦截"
             return
         }
