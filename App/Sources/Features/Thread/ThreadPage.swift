@@ -8,6 +8,7 @@ import ImageIO
 /// type 0/9/27/35/40=文字、1=链接、2=表情、3/20=图片、4=@用户、5=视频、10=语音
 @MainActor
 struct PbContentView: View {
+    @ObservedObject private var preferences = AppPreferences.shared
     let contents: [Tieba_PbContent]
     var fontSize: Font = .body
     /// 沉浸阅读：不渲染图片/视频段
@@ -18,7 +19,7 @@ struct PbContentView: View {
 
     private enum Item {
         case text(String)
-        case image(url: URL?, aspect: CGFloat)
+        case image(url: URL?, aspect: CGFloat, index: Int?)
         case link(String)
         /// 有直链 → 内联播放；无直链 → 网页打开（Android VideoContentRender 两种分支）
         case video(url: URL?, poster: URL?, aspect: CGFloat)
@@ -26,8 +27,9 @@ struct PbContentView: View {
         case voice(Int32)
     }
 
-    private var items: [Item] {
+    private func renderContent() -> (items: [Item], photos: [PicViewItem]) {
         var result: [Item] = []
+        var photos: [PicViewItem] = []
         var textBuffer = ""
         func flush() {
             if !textBuffer.isEmpty {
@@ -49,7 +51,14 @@ struct PbContentView: View {
             case 3, 20:
                 guard !hideImages else { break }
                 flush()
-                result.append(.image(url: Self.picURL(c), aspect: Self.aspect(c)))
+                let display = Self.picURL(c, mode: preferences.imageLoadMode)
+                let index = display == nil ? nil : photos.count
+                if let display {
+                    let origin = Self.normalizePicURL(c.originSrc.isEmpty ? c.bigSrc : c.originSrc) ?? display
+                    photos.append(PicViewItem(id: tiebaPicId(from: origin.absoluteString),
+                                              url: display.absoluteString, originUrl: origin.absoluteString))
+                }
+                result.append(.image(url: display, aspect: Self.aspect(c), index: index))
             case 4:
                 textBuffer += "@\(c.text) "
             case 5:
@@ -71,18 +80,19 @@ struct PbContentView: View {
             }
         }
         flush()
-        return result
+        return (result, photos)
     }
 
     var body: some View {
+        let rendered = renderContent()
         VStack(alignment: .leading, spacing: 10) {
-            ForEach(Array(items.enumerated()), id: \.offset) { idx, item in
+            ForEach(Array(rendered.items.enumerated()), id: \.offset) { _, item in
                 switch item {
                 case .text(let t):
                     EmoticonText(text: t, font: fontSize, pointSize: fontSizePointSize,
                                  color: .primary, parseHTML: false)
-                case .image(let url, let aspect):
-                    imageItem(url: url, aspect: aspect, ordinal: imageOrdinal(idx) ?? 0)
+                case .image(let url, let aspect, let index):
+                    imageItem(url: url, aspect: aspect, ordinal: index, photos: rendered.photos)
                 case .link(let text):
                     EmoticonText(text: text, font: fontSize, pointSize: fontSizePointSize,
                                  color: .accentColor, parseHTML: false)
@@ -119,8 +129,7 @@ struct PbContentView: View {
 
     /// 图片 URL：originSrc > bigCdnSrc > bigSrc > cdnSrc > src（Android ImageUtil.getUrl 顺序）；
     /// 全部原图模式 origin 优先、全部不加载返回 nil
-    static func picURL(_ c: Tieba_PbContent) -> URL? {
-        let mode = UserDefaults.standard.integer(forKey: "image_load_mode")
+    static func picURL(_ c: Tieba_PbContent, mode: Int) -> URL? {
         guard mode != 2 else { return nil }
         let candidates = mode == 1
             ? [c.originSrc, c.bigCdnSrc, c.bigSrc, c.cdnSrc, c.src]
@@ -129,44 +138,18 @@ struct PbContentView: View {
         return Self.normalizePicURL(s)
     }
 
-    /// 本段全部图片条目（点击查看大图用，顺序与渲染一致）；
-    /// picId 从 url 文件名提取（Android ImageUtil.getPicId 对齐），供 picpage 定位
-    var picViewItems: [PicViewItem] {
-        contents.filter { [3, 20].contains(Int($0.type)) }
-            .compactMap { c in
-                guard let display = Self.picURL(c) else { return nil }
-                let originRaw = c.originSrc.isEmpty ? c.bigSrc : c.originSrc
-                let origin = Self.normalizePicURL(originRaw)?.absoluteString
-                    ?? display.absoluteString
-                return PicViewItem(id: tiebaPicId(from: display.absoluteString),
-                                   url: display.absoluteString,
-                                   originUrl: origin)
-            }
-    }
-
-    /// item 下标 → 第几张图（查看器初始定位用）
-    private func imageOrdinal(_ itemIndex: Int) -> Int? {
-        var n = 0
-        for (i, item) in items.enumerated() {
-            if case .image = item {
-                if i == itemIndex { return n }
-                n += 1
-            }
-        }
-        return nil
-    }
-
     /// 单张图片：有点击回调且 URL 有效时仅在图片自身热区挂手势
     /// （URL 为 nil 的占位块不可进查看器，避免打开空列表显示「无图片」）
     @ViewBuilder
-    private func imageItem(url: URL?, aspect: CGFloat, ordinal: Int) -> some View {
-        let img = RemoteImage(url: url, contentMode: .fit)
+    private func imageItem(url: URL?, aspect: CGFloat, ordinal: Int?, photos: [PicViewItem]) -> some View {
+        let img = RemoteImage(url: url, contentMode: .fit, allowsRetry: onImageTap == nil)
             .frame(maxWidth: .infinity)
             .aspectRatio(aspect, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 12))
-        if let onImageTap, url != nil {
-            img.contentShape(Rectangle())
-                .onTapGesture { onImageTap(picViewItems, ordinal) }
+        if let onImageTap, let ordinal, url != nil {
+            Button { onImageTap(photos, ordinal) } label: { img.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .accessibilityLabel("查看图片 \(ordinal + 1)")
         } else {
             img
         }
@@ -271,9 +254,7 @@ struct ThreadPage: View {
     @State private var isStored = false
     @State private var toast: String?
     @State private var showReply = false
-    @State private var showPhoto = false
-    @State private var photoItems: [PicViewItem] = []
-    @State private var photoIndex = 0
+    @State private var photoPresentation: PhotoPresentation?
     @State private var showReport = false
     @State private var reportURL: URL?
     @State private var sortDesc = false
@@ -327,6 +308,7 @@ struct ThreadPage: View {
                             }
                             .foregroundStyle(.primary)
                         }
+                        .tint(.primary)
                     }
                 }
             }
@@ -417,7 +399,9 @@ struct ThreadPage: View {
                         }
                     } label: {
                         Image(systemName: "ellipsis.circle")
+                            .foregroundStyle(.primary)
                     }
+                    .tint(.primary)
                 }
             }
             .navigationDestination(for: FloorSelection.self) { sel in
@@ -426,13 +410,9 @@ struct ThreadPage: View {
                                 title: "\(sel.floor)楼的回复")
                     .toolbar(.hidden, for: .tabBar)
             }
-            .fullScreenCover(isPresented: $showPhoto) {
-                SKPhotoBrowserHost(initialItems: photoItems, initialIndex: photoIndex,
-                                   context: PicPageContext(forumId: resolvedForumId,
-                                                           forumName: forumName,
-                                                           threadId: threadID,
-                                                           seeLz: seeLz,
-                                                           objType: "pb"))
+            .fullScreenCover(item: $photoPresentation) { presentation in
+                NativePhotoViewer(initialItems: presentation.gallery.items,
+                                  initialIndex: presentation.gallery.index, context: presentation.context)
             }
             .sheet(isPresented: $showReport) {
                 if let reportURL {
@@ -587,11 +567,11 @@ struct ThreadPage: View {
     }
 
     private func openPhoto(_ items: [PicViewItem], _ index: Int) {
-        // 空列表不打开查看器（防御：永不出现「无图片」占位页）
-        guard !items.isEmpty else { return }
-        photoItems = items
-        photoIndex = index
-        showPhoto = true
+        photoPresentation = PhotoPresentation(items: items, index: index,
+                                             context: PicPageContext(forumId: resolvedForumId,
+                                                                     forumName: forumName,
+                                                                     threadId: threadID,
+                                                                     seeLz: seeLz, objType: "pb"))
     }
 
     /// 举报主题贴（用首楼 pid）
@@ -653,7 +633,7 @@ struct ThreadPage: View {
                                     Spacer()
                                     if isLoadingMore { ProgressView() }
                                     Text("加载上一页（第 \(lowestPage) 页）")
-                                        .font(.footnote).foregroundStyle(.blue)
+                                        .font(.footnote).foregroundStyle(.primary)
                                     Spacer()
                                 }
                                 .padding(.vertical, 10)
@@ -688,6 +668,7 @@ struct ThreadPage: View {
                         }
                         Color.clear.frame(height: 1).id("threadBottom")
                     }
+                    .adaptiveReadingWidth()
                 }
                 .background(Color(.systemBackground))
                 .scrollBounceBehavior(.always, axes: .vertical)
@@ -1069,9 +1050,7 @@ struct FloorDetailPage: View {
     @State private var showSubReport = false
     @State private var subReportURL: URL?
     /// 楼中楼图片查看器（对齐 Android 楼中楼看图）
-    @State private var showPhoto = false
-    @State private var photoItems: [PicViewItem] = []
-    @State private var photoIndex = 0
+    @State private var photoPresentation: PhotoPresentation?
     @EnvironmentObject private var appState: AppState
     @ObservedObject private var blocker = BlockManager.shared
     @ObservedObject private var prefs = AppPreferences.shared
@@ -1115,12 +1094,11 @@ struct FloorDetailPage: View {
                                 }
                                 PbContentView(contents: hostPost.content, fontSize: .footnote,
                                               onImageTap: { items, index in
-                                                  guard !items.isEmpty else { return }
-                                                  photoItems = items; photoIndex = index
-                                                  showPhoto = true
+                                                  openPhoto(items, index)
                                               })
                             }
                             .padding(.vertical, 4)
+                            .adaptiveReadingWidth()
                             }
                         }
                     }
@@ -1160,16 +1138,14 @@ struct FloorDetailPage: View {
                                                       hint: hostPost?.displayAuthorName ?? "")
                         } label: {
                             Image(systemName: "square.and.pencil")
+                                .foregroundStyle(.primary)
                         }
+                        .tint(.primary)
                     }
                 }
-                .fullScreenCover(isPresented: $showPhoto) {
-                    SKPhotoBrowserHost(initialItems: photoItems, initialIndex: photoIndex,
-                                       context: PicPageContext(forumId: forumId,
-                                                               forumName: forumName,
-                                                               threadId: threadId,
-                                                               seeLz: false,
-                                                               objType: "pb"))
+                .fullScreenCover(item: $photoPresentation) { presentation in
+                    NativePhotoViewer(initialItems: presentation.gallery.items,
+                                      initialIndex: presentation.gallery.index, context: presentation.context)
                 }
                 .sheet(item: $replyTarget) { target in
                     ReplySheet(threadId: threadId, forumId: forumId,
@@ -1194,6 +1170,12 @@ struct FloorDetailPage: View {
     /// 楼中楼回复走 addPost 时 kw 需要：用原帖所属吧名（hostPost 无吧名时留空由服务端补）
     private var forumNameOfHost: String { forumName }
 
+    private func openPhoto(_ items: [PicViewItem], _ index: Int) {
+        photoPresentation = PhotoPresentation(items: items, index: index,
+                                             context: PicPageContext(forumId: forumId, forumName: forumName,
+                                                                     threadId: threadId, seeLz: false, objType: "pb"))
+    }
+
     private func subPostRow(_ sub: Tieba_SubPostList) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
@@ -1208,8 +1190,7 @@ struct FloorDetailPage: View {
             }
             PbContentView(contents: sub.content, fontSize: .body,
                           onImageTap: { items, index in
-                              guard !items.isEmpty else { return }
-                              photoItems = items; photoIndex = index; showPhoto = true
+                              openPhoto(items, index)
                           })
             HStack(spacing: 12) {
                 // 楼中楼点赞（对齐 Android SubPostItem 点赞可点）
@@ -1219,6 +1200,7 @@ struct FloorDetailPage: View {
             }
         }
         .padding(.vertical, 8)
+        .adaptiveReadingWidth()
         // 楼中楼长按菜单（对齐 Android SubPostItem LongClickMenu：复制/回复/举报/删除）
         .contextMenu {
             Button {
@@ -1455,6 +1437,8 @@ struct ReplySheet: View {
                         DraftStore.save(draftKey, text)
                         dismiss()
                     }
+                    .foregroundStyle(.primary)
+                    .tint(.primary)
                     .disabled(busy)
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -1462,7 +1446,9 @@ struct ReplySheet: View {
                                  selectionBehavior: .ordered, matching: .images,
                                  preferredItemEncoding: .current) {
                         Image(systemName: "photo")
+                            .foregroundStyle(.primary)
                     }
+                    .tint(.primary)
                     .accessibilityLabel("选择图片")
                     .disabled(busy || prefs.safeMode || !appState.isLoggedIn)
                     Button {
@@ -1472,7 +1458,9 @@ struct ReplySheet: View {
                         }
                     } label: {
                         Image(systemName: showEmoticon ? "keyboard" : "face.smiling")
+                            .foregroundStyle(.primary)
                     }
+                    .tint(.primary)
                     .disabled(busy)
                 }
             }

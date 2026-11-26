@@ -47,6 +47,7 @@ struct NotificationsView: View {
             .background(Color(.systemBackground))
             .navigationTitle("通知")
             .navigationBarTitleDisplayMode(.inline)
+            .modifier(NativeRootTabVisibility(isRoot: path.isEmpty))
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     if appState.isLoggedIn {
@@ -60,7 +61,9 @@ struct NotificationsView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink(value: AppRoute.search) {
                         Image(systemName: "magnifyingglass")
+                            .foregroundStyle(.primary)
                     }
+                    .tint(.primary)
                     .accessibilityLabel("搜索")
                 }
             }
@@ -129,6 +132,7 @@ struct NotificationsView: View {
                 }
             }
             .scrollTargetLayout()
+            .adaptiveReadingWidth()
         }
         .scrollBounceBehavior(.always, axes: .vertical)
         .scrollPosition(id: Binding(

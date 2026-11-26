@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// 网络图片：Kingfisher（成熟库，ios/ThirdParty/Kingfisher 浅克隆编入主 target）。
 /// 保留原 API（url/contentMode），全部调用点零改动；
@@ -8,6 +9,7 @@ struct RemoteImage: View {
     // Kingfisher 同模块自带 ContentMode（none/aspectFit/aspectFill）会遮蔽 SwiftUI 的，
     // 显式限定 SwiftUI.ContentMode 保持调用点 .fill/.fit 语义不变
     var contentMode: SwiftUI.ContentMode = .fill
+    var allowsRetry = true
 
     /// 手动重试计数（点按后强制重新发起）
     @State private var attempt = 0
@@ -29,16 +31,16 @@ struct RemoteImage: View {
                     .onChange(of: source) { _, _ in failed = false }
                     .overlay {
                         if failed {
-                            VStack(spacing: 4) {
-                                Image(systemName: "arrow.clockwise")
-                                    .font(.system(size: 18, weight: .medium))
-                                Text("点击重试").font(.caption2)
-                            }
-                            .foregroundStyle(.secondary)
-                            .contentShape(Rectangle())
-                            .onTapGesture {
-                                failed = false
-                                attempt += 1
+                            if allowsRetry {
+                                Button {
+                                    failed = false
+                                    attempt += 1
+                                } label: {
+                                    failureIndicator
+                                }
+                                .buttonStyle(.plain)
+                            } else {
+                                failureIndicator
                             }
                         }
                     }
@@ -51,25 +53,50 @@ struct RemoteImage: View {
 
     @State private var failed = false
 
+    private var failureIndicator: some View {
+        VStack(spacing: 4) {
+            Image(systemName: allowsRetry ? "arrow.clockwise" : "photo")
+                .font(.system(size: 18, weight: .medium))
+            Text(allowsRetry ? "点击重试" : "加载失败").font(.caption2)
+        }
+        .foregroundStyle(.secondary)
+        .contentShape(Rectangle())
+    }
+
 }
 
 /// 圆形头像
 struct AvatarView: View {
     let url: URL?
     var size: CGFloat = 36
+    var allowsRetry = true
 
     var body: some View {
-        RemoteImage(url: url)
+        RemoteImage(url: url, allowsRetry: allowsRetry)
             .frame(width: size, height: size)
             .clipShape(Circle())
             .overlay(Circle().strokeBorder(CommunityDesign.separator.opacity(0.25), lineWidth: 0.5))
     }
 }
 
+struct FeedNavigationContext {
+    var currentForumName: String? = nil
+
+    func threadRoute(for thread: Tieba_ThreadInfo) -> AppRoute {
+        .thread(id: thread.tid, title: thread.title, forumId: thread.forumID)
+    }
+
+    func forumRoute(for thread: Tieba_ThreadInfo) -> AppRoute? {
+        guard currentForumName == nil, !thread.forumName.isEmpty else { return nil }
+        return .forum(thread.forumName)
+    }
+}
+
 /// 帖子卡片：三段式（header / content / action），对应 Android FeedCard
 struct FeedCard: View {
     let thread: Tieba_ThreadInfo
-    /// 不感兴趣理由（推荐流有值时显示 ↓ 按钮，Android DislikeBtn 1:1）
+    var currentForumName: String? = nil
+    /// 推荐流提供的后端不感兴趣理由。
     var dislikeReasons: [Tieba_DislikeReason] = []
     var onDislike: (() -> Void)?
     @ObservedObject private var prefs = AppPreferences.shared
@@ -78,23 +105,22 @@ struct FeedCard: View {
     @State private var dislikeClickTime: Int64 = 0
 
     var body: some View {
+        let urls = mediaURLs(mode: prefs.imageLoadMode)
+        let videoThumbnail = thread.videoThumbnailURL
+        let showsCover = !prefs.hideMedia && prefs.imageLoadMode != 2 && (!urls.isEmpty || videoThumbnail != nil)
+        let summary = TiebaTextParser.feedSummary(thread.richAbstract.previewText, showingMedia: showsCover)
         VStack(alignment: .leading, spacing: 12) {
             header
-            NavigationLink(value: AppRoute.thread(id: thread.tid, title: thread.title, forumId: thread.forumID)) {
+            NavigationLink(value: navigationContext.threadRoute(for: thread)) {
                 VStack(alignment: .leading, spacing: 12) {
-                    content
-                    coverView
+                    content(summary: summary)
+                    if showsCover { coverImage(urls: urls, videoThumbnail: videoThumbnail) }
                     actionBar
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .simultaneousGesture(TapGesture().onEnded {
-                HistoryStore.record(type: 2, id: "\(thread.tid)",
-                                    title: thread.title.isEmpty ? thread.abstractText : thread.title,
-                                    subtitle: thread.forumName, avatar: thread.author.portrait)
-            })
         }
         .padding(.horizontal, CommunityDesign.horizontalInset)
         .padding(.vertical, 14)
@@ -106,22 +132,27 @@ struct FeedCard: View {
     private var header: some View {
         HStack(spacing: 8) {
             NavigationLink(value: AppRoute.user(uid: thread.authorID != 0 ? thread.authorID : thread.author.id)) {
-                AvatarView(url: thread.authorAvatarURL, size: 36)
+                AvatarView(url: thread.authorAvatarURL, size: 36, allowsRetry: false)
             }
             .buttonStyle(.plain)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
-                    Text(thread.displayAuthorName)
+                    Text(displayAuthorName)
                         .font(.subheadline.weight(.medium))
                         .lineLimit(1)
                 }
                 HStack(spacing: 6) {
                     if !thread.forumName.isEmpty {
-                        NavigationLink(value: AppRoute.forum(thread.forumName)) {
+                        if let route = navigationContext.forumRoute(for: thread) {
+                            NavigationLink(value: route) {
+                                CommunityBadge(title: thread.forumName)
+                                    .lineLimit(1)
+                            }
+                            .buttonStyle(.plain)
+                        } else {
                             CommunityBadge(title: thread.forumName)
                                 .lineLimit(1)
                         }
-                        .buttonStyle(.plain)
                     }
                     Text(thread.relativeTime)
                         .font(.caption)
@@ -129,24 +160,79 @@ struct FeedCard: View {
                 }
             }
             Spacer()
-            if !dislikeReasons.isEmpty {
-                // 不感兴趣（Android DislikeBtn：↓ 图标 → 理由网格 → 提交）
-                Menu {
-                    ForEach(dislikeReasons, id: \.dislikeID) { reason in
+            Menu {
+                Section("屏蔽") {
+                    if !thread.forumName.isEmpty {
                         Button {
-                            Task { await submitDislike(reason) }
+                            _ = BlockManager.shared.addForum(name: thread.forumName)
                         } label: {
-                            Text(reason.dislikeReason.isEmpty ? "不感兴趣" : reason.dislikeReason)
+                            Label("屏蔽「\(thread.forumName)吧」", systemImage: "eye.slash")
                         }
                     }
-                } label: {
-                    Image(systemName: "chevron.down")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 44, height: 44)
+                    if authorID != 0 || !authorName.isEmpty {
+                        Button {
+                            _ = BlockManager.shared.addUser(category: BlockManager.categoryBlackList,
+                                                            username: authorName, uid: String(authorID))
+                        } label: {
+                            Label("屏蔽作者「\(displayAuthorName)」", systemImage: "person.slash")
+                        }
+                    }
                 }
-                .accessibilityLabel("不感兴趣")
+                if !dislikeReasons.isEmpty {
+                    Section("不感兴趣") {
+                        ForEach(dislikeReasons, id: \.dislikeID) { reason in
+                            Button {
+                                Task { await submitDislike(reason) }
+                            } label: {
+                                Label(reason.dislikeReason.isEmpty ? "不感兴趣" : reason.dislikeReason,
+                                      systemImage: "hand.thumbsdown")
+                            }
+                        }
+                    }
+                }
+                Section {
+                    Button {
+                        UIPasteboard.general.string = threadURL.absoluteString
+                    } label: {
+                        Label("复制链接", systemImage: "link")
+                    }
+                    ShareLink(item: threadURL) {
+                        Label("分享", systemImage: "square.and.arrow.up")
+                    }
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 44, height: 44)
             }
+            .tint(.secondary)
+            .accessibilityLabel("帖子操作")
+        }
+    }
+
+    private var navigationContext: FeedNavigationContext {
+        FeedNavigationContext(currentForumName: currentForumName)
+    }
+
+    private var authorID: Int64 { thread.authorID != 0 ? thread.authorID : thread.author.id }
+    private var authorName: String { thread.author.name.isEmpty ? thread.author.nameShow : thread.author.name }
+    private var threadURL: URL { URL(string: "https://tieba.baidu.com/p/\(thread.tid)")! }
+
+    private var displayAuthorName: String {
+        let name = displayAccountName(username: thread.author.name.trimmingCharacters(in: .whitespacesAndNewlines),
+                                      nickname: thread.author.nameShow.trimmingCharacters(in: .whitespacesAndNewlines),
+                                      showBoth: prefs.showBothUsernameAndNickname)
+        return name.isEmpty ? (authorID != 0 ? "用户 \(authorID)" : "贴吧用户") : name
+    }
+
+    private func mediaURLs(mode: Int) -> [URL] {
+        guard mode != 2 else { return [] }
+        return thread.media.prefix(3).compactMap { media in
+            let candidates = mode == 1
+                ? [media.originPic, media.bigPic, media.srcPic]
+                : [media.bigPic, media.srcPic, media.originPic]
+            return candidates.lazy.compactMap(tiebaImageURL).first
         }
     }
 
@@ -165,7 +251,7 @@ struct FeedCard: View {
     }
 
     @ViewBuilder
-    private var content: some View {
+    private func content(summary: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
                 if thread.isTopThread || thread.isGood == 1 {
                     HStack(spacing: 6) {
@@ -180,7 +266,7 @@ struct FeedCard: View {
                 if !summary.isEmpty {
                     // Android FeedCard：abstractText.emoticonString（内联表情）
                     EmoticonText(text: summary, font: .subheadline,
-                                 pointSize: 15, color: .secondary, lineLimit: 3)
+                                 pointSize: 15, color: .secondary, lineLimit: 3, parseHTML: false)
                 }
                 if thread.isPoll {
                     Label("投票", systemImage: "chart.bar")
@@ -195,45 +281,28 @@ struct FeedCard: View {
         }
     }
 
-    private var summary: String {
-        let showsCover = !prefs.hideMedia && prefs.imageLoadMode != 2 &&
-            (!thread.mediaURLs.isEmpty || thread.videoThumbnailURL != nil)
-        return TiebaTextParser.feedSummary(thread.abstractText, showingMedia: showsCover)
-    }
-
-    /// Media follows the summary so text always retains the full reading width.
     @ViewBuilder
-    private var coverView: some View {
-        if prefs.hideMedia || prefs.imageLoadMode == 2 {
-            EmptyView()
-        } else {
-            coverImage
-        }
-    }
-
-    @ViewBuilder
-    private var coverImage: some View {
-        let urls = thread.mediaURLs
+    private func coverImage(urls: [URL], videoThumbnail: URL?) -> some View {
         // 夜间模式压暗缩略图（Android 同款黑色叠加；此前误用 .brightness(0.72)
         // ——SwiftUI brightness 正值是加亮，导致缩略图发白）
         let dim = colorScheme == .dark && prefs.imageDarkenWhenNightMode
         if urls.count > 1 {
             HStack(spacing: 6) {
                 ForEach(Array(urls.prefix(3).enumerated()), id: \.offset) { _, url in
-                    RemoteImage(url: url)
+                    RemoteImage(url: url, allowsRetry: false)
                         .aspectRatio(1, contentMode: .fit)
                         .overlay(Color.black.opacity(dim ? 0.35 : 0))
                         .clipShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
                 }
             }
         } else if let first = urls.first {
-            RemoteImage(url: first, contentMode: .fill)
+            RemoteImage(url: first, contentMode: .fill, allowsRetry: false)
                 .aspectRatio(1.6, contentMode: .fit)
                 .frame(maxHeight: 220)
                 .overlay(Color.black.opacity(dim ? 0.35 : 0))
                 .clipShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
-        } else if let vThumb = thread.videoThumbnailURL {
-            RemoteImage(url: vThumb, contentMode: .fill)
+        } else if let vThumb = videoThumbnail {
+            RemoteImage(url: vThumb, contentMode: .fill, allowsRetry: false)
                 .aspectRatio(16.0 / 9, contentMode: .fit)
                 .frame(maxHeight: 220)
                 .overlay(Color.black.opacity(dim ? 0.35 : 0))
@@ -268,6 +337,7 @@ struct FeedCard: View {
 /// 未绑定的 NavigationPath（那会导致点击完全无效）。
 struct ThreadListView: View {
     let threads: [Tieba_ThreadInfo]
+    var currentForumName: String? = nil
     var isLoadingMore: Bool = false
     /// 是否在末尾展示"加载更多"（由外部 `onLoadMore` 驱动）
     var onLoadMore: (() async -> Void)?
@@ -278,8 +348,9 @@ struct ThreadListView: View {
     @ObservedObject private var blocker = BlockManager.shared
 
     private func isBlocked(_ thread: Tieba_ThreadInfo) -> Bool {
-        blocker.shouldBlock(userId: thread.authorID != 0 ? thread.authorID : thread.author.id,
-                            userName: thread.author.name.isEmpty ? thread.author.nameShow : thread.author.name)
+        blocker.shouldBlock(forumName: thread.forumName) ||
+            blocker.shouldBlock(userId: thread.authorID != 0 ? thread.authorID : thread.author.id,
+                                userName: thread.author.name.isEmpty ? thread.author.nameShow : thread.author.name)
     }
 
     private var visibleThreads: [Tieba_ThreadInfo] {
@@ -295,6 +366,7 @@ struct ThreadListView: View {
                     BlockedContentRow()
                 } else {
                     FeedCard(thread: t,
+                             currentForumName: currentForumName,
                              dislikeReasons: dislikeProvider?(t.tid) ?? [],
                              onDislike: onDislike != nil ? { onDislike?(t) } : nil)
                 }
@@ -304,6 +376,7 @@ struct ThreadListView: View {
                 LoadMoreFooter(action: onLoadMore)
             }
         }
+        .adaptiveReadingWidth()
     }
 }
 

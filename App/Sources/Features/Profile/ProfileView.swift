@@ -64,6 +64,7 @@ struct ProfileView: View {
                     Button { showSettings = true } label: {
                         rowLabel("设置", icon: "gearshape", color: .secondary)
                     }
+                    .tint(.primary)
                     NavigationLink(value: Destination.service) {
                         rowLabel("服务中心", icon: "headphones", color: .green)
                     }
@@ -86,6 +87,7 @@ struct ProfileView: View {
             .floatingScrollEdge([.top, .bottom])
             .navigationTitle("我的")
             .navigationBarTitleDisplayMode(.large)
+            .modifier(NativeRootTabVisibility(isRoot: path.isEmpty))
             .navigationDestination(for: AppRoute.self) { RouteView(route: $0) }
             .navigationDestination(for: Destination.self) { destination in
                 destinationView(destination)
@@ -360,7 +362,9 @@ private struct ProfileSettingsSheet: View {
                     ToolbarItem(placement: .cancellationAction) {
                         Button { dismiss() } label: {
                             Image(systemName: "xmark")
+                                .foregroundStyle(.primary)
                         }
+                        .tint(.primary)
                         .accessibilityLabel("关闭设置")
                     }
                 }

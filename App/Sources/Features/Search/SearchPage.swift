@@ -59,19 +59,19 @@ struct SearchPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            searchBar
+            searchBar.adaptiveReadingWidth()
             Picker("范围", selection: selectedScope) {
                 ForEach(Scope.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
+            .adaptiveReadingWidth()
 
             content
         }
         .navigationTitle("搜索")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
         .background(Color(.systemBackground).ignoresSafeArea())
         .task(id: query) { await search(useCache: true) }
         .task(id: suggestionQuery) { await loadSuggestions() }
@@ -312,6 +312,7 @@ struct SearchPage: View {
                     }
                 }
             }
+            .adaptiveReadingWidth()
         }
         .background(Color(.systemBackground))
         .scrollBounceBehavior(.always, axes: .vertical)

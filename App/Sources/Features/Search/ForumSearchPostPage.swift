@@ -68,13 +68,12 @@ struct ForumSearchPostPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            searchBar
-            filterBar
+            searchBar.adaptiveReadingWidth()
+            filterBar.adaptiveReadingWidth()
             content
         }
         .navigationTitle("\(forumName) 吧内搜索")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
         .background(Color(.systemBackground).ignoresSafeArea())
         .onAppear { history = SearchStore.all() }
         .task(id: query) { await search() }
@@ -110,6 +109,7 @@ struct ForumSearchPostPage: View {
             } label: {
                 Label(filterType == 2 ? "全部" : "仅主题", systemImage: "line.3.horizontal.decrease.circle")
                     .font(.footnote)
+                    .foregroundStyle(.primary)
             }
             Menu {
                 Picker("排序", selection: $sortType) {
@@ -119,6 +119,7 @@ struct ForumSearchPostPage: View {
             } label: {
                 Label(sortType == 1 ? "按时间" : "按相关", systemImage: "arrow.up.arrow.down")
                     .font(.footnote)
+                    .foregroundStyle(.primary)
             }
             Spacer()
         }
@@ -147,6 +148,7 @@ struct ForumSearchPostPage: View {
                     resultRows
                 }
             }
+            .adaptiveReadingWidth()
         }
         .background(Color(.systemBackground))
         .scrollBounceBehavior(.always, axes: .vertical)

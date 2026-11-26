@@ -46,7 +46,7 @@ struct HotPage: View {
                                     Spacer()
                                     // 封面固定右侧（对齐 Android 热榜卡片）
                                     if let cover = t.mediaURLs.first ?? t.videoThumbnailURL {
-                                        RemoteImage(url: cover)
+                                        RemoteImage(url: cover, allowsRetry: false)
                                             .frame(width: 88, height: 88)
                                             .clipShape(RoundedRectangle(cornerRadius: 12))
                                     }
@@ -101,12 +101,14 @@ struct HomeFeedPage: View {
     var ownsNavigationStack: Bool
     @EnvironmentObject private var appState: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var likeForums: [Tieba_ForumRecommend_LikeForum] = []
     @State private var historyForums: [Tieba_HistoryForumInfo] = []
     @State private var isLoading = false
     @State private var errorText: String?
     @State private var toast: String?
     @State private var selectedForum: String?
+    @State private var showSignSettings = false
     @State private var loadedUID: String?
     @State private var requests = RequestGeneration()
     @ObservedObject private var prefs = AppPreferences.shared
@@ -139,11 +141,23 @@ struct HomeFeedPage: View {
         return pinnedList + rest
     }
 
+    private var usesForumGrid: Bool {
+        horizontalSizeClass == .regular || prefs.forumTwoColumn
+    }
+
+    private var forumColumns: [GridItem] {
+        if horizontalSizeClass == .regular {
+            return [GridItem(.adaptive(minimum: 180), spacing: 10)]
+        }
+        return [GridItem(.flexible(), spacing: 10), GridItem(.flexible())]
+    }
+
     @ViewBuilder
     var body: some View {
         if ownsNavigationStack {
             NavigationStack(path: $path) {
                 content
+                    .modifier(NativeRootTabVisibility(isRoot: path.isEmpty))
                     .navigationDestination(for: AppRoute.self) { RouteView(route: $0) }
             }
         } else {
@@ -167,7 +181,7 @@ struct HomeFeedPage: View {
                                         ForEach(historyForums, id: \.forumID) { f in
                                             NavigationLink(value: AppRoute.forum(f.forumName)) {
                                                 VStack(spacing: 6) {
-                                                    RemoteImage(url: tiebaImageURL(f.avatar))
+                                                    RemoteImage(url: tiebaImageURL(f.avatar), allowsRetry: false)
                                                         .frame(width: 48, height: 48)
                                                         .clipShape(RoundedRectangle(cornerRadius: 12))
                                                     Text(f.forumName)
@@ -188,10 +202,8 @@ struct HomeFeedPage: View {
                                 Text("暂无关注的吧，去搜索页发现感兴趣的贴吧吧")
                                     .font(.footnote).foregroundStyle(.secondary)
                             }
-                            if prefs.forumTwoColumn {
-                                // 两列卡片（用户要求：开关切换两列显示）
-                                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10),
-                                                    GridItem(.flexible())], spacing: 10) {
+                            if usesForumGrid {
+                                LazyVGrid(columns: forumColumns, spacing: 10) {
                                     ForEach(sortedForums, id: \.forumID) { f in
                                         forumCard(f)
                                     }
@@ -216,9 +228,18 @@ struct HomeFeedPage: View {
             .toast($toast)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button { showSignSettings = true } label: {
+                        Image(systemName: "checkmark.seal")
+                            .foregroundStyle(.primary)
+                    }
+                    .tint(.primary)
+                    .accessibilityLabel("一键签到")
                     NavigationLink(value: AppRoute.search) {
                         Image(systemName: "magnifyingglass")
+                            .foregroundStyle(.primary)
                     }
+                    .tint(.primary)
+                    .accessibilityLabel("搜索")
                     Menu {
                         // 排序方式（Android HomePage 菜单）
                         Picker("排序方式", selection: $prefs.homeForumSort) {
@@ -231,8 +252,16 @@ struct HomeFeedPage: View {
                         Toggle("显示最近访问吧", isOn: $prefs.showRecentForums)
                     } label: {
                         Image(systemName: "ellipsis.circle")
+                            .foregroundStyle(.primary)
                     }
+                    .tint(.primary)
+                    .accessibilityLabel("进吧选项")
                 }
+            }
+            .sheet(isPresented: $showSignSettings, onDismiss: {
+                Task { await load() }
+            }) {
+                SignSettingsSheet()
             }
             .task(id: appState.account?.uid) {
                 if loadedUID != appState.account?.uid {
@@ -245,6 +274,26 @@ struct HomeFeedPage: View {
             .navigationDestination(item: $selectedForum) {
                 ForumPage(forumName: $0).toolbar(.hidden, for: .tabBar)
             }
+    }
+
+    private struct SignSettingsSheet: View {
+        @Environment(\.dismiss) private var dismiss
+
+        var body: some View {
+            NavigationStack {
+                OKSignSettingsView()
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button { dismiss() } label: {
+                                Image(systemName: "xmark")
+                                    .foregroundStyle(.primary)
+                            }
+                            .tint(.primary)
+                            .accessibilityLabel("关闭签到")
+                        }
+                    }
+            }
+        }
     }
 
     /// 吧行（单列）：行内跳转用 NavigationLink(value:)——依赖所在栈已注册的
@@ -331,7 +380,7 @@ struct HomeFeedPage: View {
 
     private func forumAvatar(_ f: Tieba_ForumRecommend_LikeForum,
                              side: CGFloat, radius: CGFloat) -> some View {
-        RemoteImage(url: tiebaImageURL(f.avatar))
+        RemoteImage(url: tiebaImageURL(f.avatar), allowsRetry: false)
             .frame(width: side, height: side)
             .clipShape(RoundedRectangle(cornerRadius: radius))
             .overlay {

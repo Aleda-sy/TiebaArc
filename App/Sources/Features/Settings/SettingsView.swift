@@ -157,7 +157,8 @@ struct ClearCacheButton: View {
 
     private static func calculateSize() async -> String {
         let imageBytes = (try? await ImageCache.default.diskStorageSize) ?? 0
-        var bytes = Int64(clamping: imageBytes) + Int64(URLCache.shared.currentDiskUsage)
+        let originalBytes = (try? await PhotoImageCache.original.diskStorageSize) ?? 0
+        var bytes = Int64(clamping: imageBytes) + Int64(clamping: originalBytes) + Int64(URLCache.shared.currentDiskUsage)
         let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
             .appendingPathComponent("emoticon", isDirectory: true)
         if let dir, let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.fileSizeKey]) {
@@ -177,6 +178,7 @@ struct ClearCacheButton: View {
                 URLCache.shared.removeAllCachedResponses()
                 EmoticonManager.shared.clearImageCache()
                 await ImageCache.default.clearCache()
+                await PhotoImageCache.original.clearCache()
                 cacheSize = await Self.calculateSize()
                 cleared = true
                 clearing = false
@@ -427,6 +429,14 @@ struct BlockListPage: View {
                 }
             }
 
+            if kind == .users {
+                Section("屏蔽的贴吧") {
+                    let forums = blockManager.blackList.filter { $0.type == BlockManager.typeForum }
+                    if forums.isEmpty { Text("暂无").foregroundStyle(.secondary) }
+                    ForEach(forums) { row($0) }
+                }
+            }
+
             let legacy = blockManager.whiteList.filter { $0.type == (kind == .users ? BlockManager.typeUser : BlockManager.typeKeyword) }
             if !legacy.isEmpty {
                 Section("旧版白名单（不再生效）") { ForEach(legacy) { row($0) } }
@@ -444,7 +454,8 @@ struct BlockListPage: View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(b.keywords?.joined(separator: " ") ?? b.username ?? "").font(.subheadline)
-                Text(b.type == BlockManager.typeUser ? (b.uid ?? "用户") : (b.isRegex ? "正则" : "关键词"))
+                Text(b.type == BlockManager.typeForum ? "贴吧" :
+                        (b.type == BlockManager.typeUser ? (b.uid ?? "用户") : (b.isRegex ? "正则" : "关键词")))
                     .font(.caption2).foregroundStyle(.secondary)
             }
             Spacer()

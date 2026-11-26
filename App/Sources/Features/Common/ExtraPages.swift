@@ -22,23 +22,31 @@ struct WebViewPage: View {
                         UIPasteboard.general.string = url.absoluteString
                     } label: {
                         Image(systemName: "doc.on.doc")
+                            .foregroundStyle(.primary)
                     }
+                    .tint(.primary)
                     // 在浏览器内打开（Android WebViewPage 菜单对齐）
                     if url.scheme?.hasPrefix("http") == true {
                         Button {
                             UIApplication.shared.open(url)
                         } label: {
                             Image(systemName: "safari")
+                                .foregroundStyle(.primary)
                         }
+                        .tint(.primary)
                         ShareLink(item: url) {
                             Image(systemName: "square.and.arrow.up")
+                                .foregroundStyle(.primary)
                         }
+                        .tint(.primary)
                     }
                     Button {
                         reloadToken += 1
                     } label: {
                         Image(systemName: "arrow.clockwise")
+                            .foregroundStyle(.primary)
                     }
+                    .tint(.primary)
                 }
             }
     }

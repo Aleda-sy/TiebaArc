@@ -1,99 +1,485 @@
 import SwiftUI
 import UIKit
+import Photos
+import ImageIO
+import UniformTypeIdentifiers
 
-/// 图片查看器：UI 用成熟库 SKPhotoBrowser（ios/ThirdParty/SKPhotoBrowser，
-/// 浅克隆官方仓库编入主 target；分页/双击缩放/保存/分享/长按菜单/滑动关闭），
-/// 数据层仍走本项目对齐 Android 的 picpage 协议流
-/// （`/c/f/pb/picpage` → img.original.original_src，失败回退传入列表）。
-struct SKPhotoBrowserHost: View {
-    let initialItems: [PicViewItem]
-    let initialIndex: Int
-    var context: PicPageContext? = nil
+@MainActor
+struct NativePhotoViewer: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var gallery: PhotoGallerySnapshot
+    @State private var controlsVisible = true
+    @State private var dragProgress: CGFloat = 0
+    @State private var exporting = false
+    @State private var exportTask: Task<Void, Never>?
+    @State private var share: PhotoShareItem?
+    @State private var message: String?
+    private let context: PicPageContext?
 
-    /// nil = 正在解析图集（短超时，失败直接用传入列表）
-    @State private var resolved: (items: [PicViewItem], index: Int)?
+    init(initialItems: [PicViewItem], initialIndex: Int, context: PicPageContext? = nil) {
+        _gallery = State(initialValue: PhotoGallerySnapshot(items: initialItems, index: initialIndex))
+        self.context = context
+    }
 
     var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            if let r = resolved {
-                SKPhotoBrowserView(photos: r.items, initialIndex: r.index)
+        ZStack(alignment: .top) {
+            Color.black.opacity(1 - dragProgress * 0.8).ignoresSafeArea()
+            if !gallery.items.isEmpty {
+                NativePhotoPager(items: gallery.items, index: gallery.index, reduceMotion: reduceMotion,
+                                 onSelect: { gallery = gallery.selecting($0) },
+                                 onTap: {
+                                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
+                                         controlsVisible.toggle()
+                                     }
+                                 }, onDrag: { dragProgress = $0 }, onDismiss: { dismiss() })
+                    .ignoresSafeArea()
+                    .accessibilityIdentifier("photo.gallery")
             } else {
-                VStack(spacing: 10) {
-                    ProgressView().tint(.white)
-                    Text("图片加载中…")
-                        .font(.footnote)
-                        .foregroundStyle(.white.opacity(0.7))
-                }
+                ContentUnavailableView("没有可显示的图片", systemImage: "photo")
+            }
+            if controlsVisible || gallery.items.isEmpty {
+                controls
+                    .padding(.horizontal, 16).padding(.top, 8)
+                    .opacity(1 - dragProgress)
+                    .transition(.opacity)
             }
         }
+        .preferredColorScheme(.dark)
+        .statusBarHidden()
+        .toolbar(.hidden, for: .navigationBar)
+        .presentationBackground(.clear)
         .task {
-            resolved = await Self.resolveGallery(initialItems: initialItems,
-                                                 initialIndex: initialIndex,
-                                                 context: context)
+            let fallback = gallery
+            let server = await Self.fetchGallery(fallback: fallback, context: context)
+            guard !Task.isCancelled else { return }
+            // The user may already have swiped while picpage was in flight.
+            gallery = gallery.merging(serverItems: server)
+        }
+        .onDisappear { exportTask?.cancel() }
+        .sheet(item: $share) { item in
+            PhotoShareSheet(url: item.url)
+                .presentationDetents([.medium, .large])
+        }
+        .alert("图片", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button("好", role: .cancel) { message = nil }
+        } message: { Text(message ?? "") }
+    }
+
+    private var controls: some View {
+        FloatingControlGroup(spacing: 16) {
+            HStack(spacing: 16) {
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark").font(.body.weight(.semibold)).frame(width: 44, height: 44)
+                }
+                .floatingButtonStyle()
+                .accessibilityLabel("关闭看图器")
+                .accessibilityIdentifier("photo.close")
+                Spacer()
+                Text(gallery.items.isEmpty ? "0 / 0" : "\(gallery.index + 1) / \(gallery.items.count)")
+                    .font(.subheadline.weight(.medium)).monospacedDigit()
+                    .padding(.horizontal, 14).frame(height: 36)
+                    .glassSurface(in: Capsule())
+                    .accessibilityIdentifier("photo.position")
+                Spacer()
+                Menu {
+                    Button { export(save: true) } label: { Label("保存图片", systemImage: "square.and.arrow.down") }
+                    Button { export(save: false) } label: { Label("分享图片", systemImage: "square.and.arrow.up") }
+                } label: {
+                    Group {
+                        if exporting { ProgressView() }
+                        else { Image(systemName: "ellipsis").font(.body.weight(.semibold)) }
+                    }.frame(width: 44, height: 44)
+                }
+                .floatingButtonStyle()
+                .disabled(exporting || gallery.selected == nil)
+                .accessibilityLabel("图片操作")
+            }
+        }
+        .foregroundStyle(.primary)
+    }
+
+    private func export(save: Bool) {
+        guard !exporting, let item = gallery.selected else { return }
+        exporting = true
+        exportTask = Task { @MainActor in
+            defer { exporting = false }
+            do {
+                let data = try await PhotoExport.data(for: item)
+                try Task.checkCancellation()
+                if save {
+                    let permission = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+                    guard permission == .authorized || permission == .limited else {
+                        message = "请在系统设置中允许添加照片。"
+                        return
+                    }
+                    try await PHPhotoLibrary.shared().performChanges {
+                        PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: nil)
+                    }
+                    guard !Task.isCancelled else { return }
+                    message = "已保存到相册"
+                } else {
+                    let url = try await PhotoExport.shareURL(data: data)
+                    guard !Task.isCancelled else { PhotoExport.remove(url); return }
+                    share = PhotoShareItem(url: url)
+                }
+            } catch is CancellationError {
+            } catch {
+                if !Task.isCancelled { message = "图片操作失败：\(error.localizedDescription)" }
+            }
         }
     }
 
-    /// picpage 拉全帖图集（Android PhotoViewViewModel.Init 对齐；
-    /// 失败/空结果回退 initialItems——Android Init.Failure 同款降级）
-    static func resolveGallery(initialItems: [PicViewItem], initialIndex: Int,
-                               context: PicPageContext?) async -> (items: [PicViewItem], index: Int) {
-        let safeIndex = min(max(0, initialIndex), max(0, initialItems.count - 1))
-        guard let ctx = context, let anchor = initialItems.last else {
-            return (initialItems, safeIndex)
-        }
+    private static func fetchGallery(fallback: PhotoGallerySnapshot, context: PicPageContext?) async -> [PicViewItem] {
+        guard let ctx = context, let anchor = fallback.selected else { return [] }
         do {
-            let resp = try await TiebaWriteEndpoints.picPage(
+            let response = try await TiebaWriteEndpoints.picPage(
                 forumId: ctx.forumId, forumName: ctx.forumName, threadId: ctx.threadId,
-                picId: anchor.id, picIndex: safeIndex + 1, objType: ctx.objType,
-                seeLz: ctx.seeLz, prev: false)
-            var server: [PicViewItem] = []
-            var seen = Set<String>()
-            for pic in resp.pic_list ?? [] {
+                picId: anchor.id, picIndex: fallback.index + 1, objType: ctx.objType, seeLz: ctx.seeLz, prev: false)
+            return (response.pic_list ?? []).compactMap { pic in
                 let info = pic.img?.original
-                let originalURL = tiebaImageURL(info?.original_src ?? "")
-                let previewURL = tiebaImageURL(info?.big_cdn_src ?? "")
-                guard let show = (previewURL ?? originalURL)?.absoluteString else { continue }
-                let origin = originalURL?.absoluteString ?? show
-                let id = info?.id ?? tiebaPicId(from: origin)
-                guard seen.insert(id).inserted else { continue }
-                server.append(PicViewItem(id: id, url: show, originUrl: origin))
+                let original = tiebaImageURL(info?.original_src ?? "")
+                let preview = tiebaImageURL(info?.big_cdn_src ?? "")
+                guard let url = preview ?? original else { return nil }
+                let origin = original ?? url
+                let id = info?.id ?? tiebaPicId(from: origin.absoluteString)
+                return PicViewItem(id: id, url: url.absoluteString, originUrl: origin.absoluteString)
             }
-            if !server.isEmpty {
-                // 锚点不在服务端列表时补回，保证初始定位语义
-                if !server.contains(where: { $0.id == anchor.id }) {
-                    server.insert(anchor, at: min(max(0, safeIndex), server.count))
-                }
-                let idx = server.firstIndex(where: { $0.id == anchor.id }) ?? safeIndex
-                return (server, idx)
-            }
-        } catch {
-            // 静默降级（Android Init.Failure 同款）
-        }
-        return (initialItems, safeIndex)
+        } catch { return [] }
     }
 }
 
-/// UIViewControllerRepresentable 壳：SKPhotoBrowser 本体即封面根 VC，
-/// 其内置关闭按钮直接结束 fullScreenCover
-struct SKPhotoBrowserView: UIViewControllerRepresentable {
-    let photos: [PicViewItem]
-    let initialIndex: Int
+@MainActor
+private struct NativePhotoPager: UIViewControllerRepresentable {
+    let items: [PicViewItem]
+    let index: Int
+    let reduceMotion: Bool
+    let onSelect: (Int) -> Void
+    let onTap: () -> Void
+    let onDrag: (CGFloat) -> Void
+    let onDismiss: () -> Void
 
-    func makeUIViewController(context: Context) -> SKPhotoBrowser {
-        let skPhotos = photos.map { item -> SKPhoto in
-            let url = tiebaImageURL(item.url)?.absoluteString ?? item.url
-            let p = SKPhoto.photoWithImageURL(url)
-            p.shouldCachePhotoURLImage = true
-            return p
-        }
-        let browser = SKPhotoBrowser(
-            photos: skPhotos,
-            initialPageIndex: min(max(0, initialIndex), max(0, skPhotos.count - 1)))
-        // 保存/分享走浏览器内置长按菜单与 action 按钮（成熟库能力，不自研）
-        browser.initializePageIndex(browser.currentPageIndex)
-        return browser
+    func makeUIViewController(context: Context) -> PhotoPagerController {
+        let controller = PhotoPagerController(transitionStyle: .scroll, navigationOrientation: .horizontal)
+        updateUIViewController(controller, context: context)
+        return controller
     }
 
-    func updateUIViewController(_ uiViewController: SKPhotoBrowser, context: Context) {}
+    func updateUIViewController(_ controller: PhotoPagerController, context: Context) {
+        controller.onSelect = onSelect
+        controller.onTap = onTap
+        controller.onDrag = onDrag
+        controller.onDismiss = onDismiss
+        controller.reduceMotion = reduceMotion
+        controller.update(items: items, index: index)
+    }
+}
+
+@MainActor
+private final class PhotoPagerController: UIPageViewController, UIPageViewControllerDataSource,
+                                          UIPageViewControllerDelegate, UIGestureRecognizerDelegate {
+    var onSelect: (Int) -> Void = { _ in }
+    var onTap: () -> Void = {}
+    var onDrag: (CGFloat) -> Void = { _ in }
+    var onDismiss: () -> Void = {}
+    var reduceMotion = false
+    private var items: [PicViewItem] = []
+    private var selectedIndex = 0
+    private var pages: [Int: ZoomPhotoController] = [:]
+    private var transitioning = false
+    private var pending: (items: [PicViewItem], index: Int)?
+    private lazy var dismissPan = UIPanGestureRecognizer(target: self, action: #selector(dragged(_:)))
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .clear
+        dataSource = self
+        delegate = self
+        dismissPan.delegate = self
+        view.addGestureRecognizer(dismissPan)
+        if !items.isEmpty { setViewControllers([page(at: selectedIndex)], direction: .forward, animated: false) }
+    }
+
+    func update(items newItems: [PicViewItem], index: Int) {
+        guard !newItems.isEmpty else { return }
+        guard !transitioning else { pending = (newItems, index); return }
+        let safe = min(max(0, index), newItems.count - 1)
+        let changed = items != newItems
+        guard changed || safe != selectedIndex || viewControllers?.isEmpty != false else { return }
+        items = newItems
+        selectedIndex = safe
+        if changed { pages.removeAll() }
+        if isViewLoaded { setViewControllers([page(at: safe)], direction: .forward, animated: false) }
+        trimPages()
+    }
+
+    private func page(at index: Int) -> ZoomPhotoController {
+        if let cached = pages[index] { return cached }
+        let page = ZoomPhotoController(item: items[index], index: index)
+        page.onTap = { [weak self] in self?.onTap() }
+        page.loadViewIfNeeded()
+        page.scrollView.panGestureRecognizer.require(toFail: dismissPan)
+        pages[index] = page
+        return page
+    }
+
+    private func trimPages() {
+        pages = pages.filter { abs($0.key - selectedIndex) <= 1 }
+    }
+
+    func pageViewController(_ pageViewController: UIPageViewController,
+                            viewControllerBefore viewController: UIViewController) -> UIViewController? {
+        guard let page = viewController as? ZoomPhotoController, page.index > 0 else { return nil }
+        return self.page(at: page.index - 1)
+    }
+
+    func pageViewController(_ pageViewController: UIPageViewController,
+                            viewControllerAfter viewController: UIViewController) -> UIViewController? {
+        guard let page = viewController as? ZoomPhotoController, page.index + 1 < items.count else { return nil }
+        return self.page(at: page.index + 1)
+    }
+
+    func pageViewController(_ pageViewController: UIPageViewController,
+                            willTransitionTo pendingViewControllers: [UIViewController]) { transitioning = true }
+
+    func pageViewController(_ pageViewController: UIPageViewController, didFinishAnimating finished: Bool,
+                            previousViewControllers: [UIViewController], transitionCompleted completed: Bool) {
+        transitioning = false
+        if let visible = viewControllers?.first as? ZoomPhotoController {
+            selectedIndex = visible.index
+            if completed { onSelect(selectedIndex) }
+        }
+        trimPages()
+        if let pending {
+            self.pending = nil
+            // Preserve the image reached by a completed swipe across an async gallery refresh.
+            let selectedID = items.indices.contains(selectedIndex) ? items[selectedIndex].id : ""
+            let next = pending.items.firstIndex { $0.id == selectedID } ?? pending.index
+            update(items: pending.items, index: next)
+            onSelect(selectedIndex)
+        }
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard gestureRecognizer === dismissPan,
+              let page = viewControllers?.first as? ZoomPhotoController, page.canDismiss else { return false }
+        let velocity = dismissPan.velocity(in: view)
+        return velocity.y > 0 && velocity.y > abs(velocity.x) * 1.25
+    }
+
+    @objc private func dragged(_ gesture: UIPanGestureRecognizer) {
+        let translation = max(0, gesture.translation(in: view).y)
+        switch gesture.state {
+        case .began, .changed:
+            view.transform = CGAffineTransform(translationX: 0, y: translation)
+            onDrag(min(1, translation / max(1, view.bounds.height * 0.6)))
+        case .ended, .cancelled:
+            if gesture.state == .ended && (translation > 100 || gesture.velocity(in: view).y > 700) {
+                onDismiss()
+            } else {
+                UIView.animate(withDuration: reduceMotion ? 0 : 0.25, delay: 0,
+                               usingSpringWithDamping: 0.9, initialSpringVelocity: 0, options: [.beginFromCurrentState]) {
+                    self.view.transform = .identity
+                    self.onDrag(0)
+                }
+            }
+        default: break
+        }
+    }
+}
+
+@MainActor
+private final class ZoomPhotoController: UIViewController, UIScrollViewDelegate {
+    let index: Int
+    let scrollView = UIScrollView()
+    var onTap: () -> Void = {}
+    private let item: PicViewItem
+    private let imageView = AnimatedImageView()
+    private let spinner = UIActivityIndicatorView(style: .large)
+    private let retryButton = UIButton(type: .system)
+    private var imageSize = CGSize.zero
+    private var lastViewport = CGSize.zero
+
+    init(item: PicViewItem, index: Int) {
+        self.item = item
+        self.index = index
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    var canDismiss: Bool {
+        !scrollView.isZooming && scrollView.zoomScale <= scrollView.minimumZoomScale + 0.001 &&
+        scrollView.contentOffset.y <= -scrollView.adjustedContentInset.top + 1
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .clear
+        scrollView.frame = view.bounds
+        scrollView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        scrollView.delegate = self
+        scrollView.contentInsetAdjustmentBehavior = .never
+        scrollView.showsVerticalScrollIndicator = false
+        scrollView.showsHorizontalScrollIndicator = false
+        scrollView.alwaysBounceVertical = true
+        view.addSubview(scrollView)
+        imageView.contentMode = .scaleAspectFit
+        imageView.framePreloadCount = 3
+        imageView.purgeFramesOnBackground = true
+        scrollView.addSubview(imageView)
+        spinner.color = .white
+        spinner.hidesWhenStopped = true
+        view.addSubview(spinner)
+        retryButton.setTitle("加载失败，轻点重试", for: .normal)
+        retryButton.setTitleColor(.white, for: .normal)
+        retryButton.addTarget(self, action: #selector(retry), for: .touchUpInside)
+        retryButton.isHidden = true
+        view.addSubview(retryButton)
+        let single = UITapGestureRecognizer(target: self, action: #selector(tapped))
+        let double = UITapGestureRecognizer(target: self, action: #selector(doubleTapped(_:)))
+        double.numberOfTapsRequired = 2
+        single.require(toFail: double)
+        scrollView.addGestureRecognizer(single)
+        scrollView.addGestureRecognizer(double)
+        loadImage()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        spinner.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        retryButton.frame = CGRect(x: 20, y: view.bounds.midY - 24, width: max(0, view.bounds.width - 40), height: 48)
+        if lastViewport != scrollView.bounds.size { layoutImage(preserveZoom: true) }
+    }
+
+    override func viewDidAppear(_ animated: Bool) { super.viewDidAppear(animated); imageView.startAnimating() }
+    override func viewDidDisappear(_ animated: Bool) { super.viewDidDisappear(animated); imageView.stopAnimating() }
+
+    private func loadImage(preview: Bool = false) {
+        let origin = tiebaImageURL(item.originUrl) ?? tiebaImageURL(item.url)
+        let url = preview ? tiebaImageURL(item.url) : origin
+        guard let url else { retryButton.isHidden = false; return }
+        spinner.startAnimating()
+        retryButton.isHidden = true
+        imageView.kf.setImage(with: url, options: [.targetCache(PhotoImageCache.original),
+                                                  .cacheSerializer(PhotoImageCache.serializer),
+                                                  .backgroundDecode]) { [weak self] result in
+            guard let self else { return }
+            self.spinner.stopAnimating()
+            switch result {
+            case .success(let value):
+                self.imageSize = value.image.size
+                self.layoutImage(preserveZoom: false)
+                if self.view.window == nil { self.imageView.stopAnimating() }
+            case .failure:
+                if !preview, let fallback = tiebaImageURL(self.item.url), fallback != origin {
+                    self.loadImage(preview: true)
+                } else { self.retryButton.isHidden = false }
+            }
+        }
+    }
+
+    private func layoutImage(preserveZoom: Bool) {
+        guard imageSize.width > 0, imageSize.height > 0, scrollView.bounds.width > 0, scrollView.bounds.height > 0 else { return }
+        let oldMinimum = max(0.0001, scrollView.minimumZoomScale)
+        let ratio = preserveZoom ? scrollView.zoomScale / oldMinimum : 1
+        let layout = PhotoZoomLayout(image: imageSize, viewport: scrollView.bounds.size)
+        lastViewport = scrollView.bounds.size
+        scrollView.minimumZoomScale = min(1, layout.minimumScale)
+        scrollView.maximumZoomScale = max(1, layout.maximumScale)
+        scrollView.zoomScale = 1
+        imageView.frame = CGRect(origin: .zero, size: imageSize)
+        scrollView.contentSize = imageSize
+        scrollView.minimumZoomScale = layout.minimumScale
+        scrollView.maximumZoomScale = layout.maximumScale
+        scrollView.zoomScale = min(layout.maximumScale, max(layout.minimumScale, layout.minimumScale * ratio))
+        centerImage()
+        if !preserveZoom { scrollView.contentOffset = CGPoint(x: -scrollView.contentInset.left, y: -scrollView.contentInset.top) }
+    }
+
+    private func centerImage() {
+        let size = scrollView.contentSize
+        scrollView.contentInset = UIEdgeInsets(top: max(0, (scrollView.bounds.height - size.height) / 2), left: max(0, (scrollView.bounds.width - size.width) / 2), bottom: 0, right: 0)
+    }
+
+    func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }
+    func scrollViewDidZoom(_ scrollView: UIScrollView) { centerImage() }
+    @objc private func tapped() { onTap() }
+    @objc private func retry() { loadImage() }
+    @objc private func doubleTapped(_ gesture: UITapGestureRecognizer) {
+        if scrollView.zoomScale > scrollView.minimumZoomScale + 0.001 {
+            scrollView.setZoomScale(scrollView.minimumZoomScale, animated: !UIAccessibility.isReduceMotionEnabled)
+        } else {
+            let target = min(scrollView.maximumZoomScale, scrollView.minimumZoomScale * 2.5)
+            let point = gesture.location(in: imageView)
+            let size = CGSize(width: scrollView.bounds.width / target, height: scrollView.bounds.height / target)
+            scrollView.zoom(to: CGRect(x: point.x - size.width / 2, y: point.y - size.height / 2, width: size.width, height: size.height), animated: !UIAccessibility.isReduceMotionEnabled)
+        }
+    }
+}
+
+private struct PhotoShareItem: Identifiable { let id = UUID(); let url: URL }
+
+@MainActor
+private struct PhotoShareSheet: UIViewControllerRepresentable {
+    let url: URL
+    final class Coordinator {
+        let url: URL
+        init(url: URL) { self.url = url }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator(url: url) }
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        controller.popoverPresentationController?.sourceView = controller.view
+        controller.popoverPresentationController?.sourceRect = CGRect(x: 0, y: 0, width: 1, height: 1)
+        return controller
+    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+    static func dismantleUIViewController(_ controller: UIActivityViewController, coordinator: Coordinator) {
+        PhotoExport.remove(coordinator.url)
+    }
+}
+
+enum PhotoImageCache {
+    // Separate namespace excludes pre-P32 thumbnails re-encoded by the default serializer.
+    static let original = ImageCache(name: "tieba.photo.original.v1")
+    static let serializer: DefaultCacheSerializer = {
+        var serializer = DefaultCacheSerializer()
+        serializer.preferCacheOriginalData = true
+        return serializer
+    }()
+}
+
+private enum PhotoExport {
+    static func data(for item: PicViewItem) async throws -> Data {
+        guard let url = tiebaImageURL(item.originUrl) ?? tiebaImageURL(item.url) else { throw URLError(.badURL) }
+        let cached = await Task.detached(priority: .userInitiated) {
+            try? PhotoImageCache.original.diskStorage.value(forKey: url.absoluteString)
+        }.value
+        if let cached { return cached }
+        // A memory-only image has no JPEG metadata. On a disk miss obtain the bytes,
+        // never serialize that UIImage and call the re-encoded result an original.
+        let result = try await KingfisherManager.shared.retrieveImage(with: url, options: [
+            .forceRefresh, .targetCache(PhotoImageCache.original), .cacheSerializer(PhotoImageCache.serializer),
+            .waitForCache, .onlyLoadFirstFrame
+        ])
+        return try await Task.detached(priority: .userInitiated) {
+            guard let data = result.data() else { throw URLError(.cannotDecodeContentData) }
+            return data
+        }.value
+    }
+
+    static func shareURL(data: Data) async throws -> URL {
+        try await Task.detached(priority: .userInitiated) {
+            let type = CGImageSourceCreateWithData(data as CFData, nil).flatMap(CGImageSourceGetType).map { $0 as String }
+            let ext = type.flatMap { UTType($0)?.preferredFilenameExtension } ?? "jpg"
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("TiebaPhoto-" + UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let url = directory.appendingPathComponent("image." + ext)
+            try data.write(to: url, options: .atomic)
+            return url
+        }.value
+    }
+
+    static func remove(_ url: URL) { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
 }

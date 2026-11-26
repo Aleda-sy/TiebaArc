@@ -28,6 +28,7 @@ struct ExploreView: View {
             .background(CommunityDesign.readingBackground)
             .navigationTitle("发现")
             .navigationBarTitleDisplayMode(.inline)
+            .modifier(NativeRootTabVisibility(isRoot: path.isEmpty))
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     Picker("频道", selection: $subTab) {
@@ -41,7 +42,9 @@ struct ExploreView: View {
                         path.append(AppRoute.search)
                     } label: {
                         Image(systemName: "magnifyingglass")
+                            .foregroundStyle(.primary)
                     }
+                    .tint(.primary)
                     Menu {
                         Button { path.append(AppRoute.hot) } label: {
                             Label("热榜", systemImage: "flame")
@@ -57,7 +60,9 @@ struct ExploreView: View {
                         }
                     } label: {
                         Image(systemName: "ellipsis.circle")
+                            .foregroundStyle(.primary)
                     }
+                    .tint(.primary)
                 }
             }
             .navigationDestination(for: AppRoute.self) { route in
@@ -408,7 +413,7 @@ struct RouteView: View {
         case .analysis(let uid, let name):
             PostAnalysisPage(uid: uid, name: name)
         case .photoView(let items, let index):
-            SKPhotoBrowserHost(initialItems: items, initialIndex: index)
+            NativePhotoViewer(initialItems: items, initialIndex: index)
         case .search:
             SearchPage()
         case .forumSearch(let name):

@@ -10,7 +10,7 @@ final class BlockManager: ObservableObject {
     struct Block: Codable, Identifiable {
         var id: Int
         var category: Int       // 10=黑名单 11=白名单（对齐 Android Block）
-        var type: Int           // 0=关键词 1=用户
+        var type: Int           // 0=关键词 1=用户 2=本 Fork 本地贴吧屏蔽
         var keywords: [String]?
         var username: String?
         var uid: String?
@@ -21,6 +21,7 @@ final class BlockManager: ObservableObject {
     static let categoryWhiteList = 11
     static let typeKeyword = 0
     static let typeUser = 1
+    static let typeForum = 2
 
     @Published private(set) var blocks: [Block] = []
     private let key = "tieba.blocklist"
@@ -78,6 +79,23 @@ final class BlockManager: ObservableObject {
     func remove(id: Int) {
         blocks.removeAll { $0.id == id }
         save()
+    }
+
+    @discardableResult
+    func addForum(name: String) -> Bool {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, !shouldBlock(forumName: name) else { return false }
+        blocks.append(Block(id: (blocks.map(\.id).max() ?? 0) + 1,
+                            category: Self.categoryBlackList, type: Self.typeForum,
+                            keywords: [name], username: nil, uid: nil, isRegex: false))
+        save()
+        return true
+    }
+
+    func shouldBlock(forumName: String) -> Bool {
+        let name = forumName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return false }
+        return blackList.contains { $0.type == Self.typeForum && $0.keywords?.contains(name) == true }
     }
 
     /// 关键词匹配仅用于评论及通知。

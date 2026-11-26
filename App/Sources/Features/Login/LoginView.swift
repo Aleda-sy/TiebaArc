@@ -43,6 +43,8 @@ struct LoginView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") { dismiss() }
+                        .foregroundStyle(.primary)
+                        .tint(.primary)
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
@@ -60,7 +62,9 @@ struct LoginView: View {
                         }
                     } label: {
                         Image(systemName: "ellipsis.circle")
+                            .foregroundStyle(.primary)
                     }
+                    .tint(.primary)
                     .disabled(isExchanging || isClearingCookies)
                 }
             }

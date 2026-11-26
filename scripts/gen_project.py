@@ -6,7 +6,7 @@
   参照真实工程 ios/Runner.xcodeproj（本机验证可解析）；objectVersion=77 synchronized groups
   手写试验失败（"contains no build configurations"），故不采用。
 - 生成物只依赖：App/**/*.swift（含 Resources 里的 Assets.xcassets）、Generated/Protos/**/*.swift。
-- SwiftProtobuf 以本地 SPM 包形式（XCLocalSwiftPackageReference）引入。
+- SwiftProtobuf 运行时源码编入独立静态库 target，不使用 SPM。
 - 全部构建配置 CODE_SIGN_STYLE=Manual / CODE_SIGN_IDENTITY="-" / DEVELOPMENT_TEAM="" → 仅 adhoc。
 """
 import os
@@ -143,9 +143,9 @@ def main():
             if f.endswith(".swift"):
                 test_sources.append(os.path.relpath(os.path.join(dirpath, f), ROOT))
     # ThirdParty 成熟库源码（浅克隆官方仓库，IOS_PLAN §ThirdParty 模式）：
-    # Kingfisher（图片加载缓存）/ SKPhotoBrowser（图片查看器）直接编入主 target；
+    # Kingfisher（图片加载缓存）直接编入主 target；
     # 排除 .git / 文档样例代码（docc 内示例不可独立编译）
-    for vendored in ("Kingfisher", "SKPhotoBrowser"):
+    for vendored in ("Kingfisher",):
         vroot = os.path.join(ROOT, "ThirdParty", vendored)
         for dirpath, _dirs, files in os.walk(vroot):
             norm = dirpath.replace(os.sep, "/")
@@ -189,8 +189,8 @@ def main():
         bid, fid = add_file(rel, IDS["res_group"], comment, ftype=ftype, in_sources=False)
         res_children.append((fid, comment))
         res_buildfiles.append(bid)
-    # Folder references preserve icon and offline emoticon filenames.
-    for bundle_name in ("SKPhotoBrowser.bundle", "Emoticons.bundle"):
+    # Folder references preserve offline emoticon filenames.
+    for bundle_name in ("Emoticons.bundle",):
         bundle_rel = os.path.join("App", "Resources", bundle_name)
         if not os.path.isdir(os.path.join(ROOT, bundle_rel)):
             continue

@@ -72,17 +72,14 @@ struct RootView: View {
             notificationsPath = NavigationPath()
             profilePath = NavigationPath()
         }
-        .modifier(ClipBoardLinkDialog())
         // 剪贴板链接「打开」的真实跳转（对齐 Android 深链：/p/{tid} → 帖子，/f?kw= → 吧）
-        .onAppear {
-            guard LinkNavigator.handler == nil else { return }
-            LinkNavigator.handler = { tid in
+        .modifier(ClipBoardLinkDialog(
+            onOpenThread: { tid in
                 open(.thread(id: tid, title: "", forumId: 0))
-            }
-            LinkNavigator.forumHandler = { kw in
+            },
+            onOpenForum: { kw in
                 open(.forum(kw))
-            }
-        }
+            }))
         #if DEBUG
         // 模拟器验收辅助（仅 Debug 构建）：simctl launch … -openThread <tid> / -openPhoto <url>
         .onAppear {
@@ -105,6 +102,7 @@ struct RootView: View {
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button("关闭") { photoRoute = nil }
+                                .tint(.primary)
                         }
                     }
             }
@@ -150,16 +148,9 @@ struct RootView: View {
     @ViewBuilder
     private var nativeTabs: some View {
         if #available(iOS 26, *) {
-            TabView(selection: $selectedTab) {
-                if !prefs.hideExplore {
-                    Tab("发现", systemImage: "safari", value: 0) { ExploreView(path: $explorePath) }
-                }
-                Tab("进吧", systemImage: "square.grid.2x2", value: 1) { HomeFeedPage(path: $forumsPath) }
-                Tab("通知", systemImage: "bell", value: 2) { NotificationsView(path: $notificationsPath) }
-                    .badge(notifyBadge.count)
-                Tab("我的", systemImage: "person.crop.circle", value: 3) { ProfileView(path: $profilePath) }
-            }
-            .tabBarMinimizeBehavior(.never)
+            adaptiveTabs.tabBarMinimizeBehavior(.never)
+        } else if #available(iOS 18, *) {
+            adaptiveTabs
         } else {
             TabView(selection: $selectedTab) {
                 if !prefs.hideExplore {
@@ -175,6 +166,20 @@ struct RootView: View {
                     .tabItem { Label("我的", systemImage: "person.crop.circle") }.tag(3)
             }
         }
+    }
+
+    @available(iOS 18, *)
+    private var adaptiveTabs: some View {
+        TabView(selection: $selectedTab) {
+            if !prefs.hideExplore {
+                Tab("发现", systemImage: "safari", value: 0) { ExploreView(path: $explorePath) }
+            }
+            Tab("进吧", systemImage: "square.grid.2x2", value: 1) { HomeFeedPage(path: $forumsPath) }
+            Tab("通知", systemImage: "bell", value: 2) { NotificationsView(path: $notificationsPath) }
+                .badge(notifyBadge.count)
+            Tab("我的", systemImage: "person.crop.circle", value: 3) { ProfileView(path: $profilePath) }
+        }
+        .tabViewStyle(.sidebarAdaptable)
     }
 
     private func open(_ route: AppRoute) {

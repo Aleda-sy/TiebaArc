@@ -73,9 +73,18 @@ final class EmoticonManager: ObservableObject, @unchecked Sendable {
     private let lock = NSLock()
     private var _ids: [String] = []
     private var _mapping: [String: String] = [:]
-    /// 内存位图缓存：key = "\(id)#\(pointSize)"
-    private var imageCache: [String: UIImage] = [:]
-    private var inFlight: Set<String> = []
+    private struct BundleLookup { let url: URL? }
+    private let imageCache = BoundedRenderCache<String, UIImage>(maximumCount: 256, maximumCost: 12 * 1024 * 1024)
+    private let bundleURLs = BoundedRenderCache<String, BundleLookup>(maximumCount: 512, maximumCost: 256 * 1024)
+    private let displayURLs = BoundedRenderCache<String, URL>(maximumCount: 512, maximumCost: 256 * 1024)
+    private let failedLoads = BoundedRenderCache<String, Date>(maximumCount: 256, maximumCost: 64 * 1024)
+    private let imageQueue = DispatchQueue(label: "tieba.emoticon.render", qos: .userInitiated)
+    private let persistenceQueue = DispatchQueue(label: "tieba.emoticon.metadata", qos: .utility)
+    private let cacheDir: URL
+    private var pendingImages: [String: UInt64] = [:]
+    private var inFlight: [String: UInt64] = [:]
+    private var cacheGeneration: UInt64 = 0
+    private var changeScheduled = false
     private let defaults = UserDefaults.standard
     private static let cacheKey = "tieba.emoticonCache"
 
@@ -90,6 +99,9 @@ final class EmoticonManager: ObservableObject, @unchecked Sendable {
     }
 
     init() {
+        cacheDir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("emoticon", isDirectory: true)
+        try? FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
         // Android init：有缓存用缓存，否则默认区间 + 默认映射
         if let data = defaults.data(forKey: Self.cacheKey),
            let cache = try? JSONDecoder().decode(EmoticonDataCache.self, from: data),
@@ -145,57 +157,94 @@ final class EmoticonManager: ObservableObject, @unchecked Sendable {
         }
         lock.unlock()
         if changed {
-            if let data = try? JSONEncoder().encode(EmoticonDataCache(ids: emoticonIds, mapping: mapping)) {
-                defaults.set(data, forKey: Self.cacheKey)
-            }
-            DispatchQueue.main.async { self.objectWillChange.send() }
+            persist()
+            notifyChange()
         }
     }
 
     // MARK: - 图片
 
-    private var cacheDir: URL {
-        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("emoticon", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir
-    }
-
     private func fileURL(_ id: String) -> URL { cacheDir.appendingPathComponent("\(id).png") }
 
     private func bundledURL(_ id: String) -> URL? {
-        Bundle.main.url(forResource: id, withExtension: "webp", subdirectory: "Emoticons.bundle")
+        if let cached = bundleURLs.value(for: id) { return cached.url }
+        let url = Bundle.main.url(forResource: id, withExtension: "webp", subdirectory: "Emoticons.bundle")
+        bundleURLs.insert(BundleLookup(url: url), for: id, cost: 128 + id.utf8.count * 2)
+        return url
     }
 
     /// 展示 URL（面板用）：优先本地文件缓存，否则网络地址
     func displayURL(_ id: String) -> URL {
-        if let bundled = bundledURL(id) { return bundled }
-        let f = fileURL(id)
-        if FileManager.default.fileExists(atPath: f.path) { return f }
-        return URL(string: "http://static.tieba.baidu.com/tb/editor/images/client/\(id).png")
-            ?? f
+        if let cached = displayURLs.value(for: id) { return cached }
+        let url: URL
+        if let bundled = bundledURL(id) {
+            url = bundled
+        } else {
+            let file = fileURL(id)
+            url = FileManager.default.fileExists(atPath: file.path) ? file
+                : URL(string: "http://static.tieba.baidu.com/tb/editor/images/client/\(id).png") ?? file
+        }
+        displayURLs.insert(url, for: id, cost: 128 + url.absoluteString.utf8.count * 2)
+        return url
     }
 
-    /// 内联渲染用位图（EmoticonText 用）：未就绪返回 nil 并触发异步加载，
-    /// 加载完成后 objectWillChange 驱动视图重算
+    /// Explicit synchronous access for prewarming and existing callers; never used by a view body.
     func image(id: String, pointSize: CGFloat) -> UIImage? {
-        let key = "\(id)#\(Int(pointSize))"
-        lock.lock()
-        if let img = imageCache[key] {
-            lock.unlock()
-            return img
-        }
-        lock.unlock()
+        let key = imageKey(id: id, pointSize: pointSize)
+        if let image = imageCache.value(for: key) { return image }
+        let generation = currentGeneration()
         let f = bundledURL(id) ?? fileURL(id)
         if let source = UIImage(contentsOfFile: f.path) {
-            let img = resized(source, pointSize: pointSize)
+            let image = resized(source, pointSize: pointSize)
             lock.lock()
-            imageCache[key] = img
+            if cacheGeneration == generation {
+                imageCache.insert(image, for: key, cost: imageCost(image))
+            }
             lock.unlock()
-            return img
+            return image
         }
         downloadIfNeeded(id)
         return nil
+    }
+
+    /// The render path only reads memory and enqueues one local load per size.
+    func renderImage(id: String, pointSize: CGFloat) -> UIImage? {
+        let key = imageKey(id: id, pointSize: pointSize)
+        if let image = imageCache.value(for: key) { return image }
+        if let retryAfter = failedLoads.value(for: id), retryAfter > Date() { return nil }
+        lock.lock()
+        guard pendingImages[key] == nil, pendingImages.count < 64 else { lock.unlock(); return nil }
+        let generation = cacheGeneration
+        pendingImages[key] = generation
+        lock.unlock()
+        imageQueue.async { [weak self] in
+            guard let self else { return }
+            guard self.currentGeneration() == generation else { return }
+            let image = self.image(id: id, pointSize: pointSize)
+            self.lock.lock()
+            if self.pendingImages[key] == generation { self.pendingImages[key] = nil }
+            let current = self.cacheGeneration == generation
+            if current, image == nil || self.imageCache.value(for: key) == nil {
+                self.failedLoads.insert(Date().addingTimeInterval(30), for: id, cost: 128 + id.utf8.count * 2)
+            }
+            self.lock.unlock()
+            if current, image != nil, self.imageCache.value(for: key) != nil {
+                self.notifyChange()
+            }
+        }
+        return nil
+    }
+
+    private func imageKey(id: String, pointSize: CGFloat) -> String { "\(id)#\(pointSize)" }
+
+    private func imageCost(_ image: UIImage) -> Int {
+        if let cgImage = image.cgImage { return cgImage.bytesPerRow * cgImage.height }
+        return max(1, Int(image.size.width * image.size.height * image.scale * image.scale * 4))
+    }
+
+    private func currentGeneration() -> UInt64 {
+        lock.lock(); defer { lock.unlock() }
+        return cacheGeneration
     }
 
     private func resized(_ source: UIImage, pointSize: CGFloat) -> UIImage {
@@ -212,66 +261,103 @@ final class EmoticonManager: ObservableObject, @unchecked Sendable {
 
     private func downloadIfNeeded(_ id: String) {
         lock.lock()
-        let busy = inFlight.contains(id)
-        if !busy { inFlight.insert(id) }
+        let generation = cacheGeneration
+        let busy = inFlight[id] != nil
+        if !busy { inFlight[id] = generation }
         lock.unlock()
         guard !busy else { return }
         let dest = fileURL(id)
         let remote = URL(string: "http://static.tieba.baidu.com/tb/editor/images/client/\(id).png")
         Task { [weak self] in
-            defer { self?.finishDownload(id) }
+            defer { self?.finishDownload(id, generation: generation) }
             guard let remote,
                   let (data, resp) = try? await URLSession.shared.data(from: remote),
                   let http = resp as? HTTPURLResponse, http.statusCode == 200,
                   !data.isEmpty else { return }
-            try? data.write(to: dest, options: .atomic)
-            DispatchQueue.main.async { self?.objectWillChange.send() }
+            self?.storeDownload(data, id: id, destination: dest, generation: generation)
         }
     }
 
     /// 同步加锁收尾（NSLock 不可在 async 上下文直接使用，故独立成同步方法）
-    private func finishDownload(_ id: String) {
+    private func finishDownload(_ id: String, generation: UInt64) {
         lock.lock()
-        inFlight.remove(id)
+        if inFlight[id] == generation { inFlight[id] = nil }
         lock.unlock()
+    }
+
+    private func storeDownload(_ data: Data, id: String, destination: URL, generation: UInt64) {
+        imageQueue.async { [weak self] in
+            guard let self, self.currentGeneration() == generation else { return }
+            try? FileManager.default.createDirectory(at: self.cacheDir, withIntermediateDirectories: true)
+            do { try data.write(to: destination, options: .atomic) } catch { return }
+            guard self.currentGeneration() == generation else { return }
+            let awaitingImage = self.failedLoads.value(for: id) != nil
+            self.failedLoads.removeValue(for: id)
+            self.displayURLs.insert(destination, for: id, cost: 128 + destination.absoluteString.utf8.count * 2)
+            if awaitingImage { self.notifyChange() }
+        }
     }
 
     /// 预下载全部缺失表情（Android fetchEmoticons 1:1；串行避免瞬时 76 请求）
     private func prefetchMissing() {
-        let missing = emoticonIds.filter {
-            bundledURL($0) == nil && !FileManager.default.fileExists(atPath: fileURL($0).path)
-        }
+        let generation = currentGeneration()
+        let ids = emoticonIds
         Task { [weak self] in
-            for id in missing {
-                guard let self else { return }
+            for id in ids {
+                guard let self, self.currentGeneration() == generation else { return }
                 let dest = self.fileURL(id)
-                guard !FileManager.default.fileExists(atPath: dest.path),
+                guard self.bundledURL(id) == nil,
+                      !FileManager.default.fileExists(atPath: dest.path),
                       let remote = URL(string: "http://static.tieba.baidu.com/tb/editor/images/client/\(id).png"),
                       let (data, resp) = try? await URLSession.shared.data(from: remote),
                       let http = resp as? HTTPURLResponse, http.statusCode == 200,
                       !data.isEmpty else { continue }
-                try? data.write(to: dest, options: .atomic)
+                self.storeDownload(data, id: id, destination: dest, generation: generation)
             }
         }
     }
 
     private func persist() {
+        persistenceQueue.async { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            let snapshot = EmoticonDataCache(ids: self._ids, mapping: self._mapping)
+            self.lock.unlock()
+            guard let data = try? JSONEncoder().encode(snapshot) else { return }
+            self.defaults.set(data, forKey: Self.cacheKey)
+        }
+    }
+
+    private func notifyChange() {
         lock.lock()
-        let snapshot = EmoticonDataCache(ids: _ids, mapping: _mapping)
+        guard !changeScheduled else { lock.unlock(); return }
+        changeScheduled = true
         lock.unlock()
-        if let data = try? JSONEncoder().encode(snapshot) {
-            defaults.set(data, forKey: Self.cacheKey)
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            self.changeScheduled = false
+            self.lock.unlock()
+            self.objectWillChange.send()
         }
     }
 
     /// 清空内存位图缓存 + 表情文件缓存（设置「清除图片缓存」调用；下次渲染自动重下）
     func clearImageCache() {
         lock.lock()
+        cacheGeneration &+= 1
+        let generation = cacheGeneration
         imageCache.removeAll()
+        displayURLs.removeAll()
+        failedLoads.removeAll()
+        pendingImages.removeAll()
         inFlight.removeAll()
         lock.unlock()
-        try? FileManager.default.removeItem(at: cacheDir)
-        DispatchQueue.main.async { self.objectWillChange.send() }
+        imageQueue.async { [weak self] in
+            guard let self, self.currentGeneration() == generation else { return }
+            try? FileManager.default.removeItem(at: self.cacheDir)
+            self.notifyChange()
+        }
     }
 }
 
@@ -295,7 +381,7 @@ struct EmoticonText: View {
             case .text(let s):
                 return acc + Text(s)
             case .emoticon(let name, let rawID):
-                if let id = rawID ?? mgr.idByName(name), let img = mgr.image(id: id, pointSize: pointSize) {
+                if let id = rawID ?? mgr.idByName(name), let img = mgr.renderImage(id: id, pointSize: pointSize) {
                     return acc + Text(Image(uiImage: img))
                 }
                 return acc + Text("[\(name)]")
@@ -461,7 +547,10 @@ enum ClipBoardLinkDetector {
 
 /// 剪贴板链接弹窗（RootView 挂载；对应 MainActivity ClipBoardDetectDialog）
 /// 同一链接只提示一次（防反复打扰）；检测全程不触发系统粘贴横幅
+@MainActor
 struct ClipBoardLinkDialog: ViewModifier {
+    let onOpenThread: (Int64) -> Void
+    let onOpenForum: (String) -> Void
     @State private var link: ClipBoardLinkDetector.ParsedLink?
     @State private var lastOffered = ""
 
@@ -480,9 +569,9 @@ struct ClipBoardLinkDialog: ViewModifier {
             Button("打开") {
                 if let l = link {
                     if let tid = l.threadId {
-                        LinkNavigator.open(threadId: tid)
+                        onOpenThread(tid)
                     } else if let kw = l.forumName {
-                        LinkNavigator.open(forumName: kw)
+                        onOpenForum(kw)
                     }
                 }
                 link = nil
@@ -492,14 +581,4 @@ struct ClipBoardLinkDialog: ViewModifier {
             Text(link?.url ?? "")
         }
     }
-}
-
-/// 从弹窗打开链接的导航辅助（RootView 提供 path）
-@MainActor
-enum LinkNavigator {
-    static var handler: ((Int64) -> Void)?
-    static var forumHandler: ((String) -> Void)?
-
-    static func open(threadId: Int64) { handler?(threadId) }
-    static func open(forumName: String) { forumHandler?(forumName) }
 }

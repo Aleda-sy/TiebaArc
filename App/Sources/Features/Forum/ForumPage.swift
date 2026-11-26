@@ -29,6 +29,7 @@ struct ForumPage: View {
     @State private var forumDetailRoute = false
     @State private var generalTabRoute: GeneralTabListPage.TabInfo?
     @State private var generalTabs: [Tieba_FrsTabInfo] = []
+    @State private var avatarFailed = false
 
     enum ForumTab: Hashable { case latest, good }
 
@@ -60,13 +61,17 @@ struct ForumPage: View {
                 // 吧内搜索（Android ForumSearchPostPage）
                 NavigationLink(value: AppRoute.forumSearch(name: forumName)) {
                     Image(systemName: "magnifyingglass")
+                        .foregroundStyle(.primary)
                 }
+                .tint(.primary)
                 if canPost {
                     Button {
                         showNewPost = true
                     } label: {
                         Image(systemName: "square.and.pencil")
+                            .foregroundStyle(.primary)
                     }
+                    .tint(.primary)
                 }
                 Menu {
                     if tab == .latest {
@@ -118,7 +123,9 @@ struct ForumPage: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
+                        .foregroundStyle(.primary)
                 }
+                .tint(.primary)
             }
         }
         .alert("签到成功", isPresented: $showSignResult) {
@@ -168,8 +175,9 @@ struct ForumPage: View {
                         state: tab == .latest ? latestFeed : goodFeed,
                         header: { forumHeader },
                         filters: { forumFilter }, onData: { data in
-            forum = data.forum
-            generalTabs = data.navTabInfo.tab.filter { $0.isGeneralTab == 1 }
+            forum = ForumMetadata.merging(data.forum, with: forum)
+            let tabs = data.navTabInfo.tab.filter { $0.isGeneralTab == 1 }
+            if !tabs.isEmpty { generalTabs = tabs }
         }, onHeaderOffset: { offset in
             let bounded = min(-48, max(-112, offset))
             if headerOffset != bounded { headerOffset = bounded }
@@ -184,15 +192,14 @@ struct ForumPage: View {
         .pickerStyle(.segmented)
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .background(Color(.systemBackground))
+        .background(.regularMaterial)
+        .adaptiveReadingWidth()
     }
 
     private var forumHeader: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .center, spacing: 14) {
-                RemoteImage(url: forum.flatMap { tiebaImageURL($0.avatar) })
-                    .frame(width: 64, height: 64)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                forumAvatar
                 VStack(alignment: .leading, spacing: 6) {
                     Text(forum.flatMap { $0.name.isEmpty ? nil : $0.name } ?? forumName)
                         .font(.title2.weight(.bold))
@@ -216,7 +223,28 @@ struct ForumPage: View {
         }
         .padding(CommunityDesign.cardInset)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.systemBackground))
+        .adaptiveReadingWidth()
+    }
+
+    private var forumAvatar: some View {
+        let url = forum.flatMap { tiebaImageURL($0.avatar) }
+        return ZStack {
+            RoundedRectangle(cornerRadius: 16).fill(Color.accentColor.opacity(0.12))
+            Text(String(forumName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1)))
+                .font(.title.weight(.semibold))
+                .foregroundStyle(.primary)
+            if let url, !avatarFailed {
+                KFImage(url)
+                    .placeholder { Color.clear }
+                    .onFailure { _ in avatarFailed = true }
+                    .resizable()
+                    .scaledToFill()
+            }
+        }
+        .frame(width: 64, height: 64)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .onChange(of: url) { _, _ in avatarFailed = false }
+        .accessibilityHidden(true)
     }
 
     /// 头部主按钮：对齐 Android ForumPage.kt:290-310 三态
@@ -354,7 +382,8 @@ private struct ForumScrollObserver: ViewModifier {
 @MainActor
 @Observable
 private final class ForumFeedState {
-    var threads: [Tieba_ThreadInfo] = []
+    var snapshot = ForumFeedSnapshot()
+    var pinnedExpanded = false
     var isLoading = false
     var isLoadingMore = false
     var errorText: String?
@@ -366,7 +395,8 @@ private final class ForumFeedState {
     func prepare(accountUID: String) {
         guard loadedAccountUID != accountUID else { return }
         _ = requests.begin()
-        threads = []
+        snapshot = ForumFeedSnapshot()
+        pinnedExpanded = false
         cursor = QueryPageCursor()
         errorText = nil
         paginationError = nil
@@ -421,25 +451,35 @@ private struct ForumThreadFeed<Header: View, Filters: View>: View {
 
     @ViewBuilder
     private var feedContent: some View {
-        if state.cursor.query != sort {
+        if state.snapshot.isEmpty, state.cursor.query != sort {
             if let errorText = state.errorText, !state.isLoading {
                 UnavailableView(title: "加载失败", systemImage: "wifi.exclamationmark",
                                 description: errorText, retry: { Task { await load(refresh: true) } })
-                    .frame(minHeight: 240)
+                    .padding(.vertical, 24)
             } else {
-                ProgressView().frame(maxWidth: .infinity, minHeight: 240)
+                ProgressView("正在加载帖子")
+                    .font(.footnote)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .padding(.vertical, 12)
             }
         } else {
+            if state.isLoading {
+                ProgressView().controlSize(.small)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+            }
             if state.errorText != nil {
                 Button("刷新失败，重试") { Task { await load(refresh: true) } }
                     .font(.footnote)
                     .padding(12)
             }
-            if state.threads.isEmpty, !state.isLoading {
+            if state.snapshot.isEmpty, !state.isLoading {
                 ContentUnavailableView("暂无帖子", systemImage: "text.bubble",
                                        description: Text(isGood ? "本吧暂时没有精华帖" : "稍后再来看看吧"))
             }
-            ThreadListView(threads: state.threads)
+            if !state.snapshot.pinned.isEmpty { pinnedThreads }
+            ThreadListView(threads: state.snapshot.regular, currentForumName: forumName)
+                .adaptiveReadingWidth()
             if !state.isLoading, let next = state.cursor.nextPage(for: sort) {
                 if state.paginationError != nil {
                     Button("加载下一页失败，重试") { Task { await load(refresh: false) } }
@@ -456,6 +496,49 @@ private struct ForumThreadFeed<Header: View, Filters: View>: View {
                 }
             }
         }
+    }
+
+    private var pinnedThreads: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(state.snapshot.visiblePinned(expanded: state.pinnedExpanded), id: \.tid) { thread in
+                NavigationLink(value: FeedNavigationContext(currentForumName: forumName).threadRoute(for: thread)) {
+                    HStack(spacing: 8) {
+                        CommunityBadge(title: "置顶", tint: .red)
+                        EmoticonText(text: thread.title.isEmpty ? thread.abstractText : thread.title,
+                                     font: .subheadline, pointSize: 15, lineLimit: 1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(.vertical, 11)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Divider()
+            }
+            if state.snapshot.pinned.count > 2 {
+                Button {
+                    withAnimation(CommunityDesign.animation(reduceMotion: reduceMotion)) {
+                        state.pinnedExpanded.toggle()
+                    }
+                } label: {
+                    HStack {
+                        Text(state.pinnedExpanded ? "收起置顶帖" : "展开全部 \(state.snapshot.pinned.count) 条置顶帖")
+                        Spacer()
+                        Image(systemName: state.pinnedExpanded ? "chevron.up" : "chevron.down")
+                    }
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 11)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 16)
+        .adaptiveReadingWidth()
+        .accessibilityIdentifier("forum.pinnedThreads")
     }
 
     private func load(refresh: Bool) async {
@@ -489,9 +572,8 @@ private struct ForumThreadFeed<Header: View, Filters: View>: View {
                   appState.account?.uid == uid else { return }
             var incoming = data.threadList.filter { !$0.isLive }
             incoming.resolveAuthors(AuthorResolver.map(data.userList))
-            let prior = refresh ? [] : state.threads
             withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) {
-                state.threads = prior + uniqueItems(incoming, existingIDs: Set(prior.map(\.tid)), id: \.tid)
+                state.snapshot.commit(incoming, refreshing: refresh)
                 state.cursor.commit(query: requestedSort, page: page, hasMore: data.page.hasMore_p != 0)
             }
             state.paginationError = nil

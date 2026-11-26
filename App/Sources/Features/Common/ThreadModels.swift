@@ -46,11 +46,7 @@ extension Tieba_ThreadInfo {
 
     /// 相对时间（Android `lastTimeInt` 为 unix 秒）
     var relativeTime: String {
-        guard lastTimeInt > 0 else { return "" }
-        let date = Date(timeIntervalSince1970: TimeInterval(lastTimeInt))
-        let fmt = RelativeDateTimeFormatter()
-        fmt.locale = Locale(identifier: "zh_CN")
-        return fmt.localizedString(for: date, relativeTo: Date())
+        lastTimeInt > 0 ? CommunityDateFormatting.shared.relative(Int64(lastTimeInt)) : ""
     }
 
     /// 摘要（Android `ThreadInfo.abstractText` 1:1）：type 0/40 纯文本（多空格压缩）、
@@ -264,17 +260,35 @@ func shortNum(_ n: Int64) -> String {
 /// Unix 秒 → 相对时间描述
 func relativeTime(fromUnixSeconds seconds: Int64) -> String {
     guard seconds > 0 else { return "" }
-    let date = Date(timeIntervalSince1970: TimeInterval(seconds))
-    let fmt = RelativeDateTimeFormatter()
-    fmt.locale = Locale(identifier: "zh_CN")
-    return fmt.localizedString(for: date, relativeTo: Date())
+    return CommunityDateFormatting.shared.relative(seconds)
 }
 
 /// Unix 秒 → 绝对时间
 func formattedTime(fromUnixSeconds seconds: Int64) -> String {
     guard seconds > 0 else { return "" }
-    let fmt = DateFormatter()
-    fmt.locale = Locale(identifier: "zh_CN")
-    fmt.dateFormat = "yyyy-MM-dd HH:mm"
-    return fmt.string(from: Date(timeIntervalSince1970: TimeInterval(seconds)))
+    return CommunityDateFormatting.shared.absolute(seconds)
+}
+
+/// Formatters are expensive to create; serialize access across decoding/render queues.
+private final class CommunityDateFormatting: @unchecked Sendable {
+    static let shared = CommunityDateFormatting()
+    private let lock = NSLock()
+    private let relativeFormatter = RelativeDateTimeFormatter()
+    private let absoluteFormatter = DateFormatter()
+
+    private init() {
+        relativeFormatter.locale = Locale(identifier: "zh_CN")
+        absoluteFormatter.locale = Locale(identifier: "zh_CN")
+        absoluteFormatter.dateFormat = "yyyy-MM-dd HH:mm"
+    }
+
+    func relative(_ seconds: Int64) -> String {
+        lock.lock(); defer { lock.unlock() }
+        return relativeFormatter.localizedString(for: Date(timeIntervalSince1970: TimeInterval(seconds)), relativeTo: Date())
+    }
+
+    func absolute(_ seconds: Int64) -> String {
+        lock.lock(); defer { lock.unlock() }
+        return absoluteFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(seconds)))
+    }
 }
