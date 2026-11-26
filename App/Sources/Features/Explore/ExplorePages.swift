@@ -262,7 +262,7 @@ struct HomeFeedPage: View {
     }
 
     private func forumDirectory(_ snapshot: ForumTabSnapshot) -> some View {
-        ScrollView {
+        RootTabScrollView(tab: 1, isRefreshing: isLoading, onRefresh: { await load() }) {
             LazyVStack(alignment: .leading, spacing: 24) {
                 if prefs.showRecentForums, !snapshot.historyForums.isEmpty {
                     recentForums(snapshot.historyForums)

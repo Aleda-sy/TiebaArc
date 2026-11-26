@@ -115,7 +115,7 @@ def main():
             rel = os.path.relpath(os.path.join(dirpath, f), ROOT)
             if f.endswith(".swift"):
                 app_sources.append(rel)
-            elif f.endswith((".strings", ".json")):
+            elif f.endswith((".strings", ".json", ".mp4")):
                 # Assets.xcassets 目录整体另行按目录引用，跳过其内部文件
                 if "/Assets.xcassets/" not in rel + "/":
                     resources.append(rel)
@@ -183,7 +183,8 @@ def main():
         src_buildfiles.append(bid)
     for rel in resources:
         comment = os.path.basename(rel)
-        ftype = "folder.assetcatalog" if rel.endswith(".xcassets") else "text.plist.xml"
+        ftype = ("folder.assetcatalog" if rel.endswith(".xcassets") else
+                 "video.mpeg4" if rel.endswith(".mp4") else "text.plist.xml")
         if rel.endswith(".xcassets"):
             rel = rel  # 目录引用保持路径
         bid, fid = add_file(rel, IDS["res_group"], comment, ftype=ftype, in_sources=False)

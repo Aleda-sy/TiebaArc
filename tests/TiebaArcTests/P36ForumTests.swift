@@ -54,21 +54,9 @@ final class P36ForumTests: XCTestCase {
         XCTAssertEqual(nested.id, 39)
     }
 
-    func testHeaderUsesNativeNonAdImageAndFallsBackToBlurredAvatar() {
-        var response = Tieba_FrsPage_FrsPageResponseData()
-        var image = Tieba_FrsPage_HeadImgs()
-        image.imgURL = "javascript:invalid"
-        image.coverURL = "https://example.com/header.jpg"
-        response.activityHead.headImgs = [image]
-        XCTAssertEqual(ForumHeaderArtwork.serverImage(in: response), "https://example.com/header.jpg")
-        let artwork = ForumHeaderArtwork(headerImage: ForumHeaderArtwork.serverImage(in: response) ?? "",
-                                         avatar: "https://example.com/avatar.png")
-        XCTAssertFalse(artwork.usesAvatar)
-        response.activityHead.isAd = true
-        XCTAssertNil(ForumHeaderArtwork.serverImage(in: response))
-        let fallback = ForumHeaderArtwork(headerImage: "", avatar: "https://example.com/avatar.png")
-        XCTAssertTrue(fallback.usesAvatar)
-        XCTAssertEqual(fallback.url?.absoluteString, "https://example.com/avatar.png")
+    func testForumStatisticsKeepBothCountsIndependentOfTheLevelBadge() {
+        let statistics = ForumHeaderStatistics(memberCount: 123_456, postCount: 5_678_901)
+        XCTAssertEqual(statistics.text, "关注 12.3W · 帖子 567.9W")
     }
 
     @MainActor

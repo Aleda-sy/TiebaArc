@@ -41,6 +41,15 @@ struct ThreadPreview: Hashable {
     var authorAvatar = ""
     var forumName = ""
     var forumAvatar = ""
+    var agreeNum: Int64 = 0
+    var hasAgreed = false
+
+    var initialAgreement: Tieba_Agree {
+        var agreement = Tieba_Agree()
+        agreement.agreeNum = max(0, agreeNum)
+        agreement.hasAgree_p = hasAgreed ? 1 : 0
+        return agreement
+    }
 }
 
 /// Navigation metadata is available before the profile request, including while offline.

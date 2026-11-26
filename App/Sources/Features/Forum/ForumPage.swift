@@ -10,7 +10,6 @@ struct ForumPage: View {
 
     @Environment(AppState.self) private var appState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Bindable private var prefs = AppPreferences.shared
     @State private var forum: Tieba_FrsPage_ForumInfo?
     @State private var tab: ForumTab = .latest
@@ -32,7 +31,6 @@ struct ForumPage: View {
     @State private var avatarFailed = false
     @State private var metadataUID: String?
     @State private var entryAccountUID: String?
-    @State private var serverHeaderImage = ""
 
     init(forumName: String, preview: ForumPreview? = nil) {
         self.forumName = forumName
@@ -58,27 +56,19 @@ struct ForumPage: View {
     enum ForumTab: Hashable { case latest, good }
 
     private var titleOpacity: Double {
-        Double(min(1, max(0, (-headerOffset - 160) / 72)))
-    }
-
-    private var navigationForeground: Color {
-        titleOpacity < 0.5 ? .white : .primary
+        Double(min(1, max(0, (-headerOffset - 32) / 48)))
     }
 
     var body: some View {
         forumFeed
-        .ignoresSafeArea(.container, edges: .top)
         .background(Color(.systemBackground))
-        .background { ForumNavigationChrome(progress: CGFloat(titleOpacity)).frame(width: 0, height: 0) }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(titleOpacity < 1 ? .hidden : .automatic, for: .navigationBar)
-        .toolbarColorScheme(titleOpacity < 0.5 ? .dark : nil, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Text(forumName)
                     .font(.headline)
-                    .foregroundStyle(navigationForeground)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
                     .opacity(titleOpacity)
                     .accessibilityHidden(titleOpacity < 0.5)
@@ -87,17 +77,17 @@ struct ForumPage: View {
                 // 吧内搜索（Android ForumSearchPostPage）
                 TiebaRouteLink(value: AppRoute.forumSearch(name: forumName)) {
                     Image(systemName: "magnifyingglass")
-                        .foregroundStyle(navigationForeground)
+                        .foregroundStyle(.primary)
                 }
-                .tint(navigationForeground)
+                .tint(.primary)
                 if canPost {
                     Button {
                         showNewPost = true
                     } label: {
                         Image(systemName: "square.and.pencil")
-                            .foregroundStyle(navigationForeground)
+                            .foregroundStyle(.primary)
                     }
-                    .tint(navigationForeground)
+                    .tint(.primary)
                 }
                 Menu {
                     if tab == .latest {
@@ -145,9 +135,9 @@ struct ForumPage: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
-                        .foregroundStyle(navigationForeground)
+                        .foregroundStyle(.primary)
                 }
-                .tint(navigationForeground)
+                .tint(.primary)
             }
         }
         .alert("签到成功", isPresented: $showSignResult) {
@@ -194,23 +184,18 @@ struct ForumPage: View {
         ForumThreadFeed(forumName: forumName, isGood: tab == .good,
                         sort: tab == .latest ? latestSort : 0,
                         state: tab == .latest ? latestFeed : goodFeed,
-                        heroExpanded: titleOpacity < 1,
                         header: { forumHeader },
                         filters: { forumFilter }, onData: { data in
             if metadataUID != currentUID {
                 generalTabs = []
-                serverHeaderImage = ""
             }
             forum = ForumMetadata.merging(data.forum, with: displayedForum)
             metadataUID = currentUID
             ForumAvatarCache.shared.remember(name: forumName, avatar: forum?.avatar ?? "")
-            if data.page.currentPage <= 1 {
-                serverHeaderImage = ForumHeaderArtwork.serverImage(in: data) ?? ""
-            }
             let tabs = data.navTabInfo.tab.filter { $0.isGeneralTab == 1 }
             if !tabs.isEmpty { generalTabs = tabs }
         }, onHeaderOffset: { offset in
-            let bounded = min(0, max(-232, offset))
+            let bounded = min(0, max(-80, offset))
             if headerOffset != bounded { headerOffset = bounded }
         })
     }
@@ -227,54 +212,51 @@ struct ForumPage: View {
     }
 
     private var forumHeader: some View {
-        GeometryReader { geometry in
-            let pull = ForumHeroLayout.stretch(for: geometry.frame(in: .named("forum-scroll")).minY)
-            ZStack(alignment: .bottom) {
-                forumArtwork
-                    .frame(height: geometry.size.height + pull)
-                    .offset(y: -pull)
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .center, spacing: 12) {
-                        forumAvatar
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(displayedForum.flatMap { $0.name.isEmpty ? nil : $0.name }
-                                 ?? preview.flatMap { $0.name.isEmpty ? nil : $0.name } ?? forumName)
-                                .font(.title2.weight(.bold))
-                                .foregroundStyle(.white)
-                                .lineLimit(2)
-                            HStack(spacing: 8) {
-                                if forumLevel > 0 { Text("Lv.\(forumLevel)") }
-                                if !prefs.hideForumIntroAndStat, let forum = displayedForum {
-                                    Text("关注 \(shortNum(Int64(forum.memberNum))) · 帖子 \(shortNum(Int64(forum.postNum)))")
-                                }
-                            }
-                            .font(.caption)
-                            .foregroundStyle(.white.opacity(0.88))
-                        }
-                        Spacer(minLength: 0)
-                        if let forum = displayedForum { forumActionButton(forum) }
-                    }
-                    if !prefs.hideForumIntroAndStat, !forumIntro.isEmpty {
-                        EmoticonText(text: forumIntro, font: .subheadline, pointSize: 15,
-                                     color: .white.opacity(0.9), lineLimit: 2)
-                            .lineSpacing(3)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
+                forumAvatar
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    Text(displayedForum.flatMap { $0.name.isEmpty ? nil : $0.name }
+                         ?? preview.flatMap { $0.name.isEmpty ? nil : $0.name } ?? forumName)
+                        .font(.title2.weight(.bold))
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .layoutPriority(1)
+                    if forumLevel > 0 {
+                        Text("Lv.\(forumLevel)")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Color.accentColor)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 5))
+                            .fixedSize()
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 16)
-                .padding(.bottom, 32)
-                .frame(maxWidth: 820, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if let forum = displayedForum { forumActionButton(forum) }
             }
-            .frame(width: geometry.size.width, height: geometry.size.height)
+            if !prefs.hideForumIntroAndStat {
+                if let forum = displayedForum {
+                    Text(ForumHeaderStatistics(memberCount: Int64(forum.memberNum),
+                                               postCount: Int64(forum.postNum)).text)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("forum.headerStatistics")
+                }
+                if !forumIntro.isEmpty {
+                    EmoticonText(text: forumIntro, font: .subheadline, pointSize: 15,
+                                 color: .secondary, lineLimit: nil)
+                        .lineSpacing(3)
+                }
+            }
         }
-        .frame(height: 340)
-        .accessibilityIdentifier("forum.heroHeader")
-    }
-
-    private var forumArtwork: some View {
-        let image = metadataUID == currentUID ? serverHeaderImage : (preview?.headerImage ?? "")
-        let artwork = ForumHeaderArtwork(headerImage: image, avatar: avatarURL?.absoluteString ?? "")
-        return ForumHeroArtwork(url: artwork.url)
+        .padding(.horizontal, 16)
+        .padding(.top, 12)
+        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .adaptiveReadingWidth()
+        .accessibilityIdentifier("forum.compactHeader")
     }
 
     private var forumAvatar: some View {
@@ -326,16 +308,12 @@ struct ForumPage: View {
                 }
             }
         }
-        .foregroundStyle(.white)
+        .fixedSize()
         .disabled(isSigning || isTogglingLike || (liked && signed))
-        if #available(iOS 26, *), !reduceTransparency {
-            button.buttonStyle(.glass).controlSize(.small)
+        if liked && signed {
+            button.buttonStyle(.bordered).controlSize(.small)
         } else {
-            button.buttonStyle(.plain)
-                .padding(.horizontal, 13)
-                .padding(.vertical, 9)
-                .background(reduceTransparency ? Color.black : Color.black.opacity(0.32), in: Capsule())
-                .overlay { Capsule().strokeBorder(.white.opacity(0.3), lineWidth: 0.5) }
+            button.buttonStyle(.borderedProminent).controlSize(.small)
         }
     }
 
@@ -455,19 +433,6 @@ private struct ForumScrollObserver: ViewModifier {
     }
 }
 
-private struct ForumHeroScrollEdge: ViewModifier {
-    let expanded: Bool
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if #available(iOS 26, *) {
-            content.scrollEdgeEffectHidden(expanded, for: .top)
-        } else {
-            content
-        }
-    }
-}
-
 /// Retained by ForumPage so changing the active segment does not discard either cursor.
 @MainActor
 @Observable
@@ -513,7 +478,6 @@ private struct ForumThreadFeed<Header: View, Filters: View>: View {
     let isGood: Bool
     let sort: Int
     let state: ForumFeedState
-    let heroExpanded: Bool
     @ViewBuilder let header: () -> Header
     @ViewBuilder let filters: () -> Filters
     let onData: (Tieba_FrsPage_FrsPageResponseData) -> Void
@@ -554,7 +518,6 @@ private struct ForumThreadFeed<Header: View, Filters: View>: View {
             .coordinateSpace(name: "forum-scroll")
             .scrollBounceBehavior(.always, axes: .vertical)
             .floatingScrollEdge(.vertical)
-            .modifier(ForumHeroScrollEdge(expanded: heroExpanded))
             .refreshable { await load(refresh: true) }
             .onPreferenceChange(ForumHeaderHeightKey.self) { headerHeight = $0 }
             .modifier(ForumScrollObserver(onOffset: onHeaderOffset, onDistance: { scrollDistance = $0 }))

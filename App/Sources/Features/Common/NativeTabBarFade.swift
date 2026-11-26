@@ -1,28 +1,72 @@
+import SwiftUI
 import UIKit
 
 enum NativeTabBarFade {
-    static func returnAlpha(progress: CGFloat) -> CGFloat {
-        let fraction = min(1, max(0, (progress - 0.25) / 0.75))
+    private static func ease(_ value: CGFloat) -> CGFloat {
+        let fraction = min(1, max(0, value))
         return fraction * fraction * (3 - 2 * fraction)
     }
+
+    // Keep the native bar out of the departing page until almost all of it is revealed.
+    static func returnAlpha(progress: CGFloat) -> CGFloat { ease((progress - 0.82) / 0.14) }
+    static func replyAlpha(returnProgress: CGFloat) -> CGFloat { 1 - ease(returnProgress / 0.22) }
+    static func pushAlpha(progress: CGFloat) -> CGFloat { 1 - ease(progress / 0.18) }
+    static func arrivingReplyAlpha(pushProgress: CGFloat) -> CGFloat { ease((pushProgress - 0.25) / 0.20) }
 
     static func finalAlpha(showingRoot: Bool, regularWidth: Bool) -> CGFloat {
         showingRoot || regularWidth ? 1 : 0
     }
 
     static func settlingAlpha(from: CGFloat, to: CGFloat, progress: CGFloat) -> CGFloat {
-        let fraction = min(1, max(0, progress))
-        let eased = fraction * fraction * (3 - 2 * fraction)
-        return from + (to - from) * eased
+        from + (to - from) * ease(progress)
     }
 }
 
-/// Only coordinates native bar opacity. UIKit still owns layout, pushes and the pop gesture.
+@MainActor
+@Observable
+final class PageBottomBarTransition {
+    var opacity: CGFloat = 1
+    var offset: CGFloat = 0
+
+    func show() { opacity = 1; offset = 0 }
+}
+
+private struct PageBottomBarTransitionKey: EnvironmentKey {
+    static let defaultValue: PageBottomBarTransition? = nil
+}
+
+extension EnvironmentValues {
+    var pageBottomBarTransition: PageBottomBarTransition? {
+        get { self[PageBottomBarTransitionKey.self] }
+        set { self[PageBottomBarTransitionKey.self] = newValue }
+    }
+}
+
+/// Opacity/offset preserve the inset and the reply controls' identity throughout a pop.
+struct PageReplyTransitionSurface<Content: View>: View {
+    @Environment(\.pageBottomBarTransition) private var state
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        content()
+            .opacity(Double(state?.opacity ?? 1))
+            .offset(y: state?.offset ?? 0)
+            .allowsHitTesting((state?.opacity ?? 1) > 0.99)
+            .accessibilityHidden((state?.opacity ?? 1) < 0.5)
+    }
+}
+
+/// Coordinates only public bar properties. UIKit owns its hierarchy and pop gesture.
 @MainActor
 final class NativeTabBarFadeCoordinator: NSObject {
     private weak var bar: UITabBar?
-    private var coordinator: UIViewControllerTransitionCoordinator?
+    private weak var page: PageBottomBarTransition?
+    private var transition: UIViewControllerTransitionCoordinator?
     private var displayLink: CADisplayLink?
+    private var returning = false
+    private var started: CFTimeInterval = 0
+    private var duration: CFTimeInterval = 0
+    private var progress: CGFloat = 0
     private var generation = 0
     private var settling: (from: CGFloat, to: CGFloat, started: CFTimeInterval, duration: CFTimeInterval)?
 
@@ -31,93 +75,94 @@ final class NativeTabBarFadeCoordinator: NSObject {
         generation += 1
         guard let container = navigation.tabBarController,
               container.selectedViewController === navigation else { return }
-        let bar = container.tabBar
-        self.bar = bar
+        bar = container.tabBar
         let regular = navigation.traitCollection.horizontalSizeClass == .regular
-        let returning = target === navigation.viewControllers.first
-        let finalAlpha = NativeTabBarFade.finalAlpha(showingRoot: returning, regularWidth: regular)
+        returning = target === navigation.viewControllers.first
         guard !regular, animated, let transition = navigation.transitionCoordinator else {
-            applyImmediateAlpha(finalAlpha, to: bar)
+            settle(in: navigation)
             return
         }
-        let fromRoot = transition.viewController(forKey: .from) === navigation.viewControllers.first
-        guard returning || fromRoot else { applyImmediateAlpha(0, to: bar); return }
+        let from = transition.viewController(forKey: .from)
+        let fromRoot = from === navigation.viewControllers.first
+        guard returning || fromRoot else { settle(in: navigation); return }
+        self.transition = transition
+        page = ((returning ? from : target) as? TiebaHostingController)?.bottomBarTransition
+        started = CACurrentMediaTime()
+        duration = max(0.01, transition.transitionDuration)
+        progress = 0
+        render(progress: 0)
+        let link = CADisplayLink(target: self, selector: #selector(update))
+        displayLink = link
+        link.add(to: .main, forMode: .common)
         let ticket = generation
-        // iOS 26 restores tab-bar visibility as soon as an interactive pop begins.
-        // Gate that first frame before the coordinator starts rendering the transition.
-        applyImmediateAlpha(returning ? 0 : 1, to: bar)
-        let interactiveReturn = returning && transition.isInteractive
-        if interactiveReturn {
-            coordinator = transition
-            let link = CADisplayLink(target: self, selector: #selector(updateInteractiveAlpha))
-            displayLink = link
-            link.add(to: .main, forMode: .common)
-        }
-        transition.animate(alongsideTransition: { _ in
-            if !interactiveReturn {
-                if returning {
-                    UIView.animateKeyframes(withDuration: transition.transitionDuration, delay: 0,
-                                            options: [.beginFromCurrentState, .calculationModeCubic]) {
-                        UIView.addKeyframe(withRelativeStartTime: 0.25, relativeDuration: 0.75) {
-                            bar.alpha = 1
-                        }
-                    }
-                } else {
-                    bar.alpha = 0
-                }
-            }
-        }, completion: { [weak self, weak navigation] _ in
+        transition.animate(alongsideTransition: nil) { [weak self, weak navigation] _ in
             guard let self, self.generation == ticket, let navigation else { return }
             self.settle(in: navigation)
-        })
-        transition.notifyWhenInteractionChanges { [weak self, weak bar] context in
-            guard let self, self.generation == ticket, let bar else { return }
-            // Continue from the last finger-driven opacity, including cancellation at 40%.
-            let destination: CGFloat = context.isCancelled ? (fromRoot ? 1 : 0) : finalAlpha
+        }
+        transition.notifyWhenInteractionChanges { [weak self] context in
+            guard let self, self.generation == ticket else { return }
             let remaining = context.isCancelled ? context.percentComplete : 1 - context.percentComplete
-            let duration = max(0.08, context.transitionDuration * Double(remaining))
-            if interactiveReturn {
-                self.settling = (bar.alpha, destination, CACurrentMediaTime(), duration)
-                return
-            }
-            UIView.animate(withDuration: duration,
-                           delay: 0, options: [.beginFromCurrentState, .curveEaseOut, .allowUserInteraction]) {
-                bar.alpha = destination
-            }
+            self.settling = (self.progress, context.isCancelled ? 0 : 1,
+                             CACurrentMediaTime(), max(0.08, context.transitionDuration * Double(remaining)))
         }
     }
 
-    @objc private func updateInteractiveAlpha() {
-        guard let bar else { return }
+    @objc private func update() {
         if let settling {
-            let progress = CGFloat((CACurrentMediaTime() - settling.started) / settling.duration)
-            applyImmediateAlpha(NativeTabBarFade.settlingAlpha(from: settling.from, to: settling.to,
-                                                               progress: progress), to: bar)
-        } else if let coordinator, coordinator.isInteractive {
-            applyImmediateAlpha(NativeTabBarFade.returnAlpha(progress: coordinator.percentComplete), to: bar)
+            let fraction = CGFloat((CACurrentMediaTime() - settling.started) / settling.duration)
+            progress = NativeTabBarFade.settlingAlpha(from: settling.from, to: settling.to, progress: fraction)
+        } else if let transition, transition.isInteractive {
+            progress = transition.percentComplete
+        } else {
+            progress = min(1, CGFloat((CACurrentMediaTime() - started) / duration))
         }
+        render(progress: progress)
     }
 
-    private func applyImmediateAlpha(_ alpha: CGFloat, to bar: UITabBar) {
-        // UIKit adds its own linear opacity animation after willShow. Its presentation
-        // opacity otherwise ignores our model alpha during an interactive transition.
+    private func render(progress: CGFloat) {
+        guard let bar else { return }
+        let alpha = returning ? NativeTabBarFade.returnAlpha(progress: progress)
+                              : NativeTabBarFade.pushAlpha(progress: progress)
+        let replyAlpha = returning ? NativeTabBarFade.replyAlpha(returnProgress: progress)
+                                   : NativeTabBarFade.arrivingReplyAlpha(pushProgress: progress)
+        page?.opacity = replyAlpha
+        page?.offset = UIAccessibility.isReduceMotionEnabled ? 0 : 14 * (1 - replyAlpha)
+        apply(alpha: alpha, to: bar)
+    }
+
+    private func apply(alpha: CGFloat, to bar: UITabBar) {
+        // iOS 26 installs a separate linear layer animation after willShow.
         bar.layer.removeAnimation(forKey: "opacity")
-        UIView.performWithoutAnimation { bar.alpha = alpha }
+        UIView.performWithoutAnimation {
+            bar.alpha = alpha
+            if UIAccessibility.isReduceMotionEnabled {
+                bar.transform = .identity
+            } else {
+                let scale = 0.97 + 0.03 * alpha
+                bar.transform = CGAffineTransform(translationX: 0, y: 14 * (1 - alpha))
+                    .scaledBy(x: scale, y: scale)
+            }
+        }
     }
 
     func settle(in navigation: UINavigationController) {
+        page?.show()
         stopTracking()
+        (navigation.topViewController as? TiebaHostingController)?.bottomBarTransition.show()
         guard let container = navigation.tabBarController,
               container.selectedViewController === navigation else { return }
-        applyImmediateAlpha(NativeTabBarFade.finalAlpha(
+        let alpha = NativeTabBarFade.finalAlpha(
             showingRoot: navigation.topViewController === navigation.viewControllers.first,
-            regularWidth: navigation.traitCollection.horizontalSizeClass == .regular), to: container.tabBar)
+            regularWidth: navigation.traitCollection.horizontalSizeClass == .regular)
+        apply(alpha: alpha, to: container.tabBar)
+        UIView.performWithoutAnimation { container.tabBar.transform = .identity }
     }
 
     private func stopTracking() {
         displayLink?.invalidate()
         displayLink = nil
-        coordinator = nil
+        transition = nil
+        page = nil
         settling = nil
     }
 }

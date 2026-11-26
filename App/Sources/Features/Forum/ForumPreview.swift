@@ -7,16 +7,14 @@ struct ForumPreview: Hashable, Sendable {
     let avatar: String
     let level: Int32
     let intro: String
-    let headerImage: String
 
     init(id: Int64 = 0, name: String, avatar: String = "", level: Int32 = 0,
-         intro: String = "", headerImage: String = "") {
+         intro: String = "") {
         self.id = id
         self.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         self.avatar = avatar.trimmingCharacters(in: .whitespacesAndNewlines)
         self.level = max(0, level)
         self.intro = intro.trimmingCharacters(in: .whitespacesAndNewlines)
-        self.headerImage = headerImage.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     init(forum: Tieba_ForumRecommend_LikeForum) {
@@ -36,23 +34,12 @@ struct ForumPreview: Hashable, Sendable {
     }
 }
 
-struct ForumHeaderArtwork: Equatable, Sendable {
-    let url: URL?
-    let usesAvatar: Bool
+struct ForumHeaderStatistics: Equatable, Sendable {
+    let memberCount: Int64
+    let postCount: Int64
 
-    init(headerImage: String, avatar: String) {
-        let header = tiebaImageURL(headerImage)
-        url = header ?? tiebaImageURL(avatar)
-        usesAvatar = header == nil
-    }
-
-    /// FrsPage ActivityHead owns header artwork; f_share_img is a share thumbnail.
-    static func serverImage(in data: Tieba_FrsPage_FrsPageResponseData) -> String? {
-        guard !data.activityHead.isAd else { return nil }
-        return data.activityHead.headImgs.lazy
-            .flatMap { [$0.imgURL, $0.coverURL] }
-            .compactMap(tiebaImageURL)
-            .first?.absoluteString
+    var text: String {
+        "关注 \(shortNum(max(0, memberCount))) · 帖子 \(shortNum(max(0, postCount)))"
     }
 }
 

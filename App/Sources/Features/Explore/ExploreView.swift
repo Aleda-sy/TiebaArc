@@ -125,7 +125,8 @@ private struct RecommendFeedView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ScrollView {
+        RootTabScrollView(tab: 0, isRefreshing: state.isLoading || state.isLoadingMore,
+                          onRefresh: { await refreshFeed() }) {
             LazyVStack(spacing: 0) {
                 if state.isLoading && state.threads.isEmpty {
                     ProgressView().padding(40)
@@ -163,14 +164,7 @@ private struct RecommendFeedView: View {
         }
         .scrollBounceBehavior(.always, axes: .vertical)
         .scrollPosition(id: $state.scrollAnchor)
-        .refreshable {
-            // Keep the request alive when SwiftUI ends the refresh-control task.
-            // Account and generation guards still reject stale responses.
-            await Task { @MainActor in
-                await load(refresh: true, reportsNewCount: true)
-                if prefs.showFollowedOnly { await loadFollowedForums() }
-            }.value
-        }
+        .refreshable { await refreshFeed() }
         .floatingScrollEdge(.vertical)
         .background(CommunityDesign.readingBackground)
         .overlay(alignment: .top) {
@@ -238,6 +232,15 @@ private struct RecommendFeedView: View {
     private var canShowFilteredFeed: Bool {
         !prefs.showFollowedOnly ||
             (state.followedUID == appState.account?.uid && state.followedForumIds?.isEmpty == false)
+    }
+
+    private func refreshFeed() async {
+        // Keep a refresh alive when SwiftUI ends the refresh-control task.
+        // Account and generation guards continue to reject stale responses.
+        await Task { @MainActor in
+            await load(refresh: true, reportsNewCount: true)
+            if prefs.showFollowedOnly { await loadFollowedForums() }
+        }.value
     }
 
     /// 只推荐已关注的吧开关生效的可见列表
@@ -337,7 +340,8 @@ struct ConcernFeedView: View {
     private var uid: String? { appState.isLoggedIn ? appState.account?.uid : nil }
 
     var body: some View {
-        ScrollView {
+        RootTabScrollView(tab: 0, isRefreshing: state.isLoading || state.isLoadingMore,
+                          onRefresh: { await load() }) {
             LazyVStack(spacing: 0) {
                 if uid == nil {
                     UnavailableView(title: "未登录", systemImage: "person.2",

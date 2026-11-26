@@ -120,14 +120,14 @@ extension Tieba_ThreadInfo {
     }
 
     var videoThumbnailURL: URL? {
-        tiebaImageURL(videoInfo.thumbnailURL)
+        TiebaVideoDescriptor.thread(self)?.posterURL
     }
 
     /// 是否是投票帖（poll_info 存在且 options 非空即视为投票帖）
     var isPoll: Bool { hasPollInfo && !pollInfo.options.isEmpty }
 
     /// 是否视频帖（「不看视频贴」开关用）
-    var isVideo: Bool { !videoInfo.thumbnailURL.isEmpty }
+    var isVideo: Bool { hasVideoInfo || richAbstract.contains { $0.type == 5 } }
 
     /// 是否直播帖（Android 列表过滤用）
     var isLive: Bool { alaInfo.liveID != 0 }

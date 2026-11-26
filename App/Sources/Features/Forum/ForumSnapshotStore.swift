@@ -86,11 +86,6 @@ final class ForumSnapshotStore {
         display.threadList = response.threadList
         display.userList = response.userList
         if response.hasNavTabInfo { display.navTabInfo = response.navTabInfo }
-        if let image = ForumHeaderArtwork.serverImage(in: response) {
-            var header = Tieba_FrsPage_HeadImgs()
-            header.imgURL = image
-            display.activityHead.headImgs = [header]
-        }
         // JSON excludes unknown wire fields. Known nested user models may carry BDUSS.
         let object = try JSONSerialization.jsonObject(with: display.jsonUTF8Bytes())
         let cleaned = try JSONSerialization.data(withJSONObject: removingCredentials(from: object))

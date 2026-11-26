@@ -3,14 +3,16 @@ import UIKit
 @testable import TiebaArc
 
 final class P37NavigationTests: XCTestCase {
-    func testReturningBarAvoidsTheFirstQuarterAndFadesContinuously() {
+    func testReturningBarWaitsUntilTheReplyBarAndDepartingPageHaveCleared() {
         XCTAssertEqual(NativeTabBarFade.returnAlpha(progress: 0), 0)
         XCTAssertEqual(NativeTabBarFade.returnAlpha(progress: 0.15), 0)
         XCTAssertEqual(NativeTabBarFade.returnAlpha(progress: 0.25), 0)
-        let middle = NativeTabBarFade.returnAlpha(progress: 0.4)
-        XCTAssertGreaterThan(middle, 0)
-        XCTAssertLessThan(middle, 0.2)
-        XCTAssertGreaterThan(NativeTabBarFade.returnAlpha(progress: 0.75), middle)
+        XCTAssertEqual(NativeTabBarFade.returnAlpha(progress: 0.4), 0)
+        XCTAssertEqual(NativeTabBarFade.returnAlpha(progress: 0.75), 0)
+        XCTAssertEqual(NativeTabBarFade.returnAlpha(progress: 0.82), 0)
+        let late = NativeTabBarFade.returnAlpha(progress: 0.89)
+        XCTAssertGreaterThan(late, 0)
+        XCTAssertLessThan(late, 1)
         XCTAssertEqual(NativeTabBarFade.returnAlpha(progress: 1), 1)
         XCTAssertEqual(NativeTabBarFade.returnAlpha(progress: -1), 0)
         XCTAssertEqual(NativeTabBarFade.returnAlpha(progress: 2), 1)
@@ -46,13 +48,35 @@ final class P37NavigationTests: XCTestCase {
         XCTAssertTrue(gesture?.delegate === original)
     }
 
-    func testForumHeroKeepsTheUpperImageClearAndLimitsBlurToTheBottom() {
-        XCTAssertEqual(ForumHeroLayout.blurStart, 0.55)
-        XCTAssertEqual(ForumHeroLayout.blurOpacity(at: 0), 0)
-        XCTAssertEqual(ForumHeroLayout.blurOpacity(at: 0.54), 0)
-        XCTAssertGreaterThan(ForumHeroLayout.blurOpacity(at: 0.8), 0)
-        XCTAssertEqual(ForumHeroLayout.blurOpacity(at: 1), 1)
-        XCTAssertEqual(ForumHeroLayout.stretch(for: -120), 0)
-        XCTAssertEqual(ForumHeroLayout.stretch(for: 48), 48)
+    func testBothDirectionsNeverShowReplyAndMainBarsTogether() {
+        for step in 0...1000 {
+            let progress = CGFloat(step) / 1000
+            XCTAssertEqual(NativeTabBarFade.returnAlpha(progress: progress)
+                           * NativeTabBarFade.replyAlpha(returnProgress: progress), 0,
+                           accuracy: 0.0001)
+            XCTAssertEqual(NativeTabBarFade.pushAlpha(progress: progress)
+                           * NativeTabBarFade.arrivingReplyAlpha(pushProgress: progress), 0,
+                           accuracy: 0.0001)
+        }
+    }
+
+    func testCancelledReturnRestoresReplyAndLeavesNoMainBar() {
+        for step in 0...100 {
+            let progress = NativeTabBarFade.settlingAlpha(from: 0.4, to: 0,
+                                                        progress: CGFloat(step) / 100)
+            XCTAssertEqual(NativeTabBarFade.returnAlpha(progress: progress), 0)
+        }
+        XCTAssertEqual(NativeTabBarFade.replyAlpha(returnProgress: 0), 1)
+        XCTAssertEqual(NativeTabBarFade.replyAlpha(returnProgress: 0.25), 0)
+    }
+
+    @MainActor
+    func testReplyTransitionRestoresWithoutChangingItsSurfaceIdentity() {
+        let state = PageBottomBarTransition()
+        state.opacity = 0
+        state.offset = 14
+        state.show()
+        XCTAssertEqual(state.opacity, 1)
+        XCTAssertEqual(state.offset, 0)
     }
 }

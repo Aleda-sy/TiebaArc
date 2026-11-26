@@ -84,11 +84,13 @@ struct FeedNavigationContext {
     var currentForumName: String? = nil
 
     func threadRoute(for thread: Tieba_ThreadInfo, forumAvatar: String = "") -> AppRoute {
-        .thread(id: thread.tid, title: thread.title, forumId: thread.forumID,
+        let agreement = FeedAgreementState(thread: thread)
+        return .thread(id: thread.tid, title: thread.title, forumId: thread.forumID,
                 preview: ThreadPreview(authorName: thread.displayAuthorName,
                                        authorAvatar: thread.authorAvatarURL?.absoluteString ?? "",
                                        forumName: thread.forumName.isEmpty ? (currentForumName ?? "") : thread.forumName,
-                                       forumAvatar: forumAvatar))
+                                       forumAvatar: forumAvatar,
+                                       agreeNum: agreement.count, hasAgreed: agreement.isLiked))
     }
 
     func forumRoute(for thread: Tieba_ThreadInfo, cachedAvatar: String = "") -> AppRoute? {
@@ -141,7 +143,7 @@ struct FeedCard: View {
     var body: some View {
         let photos = navigationContext.photoItems(for: thread, mode: prefs.imageLoadMode)
         let videoThumbnail = thread.videoThumbnailURL
-        let showsCover = !prefs.hideMedia && prefs.imageLoadMode != 2 && (!photos.isEmpty || videoThumbnail != nil)
+        let showsCover = !prefs.hideMedia && prefs.imageLoadMode != 2 && (!photos.isEmpty || TiebaVideoDescriptor.thread(thread) != nil)
         let summary = TiebaTextParser.feedSummary(thread.richAbstract.previewText, showingMedia: showsCover)
         Group {
             if presentation.imageDestination == .thread {
@@ -209,19 +211,13 @@ struct FeedCard: View {
                             .frame(width: size.width, height: size.height)
                             .clipped()
                             .contentShape(Rectangle())
-                            .overlay { mediaDecoration(isVideo: photos.isEmpty && videoThumbnail != nil,
+                            .overlay { mediaDecoration(isVideo: thread.isVideo,
                                                       photoCount: photos.count) }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
                     .contentShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
                 }
-                HStack {
-                    Label(shortNum(Int64(thread.replyNum)), systemImage: "bubble.right")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 116)
-                }
-                .frame(height: 44)
+                Color.clear.frame(height: 44)
             }
             .padding(.horizontal, 12)
             .padding(.top, 12)
@@ -232,11 +228,17 @@ struct FeedCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("feed.thread.\(thread.tid)")
-        .overlay(alignment: .bottomTrailing) {
-            HStack(spacing: 0) {
+        .overlay(alignment: .bottom) {
+            HStack(spacing: 4) {
+                shareButton
+                Label(shortNum(Int64(thread.replyNum)), systemImage: "bubble.right")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .allowsHitTesting(false)
+                Spacer(minLength: 0)
                 FeedLikeButton(thread: thread)
                 actionMenu
             }
+            .padding(.leading, 8)
             .padding(.trailing, 4)
             .padding(.bottom, 4)
         }
@@ -391,7 +393,7 @@ struct FeedCard: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                if thread.videoInfo.thumbnailURL.isNotEmpty {
+                if thread.isVideo {
                     Label("视频", systemImage: "play.rectangle")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -401,7 +403,9 @@ struct FeedCard: View {
 
     @ViewBuilder
     private func coverImage(photos: [PicViewItem], videoThumbnail: URL?) -> some View {
-        if photos.count > 1 {
+        if let video = TiebaVideoDescriptor.thread(thread) {
+            NativeVideoCard(video: video)
+        } else if photos.count > 1 {
             HStack(spacing: 6) {
                 ForEach(Array(photos.prefix(3).enumerated()), id: \.offset) { index, item in
                     mediaFrame(ratio: 1) { size in
@@ -473,6 +477,16 @@ struct FeedCard: View {
                     .padding(8)
             }
         }
+        .overlay(alignment: .bottomTrailing) {
+            if isVideo, let duration = TiebaVideoDescriptor.thread(thread)?.durationText {
+                Text(duration)
+                    .font(.caption2.monospacedDigit().weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 6).padding(.vertical, 3)
+                    .background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 5))
+                    .padding(8)
+            }
+        }
         .allowsHitTesting(false)
     }
 
@@ -506,14 +520,21 @@ struct FeedCard: View {
         .accessibilityIdentifier("feed.photo.\(thread.tid).\(index)")
     }
 
+    private var shareButton: some View {
+        Button { showShare = true } label: {
+            Label(shortNum(thread.shareNum), systemImage: "arrowshape.turn.up.right")
+                .font(.caption)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("转发帖子")
+        .accessibilityIdentifier("feed.share.\(thread.tid)")
+    }
+
     private var actionBar: some View {
         HStack {
-            Button { showShare = true } label: {
-                Label(shortNum(thread.shareNum), systemImage: "arrowshape.turn.up.right")
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
+            shareButton.frame(maxWidth: .infinity)
             TiebaRouteLink(value: navigationContext.threadRoute(for: thread)) {
                 Label(shortNum(Int64(thread.replyNum)), systemImage: "bubble.right")
                     .frame(maxWidth: .infinity, minHeight: 44)

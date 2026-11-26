@@ -75,7 +75,8 @@ struct NotificationsView: View {
     }
 
     private func feed(_ state: NotificationInbox.Feed, category: MessageTab, uid: String) -> some View {
-        ScrollView {
+        RootTabScrollView(tab: 2, isRefreshing: state.isLoading || state.isLoadingMore,
+                          onRefresh: { await inbox.load(category: category, uid: uid) }) {
             LazyVStack(spacing: 0) {
                 if state.isLoading && state.items.isEmpty {
                     ProgressView("正在加载通知")

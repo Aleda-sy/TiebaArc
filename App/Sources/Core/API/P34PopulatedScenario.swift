@@ -143,6 +143,14 @@ enum P34Scenario {
                 return media
             }
         }
+        if ProcessInfo.processInfo.arguments.contains("-p38VideoScenario"),
+           let videoURL = Bundle.main.url(forResource: "P38Video", withExtension: "mp4") {
+            value.videoInfo.videoURL = videoURL.absoluteString
+            value.videoInfo.thumbnailURL = imageURL("post-1")
+            value.videoInfo.videoDuration = 30
+            value.videoInfo.videoWidth = 640
+            value.videoInfo.videoHeight = 360
+        }
         return P34ScenarioURLProtocol.remember(value)
     }
 }
@@ -260,7 +268,7 @@ final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
             recordRequest(path, parameters: ["pn": "\(input?.data.pn ?? 1)"])
             var response = Tieba_PersonalizedResponse()
             if (input?.data.pn ?? 1) <= 2 {
-                let batch = min(count, 2)
+                let batch = count
                 response.data.threadList = (0..<8).map { index in
                     let fid = P34Scenario.primaryForumID + Int64(index % 4)
                     return P34Scenario.thread(id: fid * 100_000 + Int64(batch * 100 + index), forumID: fid,
@@ -498,6 +506,18 @@ final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
                 ? "三张明确不同的验收图片：横图、竖图、方图。可点图、缩放、左右滑动，关闭后返回同一楼层。"
                 : "第\(index + 1)楼\(index == 4 ? "（楼主回复）" : "")：本楼初始 \(counts[index]) 赞，可切换正序、倒序、热门和只看楼主。")]
             if index == 0 { post.content += (1...3).map(P34Scenario.picture) }
+            if index == 1, ProcessInfo.processInfo.arguments.contains("-p38VideoScenario"),
+               let url = Bundle.main.url(forResource: "P38Video", withExtension: "mp4") {
+                var video = Tieba_PbContent()
+                video.type = 5
+                video.link = url.absoluteString
+                video.src = P34Scenario.imageURL("post-2")
+                video.text = "https://tieba.baidu.com/p/\(id)"
+                video.width = 640
+                video.height = 360
+                video.duringTime = 30
+                post.content += [P34Scenario.text("P38 完整影音夹具（内联 type 5）：30 秒移动测试图与音轨，非线上视频。"), video]
+            }
             return post
         }
         // Descending/hot deliberately omit the main post from postList. The real

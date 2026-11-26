@@ -18,14 +18,13 @@ struct PbContentView: View {
     var onImageTap: (([PicViewItem], Int) -> Void)? = nil
     var photoPostID: UInt64 = 0
     var photoTransition: PhotoTransitionState? = nil
+    var videoFallback: TiebaVideoDescriptor? = nil
 
     private enum Item {
         case text(String)
         case image(url: URL?, aspect: CGFloat, index: Int?)
         case link(String)
-        /// 有直链 → 内联播放；无直链 → 网页打开（Android VideoContentRender 两种分支）
-        case video(url: URL?, poster: URL?, aspect: CGFloat)
-        case videoWeb(url: URL?)
+        case video(TiebaVideoDescriptor)
         case voice(Int32)
     }
 
@@ -66,14 +65,7 @@ struct PbContentView: View {
             case 5:
                 guard !hideImages else { break }
                 flush()
-                if c.link.isEmpty {
-                    // 无直链：text 为网页地址（Android 跳网页分支）
-                    result.append(.videoWeb(url: c.text.isEmpty ? nil : URL(string: c.text)))
-                } else {
-                    result.append(.video(url: URL(string: c.link),
-                                         poster: c.src.isEmpty ? nil : URL(string: c.src),
-                                         aspect: Self.aspect(c)))
-                }
+                if let video = TiebaVideoDescriptor.inline(c, fallback: videoFallback) { result.append(.video(video)) }
             case 10:
                 flush()
                 result.append(.voice(Int32(c.duringTime)))
@@ -98,18 +90,8 @@ struct PbContentView: View {
                 case .link(let text):
                     EmoticonText(text: text, font: fontSize, pointSize: fontSizePointSize,
                                  color: .accentColor, parseHTML: false)
-                case .video(let url, let poster, let aspect):
-                    InlineVideoPlayer(videoURL: url, posterURL: poster, aspect: aspect)
-                case .videoWeb(let url):
-                    if let url {
-                        Link(destination: url) {
-                            Label("在浏览器中观看视频", systemImage: "play.rectangle")
-                                .font(fontSize)
-                        }
-                    } else {
-                        Label("视频内容", systemImage: "play.rectangle")
-                            .font(fontSize).foregroundStyle(.secondary)
-                    }
+                case .video(let video):
+                    NativeVideoCard(video: video)
                 case .voice(let sec):
                     Label("语音 \(sec)″", systemImage: "waveform")
                         .font(fontSize).foregroundStyle(.secondary)
@@ -180,45 +162,6 @@ struct PbContentView: View {
         if fontSize == .title2 { return 22 }
         if fontSize == .title { return 28 }
         return 17 // .body 及其他
-    }
-}
-
-/// 内联视频播放（对应 Android VideoPlayer widget：封面图 + 点击播放 → AVKit）
-struct InlineVideoPlayer: View {
-    let videoURL: URL?
-    let posterURL: URL?
-    var aspect: CGFloat = 16.0 / 9.0
-    @State private var player: AVPlayer?
-
-    var body: some View {
-        ZStack {
-            if let player {
-                VideoPlayer(player: player)
-                    .aspectRatio(aspect, contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .onDisappear { player.pause() }
-            } else {
-                ZStack {
-                    RemoteImage(url: posterURL, contentMode: .fit)
-                        .aspectRatio(aspect, contentMode: .fit)
-                        .background(Color.black.opacity(0.85))
-                    if videoURL != nil {
-                        Image(systemName: "play.circle.fill")
-                            .font(.system(size: 46))
-                            .foregroundStyle(.white)
-                            .shadow(radius: 4)
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    guard let videoURL else { return }
-                    let p = AVPlayer(url: videoURL)
-                    player = p
-                    p.play()
-                }
-            }
-        }
     }
 }
 
@@ -328,6 +271,7 @@ struct ThreadPage: View {
     @State private var pollInfo: Tieba_PollInfo?
     /// 全帖点赞状态（PbPage 响应的 thread.agree，Android BottomBar 同源）
     @State private var threadAgree: Tieba_Agree?
+    @State private var topicVideo: TiebaVideoDescriptor?
     /// 指定楼层回复（楼层 contextMenu「回复」）
     @State private var replyToFloor: Tieba_Post?
     /// 回复完成后滚动锚点
@@ -363,7 +307,7 @@ struct ThreadPage: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if showsReplyControls {
-                    replyBar
+                    PageReplyTransitionSurface { replyBar }
                 }
             }
             .toolbar {
@@ -584,8 +528,8 @@ struct ThreadPage: View {
             .accessibilityIdentifier("dock.reply")
             LikeButton(threadId: threadID,
                        postId: Int64(bitPattern: posts.first(where: { $0.floor == 1 })?.id ?? 0),
-                       isLiked: threadAgree?.hasAgree_p == 1,
-                       count: threadAgree?.agreeNum ?? 0, floating: true, toolbar: true)
+                       isLiked: threadAgree.map { $0.hasAgree_p == 1 } ?? preview?.hasAgreed ?? false,
+                       count: threadAgree?.agreeNum ?? preview?.agreeNum ?? 0, floating: true, toolbar: true)
                 .padding(.horizontal, 8)
                 .modifier(ThreadReplySurface())
                 .accessibilityIdentifier("dock.agree")
@@ -934,6 +878,7 @@ struct ThreadPage: View {
                 if !data.forum.avatar.isEmpty { forumAvatar = data.forum.avatar }
                 ForumAvatarCache.shared.remember(name: displayForumName, avatar: forumAvatar)
                 threadAgree = data.thread.agree
+                topicVideo = TiebaVideoDescriptor.thread(data.thread)
                 resolvedTitle = data.thread.title
                 threadAuthorID = data.thread.author.id != 0 ? data.thread.author.id : data.thread.authorID
                 if resolvedForumId == 0 {
@@ -1065,6 +1010,10 @@ struct ThreadPage: View {
                 .foregroundStyle(.secondary)
                 .accessibilityLabel(floor > 0 ? "\(floor)楼更多操作" : "回复更多操作")
             }
+            if floor == 1, !immersive, let topicVideo,
+               !TiebaVideoDescriptor.hasInlineVideo(in: post.content, fallback: topicVideo) {
+                NativeVideoCard(video: topicVideo)
+            }
             // 图片点击进查看器：手势挂在每张图片自身（Android PbContentRender 对齐），
             // 不再用整层透明 overlay（会拦截文字点击且与渲染条件不一致）
             PbContentView(contents: post.content, hideImages: immersive,
@@ -1072,7 +1021,8 @@ struct ThreadPage: View {
                               guard !immersive else { return }
                               photoTransition.begin(at: PhotoSourceID(postID: post.id, index: index))
                               openPhoto(urls, index)
-                          }, photoPostID: post.id, photoTransition: photoTransition)
+                          }, photoPostID: post.id, photoTransition: photoTransition,
+                          videoFallback: floor == 1 ? topicVideo : nil)
             if !immersive {
                 // 楼中楼预览（对齐 Android ThreadPage.kt:2305：sub_post_number>0 时楼层内直接渲染子回复）
                 let subs = post.subPostList.subPostList.map { sub in
