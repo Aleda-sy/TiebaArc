@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Each native tab owns an independent navigation history. Details inherit that stack.
 @MainActor
@@ -7,14 +8,16 @@ struct RootView: View {
     @Bindable private var prefs = AppPreferences.shared
     @Environment(\.colorScheme) private var systemColorScheme
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     private let notifyBadge = NotifyBadge.shared
     @State private var selectedTab = 0
-    @State private var explorePath = NavigationPath()
-    @State private var forumsPath = NavigationPath()
-    @State private var notificationsPath = NavigationPath()
-    @State private var profilePath = NavigationPath()
+    @State private var explorePath: [AppRoute] = []
+    @State private var forumsPath: [AppRoute] = []
+    @State private var notificationsPath: [AppRoute] = []
+    @State private var profilePath: [AppRoute] = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var photoRoute: ExternalRoute?
+    @State private var bottomDock = BottomDockState()
 
     struct ExternalRoute: Identifiable {
         let id = UUID()
@@ -58,6 +61,13 @@ struct RootView: View {
 
     var body: some View {
         nativeTabs
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if horizontalSizeClass == .compact {
+                BottomDock(mode: dockMode, thread: bottomDock.controls(tab: selectedTab, route: activeRoute),
+                           selection: $selectedTab, hideExplore: prefs.hideExplore,
+                           badge: notifyBadge.count, suppressed: bottomDock.isSuppressed(tab: selectedTab))
+            }
+        }
         // 强制导航栏玻璃材质跟随应用内主题（修复 iOS 26 滚动后胶囊变浅色不跟随深色）
         .toolbarColorScheme(usesDarkTheme ? .dark : .light, for: .navigationBar)
         .tint(tintColor)
@@ -67,10 +77,18 @@ struct RootView: View {
             if hidden && selectedTab == 0 { selectedTab = 1 }
         }
         .onChange(of: appState.account?.uid) { _, _ in
-            explorePath = NavigationPath()
-            forumsPath = NavigationPath()
-            notificationsPath = NavigationPath()
-            profilePath = NavigationPath()
+            explorePath = []
+            forumsPath = []
+            notificationsPath = []
+            profilePath = []
+            bottomDock.reset()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { notification in
+            let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+            bottomDock.keyboardVisible = (frame?.height ?? 0) > 1
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            bottomDock.keyboardVisible = false
         }
         // 剪贴板链接「打开」的真实跳转（对齐 Android 深链：/p/{tid} → 帖子，/f?kw= → 吧）
         .modifier(ClipBoardLinkDialog(
@@ -109,6 +127,7 @@ struct RootView: View {
             }
             .tint(tintColor)
         }
+        .dockModal(isPresented: photoRoute != nil)
         // 深链（Android tblite:// scheme 对齐）：tblite://thread/{tid}、tblite://forum/{kw}
         .onOpenURL { url in
             if let destination = TiebaLinkParser.parse(url: url) {
@@ -145,6 +164,7 @@ struct RootView: View {
                 }
             }
         }
+        .environment(\.bottomDock, bottomDock)
     }
 
     @ViewBuilder
@@ -157,14 +177,18 @@ struct RootView: View {
             TabView(selection: $selectedTab) {
                 if !prefs.hideExplore {
                     ExploreView(path: $explorePath)
+                        .environment(\.bottomDockTab, 0)
                         .tabItem { Label("发现", systemImage: "safari") }.tag(0)
                 }
                 HomeFeedPage(path: $forumsPath)
+                    .environment(\.bottomDockTab, 1)
                     .tabItem { Label("进吧", systemImage: "square.grid.2x2") }.tag(1)
                 NotificationsView(path: $notificationsPath)
+                    .environment(\.bottomDockTab, 2)
                     .tabItem { Label("通知", systemImage: "bell") }.tag(2)
                     .badge(notifyBadge.count)
                 ProfileView(path: $profilePath)
+                    .environment(\.bottomDockTab, 3)
                     .tabItem { Label("我的", systemImage: "person.crop.circle") }.tag(3)
             }
         }
@@ -174,14 +198,35 @@ struct RootView: View {
     private var adaptiveTabs: some View {
         TabView(selection: $selectedTab) {
             if !prefs.hideExplore {
-                Tab("发现", systemImage: "safari", value: 0) { ExploreView(path: $explorePath) }
+                Tab("发现", systemImage: "safari", value: 0) {
+                    ExploreView(path: $explorePath).environment(\.bottomDockTab, 0)
+                }
             }
-            Tab("进吧", systemImage: "square.grid.2x2", value: 1) { HomeFeedPage(path: $forumsPath) }
-            Tab("通知", systemImage: "bell", value: 2) { NotificationsView(path: $notificationsPath) }
+            Tab("进吧", systemImage: "square.grid.2x2", value: 1) {
+                HomeFeedPage(path: $forumsPath).environment(\.bottomDockTab, 1)
+            }
+            Tab("通知", systemImage: "bell", value: 2) {
+                NotificationsView(path: $notificationsPath).environment(\.bottomDockTab, 2)
+            }
                 .badge(notifyBadge.count)
-            Tab("我的", systemImage: "person.crop.circle", value: 3) { ProfileView(path: $profilePath) }
+            Tab("我的", systemImage: "person.crop.circle", value: 3) {
+                ProfileView(path: $profilePath).environment(\.bottomDockTab, 3)
+            }
         }
         .tabViewStyle(.sidebarAdaptable)
+    }
+
+    private var activeRoute: AppRoute? {
+        switch selectedTab {
+        case 0: explorePath.last
+        case 1: forumsPath.last
+        case 2: notificationsPath.last
+        default: profilePath.last
+        }
+    }
+
+    private var dockMode: BottomDockMode {
+        bottomDock.mode(tab: selectedTab, route: activeRoute, safeMode: prefs.safeMode)
     }
 
     private func open(_ route: AppRoute) {

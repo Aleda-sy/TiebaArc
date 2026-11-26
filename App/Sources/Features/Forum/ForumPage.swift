@@ -337,19 +337,29 @@ private struct ForumHeaderOffsetKey: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
+private struct ForumHeaderHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
 private struct ForumScrollObserver: ViewModifier {
     let onOffset: (CGFloat) -> Void
+    var onDistance: (CGFloat) -> Void = { _ in }
 
     @ViewBuilder
     func body(content: Content) -> some View {
         if #available(iOS 18, *) {
             content.onScrollGeometryChange(for: CGFloat.self) { geometry in
-                min(-48, max(-112, -(geometry.contentOffset.y + geometry.contentInsets.top)))
+                geometry.contentOffset.y + geometry.contentInsets.top
             } action: { _, offset in
-                onOffset(offset)
+                onOffset(-offset)
+                onDistance(offset)
             }
         } else {
-            content.onPreferenceChange(ForumHeaderOffsetKey.self, perform: onOffset)
+            content.onPreferenceChange(ForumHeaderOffsetKey.self) { offset in
+                onOffset(offset)
+                onDistance(-offset)
+            }
         }
     }
 }
@@ -402,20 +412,26 @@ private struct ForumThreadFeed<Header: View, Filters: View>: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppState.self) private var appState
+    @State private var scrollDistance: CGFloat = 0
+    @State private var headerHeight: CGFloat = 0
 
     private var identity: ForumFeedIdentity {
         ForumFeedIdentity(accountUID: appState.account?.uid ?? "", isGood: isGood, sort: sort)
     }
 
-    private enum ScrollAnchor { static var top: String { "forum-feed-top" } }
+    private enum ScrollAnchor { static var filters: String { "forum-feed-filters" } }
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    Color.clear.frame(height: 0).id(ScrollAnchor.top)
                     header()
-                    filters()
+                        .background {
+                            GeometryReader { geometry in
+                                Color.clear.preference(key: ForumHeaderHeightKey.self, value: geometry.size.height)
+                            }
+                        }
+                    filters().id(ScrollAnchor.filters)
                     feedContent
                 }
                 .background {
@@ -425,24 +441,20 @@ private struct ForumThreadFeed<Header: View, Filters: View>: View {
                     }
                 }
             }
-            // A new query gets a fresh native offset before its shorter cached feed is laid out.
-            .id(identity)
             .background(Color(.systemBackground))
             .coordinateSpace(name: "forum-scroll")
             .scrollBounceBehavior(.always, axes: .vertical)
             .floatingScrollEdge(.vertical)
             .refreshable { await load(refresh: true) }
-            .modifier(ForumScrollObserver(onOffset: onHeaderOffset))
+            .onPreferenceChange(ForumHeaderHeightKey.self) { headerHeight = $0 }
+            .modifier(ForumScrollObserver(onOffset: onHeaderOffset, onDistance: { scrollDistance = $0 }))
             .task(id: identity) {
                 state.prepare(accountUID: identity.accountUID)
-                var transaction = Transaction()
-                transaction.disablesAnimations = true
-                withTransaction(transaction) { proxy.scrollTo(ScrollAnchor.top, anchor: .top) }
-                onHeaderOffset(0)
-                // ScrollViewReader needs the new lazy tree to register its top anchor.
-                await Task.yield()
-                guard !Task.isCancelled else { return }
-                withTransaction(transaction) { proxy.scrollTo(ScrollAnchor.top, anchor: .top) }
+                // Clicking a visible segment keeps the header exactly where it was.
+                // A toolbar sort change from deep in the list anchors only to the filters.
+                if headerHeight > 0, scrollDistance > headerHeight + 44 {
+                    proxy.scrollTo(ScrollAnchor.filters, anchor: .top)
+                }
                 if state.cursor.query != sort { await load(refresh: true) }
             }
         }
@@ -479,7 +491,6 @@ private struct ForumThreadFeed<Header: View, Filters: View>: View {
             }
             if !state.snapshot.pinned.isEmpty { pinnedThreads }
             ThreadListView(threads: state.snapshot.regular, currentForumName: forumName)
-                .adaptiveReadingWidth()
             if !state.isLoading, let next = state.cursor.nextPage(for: sort) {
                 if state.paginationError != nil {
                     Button("加载下一页失败，重试") { Task { await load(refresh: false) } }

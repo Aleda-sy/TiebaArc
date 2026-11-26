@@ -9,7 +9,7 @@ struct ExploreView: View {
     @State private var showOpenLink = false
     @State private var recommended = RecommendFeedState()
     @State private var following = ConcernFeedState()
-    @Binding var path: NavigationPath
+    @Binding var path: [AppRoute]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     enum SubTab: String, CaseIterable, Hashable {
@@ -25,7 +25,6 @@ struct ExploreView: View {
                 case .concern: ConcernFeedView(state: following)
                 }
             }
-            .animation(CommunityDesign.animation(reduceMotion: reduceMotion), value: subTab)
             .background(CommunityDesign.readingBackground)
             .navigationTitle("发现")
             .navigationBarTitleDisplayMode(.inline)
@@ -71,6 +70,7 @@ struct ExploreView: View {
             }
             .tiebaNavigationDestinations(path: $path)
             .sheet(isPresented: $showOpenLink) { OpenLinkSheet { path.append($0) } }
+            .dockModal(isPresented: showOpenLink)
         }
     }
 }
@@ -475,6 +475,8 @@ struct RouteView: View {
             ForumSearchPostPage(forumName: name)
         case .settings:
             SettingsView()
+        case .settingsPage(let page):
+            SettingsDestination(route: page)
         case .following(let uid, let isFollow):
             FollowListView(isFollow: isFollow, uid: uid)
         case .userForums(let uid):
@@ -494,6 +496,6 @@ struct RouteView: View {
                             forumName: name, title: "\(floor)楼的回复")
         }
         }
-        .pushedNavigationChrome()
+        .pushedNavigationChrome(hidesDock: !route.isThread)
     }
 }

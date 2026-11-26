@@ -9,7 +9,19 @@ final class AppPreferences {
     static let shared = AppPreferences()
 
     // 持久化设施不是视图状态；不可变引用不参与 Observation。
-    private let d = UserDefaults.standard
+    private let d: UserDefaults = {
+        #if DEBUG
+        if P34ScenarioURLProtocol.enabled {
+            // Offline UI acceptance must never change a real account's preferences.
+            let name = "com.tieba.ioslite.offline-acceptance"
+            let defaults = UserDefaults(suiteName: name)!
+            defaults.removePersistentDomain(forName: name)
+            defaults.register(defaults: ["safeMode": false])
+            return defaults
+        }
+        #endif
+        return .standard
+    }()
 
     // MARK: - 主题
     var theme: String { didSet { d.set(theme, forKey: "theme") } }

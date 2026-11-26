@@ -95,12 +95,12 @@ struct ConcernPage: View {
 
 @MainActor
 struct HomeFeedPage: View {
-    private let suppliedPath: Binding<NavigationPath>?
+    private let suppliedPath: Binding<[AppRoute]>?
     var ownsNavigationStack: Bool
     @Environment(AppState.self) private var appState
     @Environment(\.openTiebaRoute) private var openRoute
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @State private var localPath = NavigationPath()
+    @State private var localPath: [AppRoute] = []
     @State private var navigationGate = ForumNavigationGate()
     @State private var likeForums: [Tieba_ForumRecommend_LikeForum] = []
     @State private var sortedForums: [Tieba_ForumRecommend_LikeForum] = []
@@ -113,12 +113,12 @@ struct HomeFeedPage: View {
     @State private var requests = RequestGeneration()
     @Bindable private var prefs = AppPreferences.shared
 
-    init(path: Binding<NavigationPath>? = nil, ownsNavigationStack: Bool = true) {
+    init(path: Binding<[AppRoute]>? = nil, ownsNavigationStack: Bool = true) {
         suppliedPath = path
         self.ownsNavigationStack = ownsNavigationStack
     }
 
-    private var navigationPath: Binding<NavigationPath> { suppliedPath ?? $localPath }
+    private var navigationPath: Binding<[AppRoute]> { suppliedPath ?? $localPath }
     private var currentUID: String { appState.account?.uid ?? "" }
 
     private var visibleSnapshot: ForumTabSnapshot {
@@ -238,6 +238,7 @@ struct HomeFeedPage: View {
         }) {
             SignSettingsSheet()
         }
+        .dockModal(isPresented: showSignSettings)
         .onAppear { navigationGate.reset() }
         .task(id: currentUID) {
             await load(restoringCache: true)

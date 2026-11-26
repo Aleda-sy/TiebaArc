@@ -107,7 +107,8 @@ enum P34Scenario {
         return value
     }
 
-    static func thread(id: Int64, forumID: Int64, title: String, pictures: Bool = false) -> Tieba_ThreadInfo {
+    static func thread(id: Int64, forumID: Int64, title: String, pictures: Bool = false,
+                       previewImageCount: Int = 3) -> Tieba_ThreadInfo {
         var value = Tieba_ThreadInfo()
         value.id = id
         value.threadID = id
@@ -122,12 +123,14 @@ enum P34Scenario {
         value.replyNum = 8
         value.viewNum = 240
         value.agreeNum = 34
+        value.agree.agreeNum = 34
+        value.agree.hasAgree_p = 0
         value.createTime = Int32(fixedTime)
         value.lastTimeInt = Int32(fixedTime)
         value.firstPostID = id + 10_000
         value.richAbstract = [text("这是可以真实点击的 P34 验收帖子，支持进吧、个人页、图片和返回。")]
         if pictures {
-            value.media = (1...3).map { index in
+            value.media = (1...max(1, min(3, previewImageCount))).map { index in
                 let content = picture(index)
                 var media = Tieba_Media()
                 media.type = 3
@@ -140,18 +143,25 @@ enum P34Scenario {
                 return media
             }
         }
-        P34ScenarioURLProtocol.remember(value)
-        return value
+        return P34ScenarioURLProtocol.remember(value)
     }
 }
 
 final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
+    struct RequestDiagnostic: Sendable, Equatable {
+        let path: String
+        let parameters: [String: String]
+    }
+
     private struct State {
         var enabled = ProcessInfo.processInfo.arguments.contains("-p34Scenario")
         var counts: [String: Int] = [:]
         var threads: [Int64: Tieba_ThreadInfo] = [:]
+        var agreedPosts: [Int64: Bool] = [:]
+        var diagnostics: [RequestDiagnostic] = []
     }
     private static let state = OSAllocatedUnfairLock(initialState: State())
+    private static let logger = Logger(subsystem: "com.tieba.ioslite", category: "P35Scenario")
 
     static var enabled: Bool {
         get { state.withLock { $0.enabled } }
@@ -159,8 +169,33 @@ final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
     }
 
     static var requestCounts: [String: Int] { state.withLock { $0.counts } }
+    static var requestDiagnostics: [RequestDiagnostic] { state.withLock { $0.diagnostics } }
 
-    static func remember(_ thread: Tieba_ThreadInfo) { state.withLock { $0.threads[thread.id] = thread } }
+    static func remember(_ thread: Tieba_ThreadInfo) -> Tieba_ThreadInfo {
+        state.withLock {
+            var thread = thread
+            let liked = $0.agreedPosts[thread.firstPostID] == true
+            thread.agreeNum = 34 + (liked ? 1 : 0)
+            thread.agree.agreeNum = Int64(thread.agreeNum)
+            thread.agree.hasAgree_p = liked ? 1 : 0
+            $0.threads[thread.id] = thread
+            return thread
+        }
+    }
+
+    /// Intentionally records only explicitly allowed, non-credential request fields.
+    private static func recordRequest(_ path: String, parameters: [String: String]) {
+        let allowed: Set<String> = ["tid", "pid", "r", "lz", "pn", "rn", "sort_type", "is_good",
+                                    "post_id", "thread_id", "agree_type", "obj_type", "op_type", "_client_version"]
+        let parameters = parameters.filter { allowed.contains($0.key) }
+        let diagnostic = RequestDiagnostic(path: path, parameters: parameters)
+        state.withLock {
+            $0.diagnostics.append(diagnostic)
+            if $0.diagnostics.count > 128 { $0.diagnostics.removeFirst($0.diagnostics.count - 128) }
+        }
+        let details = parameters.keys.sorted().map { "\($0)=\(parameters[$0] ?? "")" }.joined(separator: " ")
+        logger.notice("P35 fixture \(path, privacy: .public) \(details, privacy: .public)")
+    }
 
     private static func nextRequest(_ path: String) -> Int {
         state.withLock {
@@ -217,10 +252,12 @@ final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
         if ProcessInfo.processInfo.arguments.contains("-p34ScenarioOffline") {
             throw URLError(.notConnectedToInternet)
         }
-        let payload = multipartPayload(request)
+        let body = requestBody(request)
+        let payload = multipartPayload(body)
         switch path {
         case "/c/f/excellent/personalized":
             let input = try? Tieba_PersonalizedRequest(serializedBytes: payload)
+            recordRequest(path, parameters: ["pn": "\(input?.data.pn ?? 1)"])
             var response = Tieba_PersonalizedResponse()
             if (input?.data.pn ?? 1) <= 2 {
                 let batch = min(count, 2)
@@ -228,7 +265,7 @@ final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
                     let fid = P34Scenario.primaryForumID + Int64(index % 4)
                     return P34Scenario.thread(id: fid * 100_000 + Int64(batch * 100 + index), forumID: fid,
                                               title: "第\(batch)批推荐 · \(P34Scenario.forumName(id: fid)) · \(index + 1)",
-                                              pictures: index % 3 == 0)
+                                              pictures: index % 3 == 0, previewImageCount: index == 0 ? 1 : 3)
                 }
             } else { response.data = .init() }
             return try proto(response)
@@ -270,6 +307,7 @@ final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
             return try proto(response)
         case "/c/f/frs/page": return try forumPage(payload)
         case "/c/f/pb/page": return try postPage(payload)
+        case "/c/c/agree/opAgree": return try agree(formParameters(body))
         case "/c/u/user/profile":
             if count == 1 && ProcessInfo.processInfo.arguments.contains("-p34ScenarioFailProfileOnce") { throw unavailable(path) }
             let input = try? Tieba_Profile_ProfileRequest(serializedBytes: payload)
@@ -378,6 +416,8 @@ final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
         let fid = P34Scenario.forumID(named: name)
         let good = input?.data.isGood == 1
         let pn = input?.data.pn ?? 1
+        recordRequest("/c/f/frs/page", parameters: ["pn": "\(pn)", "sort_type": "\(input?.data.sortType ?? 0)",
+                                                   "is_good": good ? "1" : "0"])
         var response = Tieba_FrsPage_FrsPageResponse()
         response.data.user = P34Scenario.user()
         response.data.forum.id = fid
@@ -405,7 +445,8 @@ final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
         response.data.page.totalCount = good ? 3 : 18
         response.data.threadList = (0..<(good ? 3 : 18)).map { index in
             var thread = P34Scenario.thread(id: fid * 100_000 + (good ? 1000 : 0) + Int64(index + 1), forumID: fid,
-                                            title: "\(good ? "精华" : "最新") · \(name) · 第\(index + 1)帖", pictures: index % 4 == 0)
+                                            title: "\(good ? "精华" : "最新") · \(name) · 第\(index + 1)帖", pictures: index % 4 == 0,
+                                            previewImageCount: index == 4 ? 1 : 3)
             thread.isGood = good ? 1 : 0
             thread.isTop = !good && index == 0 ? 1 : 0
             return thread
@@ -416,11 +457,17 @@ final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
     private static func postPage(_ payload: Data) throws -> Response {
         let input = try? Tieba_PbPage_PbPageRequest(serializedBytes: payload)
         let id = input?.data.kz ?? P34Scenario.primaryThreadID
+        let order = input?.data.r ?? 0
+        let onlyAuthor = input?.data.lz == 1
+        recordRequest("/c/f/pb/page", parameters: ["tid": "\(id)", "pid": "\(input?.data.pid ?? 0)",
+                                                  "r": "\(order)", "lz": onlyAuthor ? "1" : "0",
+                                                  "pn": "\(input?.data.pn ?? 0)", "rn": "\(input?.data.rn ?? 0)"])
         let cached = state.withLock { $0.threads[id] }
         let thread = cached ?? P34Scenario.thread(id: id, forumID: 3401, title: "P34 图片与导航验收帖", pictures: true)
         var response = Tieba_PbPage_PbPageResponse()
         response.data.user = P34Scenario.user()
         response.data.thread = thread
+        response.data.sortType = order
         response.data.forum.id = thread.forumID
         response.data.forum.name = thread.forumName
         response.data.forum.avatar = P34Scenario.imageURL("forum")
@@ -428,21 +475,66 @@ final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
         response.data.page.currentPage = 1
         response.data.page.totalPage = 1
         response.data.page.hasMore_p = 0
-        response.data.postList = (0..<8).map { index in
+        let postLikes = state.withLock { $0.agreedPosts }
+        let counts: [Int64] = [34, 8, 120, 3, 68, 250, 1, 40]
+        let allPosts = (0..<8).map { index in
             var post = Tieba_Post()
             post.id = UInt64(thread.firstPostID + Int64(index))
             post.tid = thread.id
             post.floor = UInt32(index + 1)
             post.time = P34Scenario.fixedTime + UInt32(index * 60)
-            post.author = P34Scenario.user(id: index == 0 ? 340034 : 340035 + Int64(index % 2))
+            post.author = P34Scenario.user(id: index == 0 || index == 4 ? 340034 : 340035 + Int64(index % 2))
             post.authorID = post.author.id
+            let liked = postLikes[Int64(bitPattern: post.id)] == true
+            post.agree.hasAgree_p = liked ? 1 : 0
+            post.agree.agreeNum = counts[index] + (liked ? 1 : 0)
             post.content = [P34Scenario.text(index == 0
                 ? "三张明确不同的验收图片：横图、竖图、方图。可点图、缩放、左右滑动，关闭后返回同一楼层。"
-                : "第\(index + 1)楼：点击头像进入个人页，点击顶部吧名继续进吧。")]
+                : "第\(index + 1)楼\(index == 4 ? "（楼主回复）" : "")：本楼初始 \(counts[index]) 赞，可切换正序、倒序、热门和只看楼主。")]
             if index == 0 { post.content += (1...3).map(P34Scenario.picture) }
             return post
         }
+        // Descending/hot deliberately omit the main post from postList. The real
+        // firstFloorPost field exercises first-floor pinning independently of order.
+        response.data.firstFloorPost = allPosts[0]
+        let filtered = allPosts.filter { !onlyAuthor || $0.authorID == thread.authorID }
+        switch order {
+        case 1:
+            response.data.postList = filtered.filter { $0.floor != 1 }.sorted { $0.floor > $1.floor }
+        case 2:
+            response.data.postList = filtered.filter { $0.floor != 1 }.sorted {
+                if $0.agree.agreeNum == $1.agree.agreeNum { return $0.floor < $1.floor }
+                return $0.agree.agreeNum > $1.agree.agreeNum
+            }
+        default:
+            response.data.postList = filtered.sorted { $0.floor < $1.floor }
+        }
+        response.data.page.totalCount = Int32(filtered.count)
         return try proto(response)
+    }
+
+    private static func agree(_ form: [String: String]) throws -> Response {
+        recordRequest("/c/c/agree/opAgree", parameters: form)
+        guard let tid = Int64(form["thread_id"] ?? ""), tid > 0,
+              let pid = Int64(form["post_id"] ?? ""), pid > 0,
+              form["agree_type"] == "2", form["obj_type"] == "3",
+              let operation = Int(form["op_type"] ?? ""), (0...1).contains(operation) else {
+            return try json(["error_code": "400", "error_msg": "P35 离线点赞参数不匹配"])
+        }
+        guard !ProcessInfo.processInfo.arguments.contains("-p35AgreeFail") else {
+            return try json(["error_code": "1", "error_msg": "P35 离线点赞失败，用于验证回滚"])
+        }
+        state.withLock {
+            let liked = operation == 0
+            $0.agreedPosts[pid] = liked
+            if var thread = $0.threads[tid], thread.firstPostID == pid {
+                thread.agreeNum = 34 + (liked ? 1 : 0)
+                thread.agree.agreeNum = Int64(thread.agreeNum)
+                thread.agree.hasAgree_p = liked ? 1 : 0
+                $0.threads[tid] = thread
+            }
+        }
+        return try json(["error_code": "0", "error_msg": ""])
     }
 
     private static func userPosts() -> [Tieba_PostInfoList] {
@@ -494,7 +586,7 @@ final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
                          "page": ["current_page": 0, "has_more": 0], "message": ["replyme": 7, "atme": 7, "fans": 0]])
     }
 
-    private static func multipartPayload(_ request: URLRequest) -> Data {
+    private static func requestBody(_ request: URLRequest) -> Data {
         var body = request.httpBody ?? Data()
         if body.isEmpty, let stream = request.httpBodyStream {
             stream.open()
@@ -507,6 +599,18 @@ final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
                 body.append(buffer, count: count)
             }
         }
+        return body
+    }
+
+    private static func formParameters(_ body: Data) -> [String: String] {
+        guard let text = String(data: body, encoding: .utf8) else { return [:] }
+        var components = URLComponents()
+        components.percentEncodedQuery = text.replacingOccurrences(of: "+", with: "%20")
+        return Dictionary((components.queryItems ?? []).map { ($0.name, $0.value ?? "") },
+                          uniquingKeysWith: { _, latest in latest })
+    }
+
+    private static func multipartPayload(_ body: Data) -> Data {
         let marker = Data("name=\"data\"; filename=\"file\"\r\n\r\n".utf8)
         guard let start = body.range(of: marker)?.upperBound else { return Data() }
         let suffix = Data("\r\n--\(ProtobufEnvelope.boundary)".utf8)

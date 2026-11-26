@@ -12,10 +12,11 @@ enum SettingsRoute: Hashable {
     case changeUsername
 }
 
-extension View {
-    func settingsNavigationDestinations() -> some View {
-        navigationDestination(for: SettingsRoute.self) { route in
-            Group {
+struct SettingsDestination: View {
+    let route: SettingsRoute
+
+    var body: some View {
+        Group {
             switch route {
             case .account:
                 AccountManageView()
@@ -35,8 +36,6 @@ extension View {
                 WebViewPage(url: URL(string:
                     "https://wappass.baidu.com/static/manage-chunk/change-username.html#/showUsername")!)
             }
-            }
-            .pushedNavigationChrome()
         }
     }
 }

@@ -92,6 +92,7 @@ struct SearchPage: View {
         .task(id: suggestionQuery) { await loadSuggestions() }
         .onAppear { history = SearchStore.all() }
         .sheet(isPresented: $showOpenLink) { OpenLinkSheet(onOpen: openRoute) }
+        .dockModal(isPresented: showOpenLink)
     }
 
     private var searchBar: some View {

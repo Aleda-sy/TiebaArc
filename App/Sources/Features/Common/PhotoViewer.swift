@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 struct NativePhotoViewer: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var gallery: PhotoGallerySnapshot
     @State private var controlsVisible = true
     @State private var exporting = false
@@ -19,7 +20,7 @@ struct NativePhotoViewer: View {
     private let onClose: (() -> Void)?
     private let onPagerReady: (PhotoPagerController) -> Void
     private let onDismissPan: (UIPanGestureRecognizer) -> Void
-    @State private var interactionActive = false
+    @State private var dismissalActive = false
 
     init(initialItems: [PicViewItem], initialIndex: Int, context: PicPageContext? = nil,
          onSelection: @escaping (String) -> Void = { _ in },
@@ -45,7 +46,7 @@ struct NativePhotoViewer: View {
                                      withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
                                          controlsVisible.toggle()
                                      }
-                                 }, onInteraction: { interactionActive = $0 })
+                                 }, onDismissInteraction: { dismissalActive = $0 })
                     .ignoresSafeArea()
                     .accessibilityIdentifier("photo.gallery")
             } else {
@@ -53,9 +54,10 @@ struct NativePhotoViewer: View {
             }
             if controlsVisible || gallery.items.isEmpty {
                 controls
-                    .padding(.horizontal, 16).padding(.top, 8)
-                    .opacity(interactionActive ? 0 : 1)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: interactionActive)
+                    .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 12)
+                    .opacity(dismissalActive ? 0 : 1)
+                    .allowsHitTesting(!dismissalActive)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: dismissalActive)
                     .transition(.opacity)
             }
         }
@@ -83,36 +85,47 @@ struct NativePhotoViewer: View {
     }
 
     private var controls: some View {
-        FloatingControlGroup(spacing: 16) {
-            HStack(spacing: 16) {
-                Button { if let onClose { onClose() } else { dismiss() } } label: {
-                    Image(systemName: "xmark").font(.body.weight(.semibold)).frame(width: 44, height: 44)
+        VStack(spacing: 0) {
+            FloatingControlGroup(spacing: 16) {
+                HStack(spacing: 16) {
+                    Button { if let onClose { onClose() } else { dismiss() } } label: {
+                        Image(systemName: "xmark").font(.body.weight(.semibold)).frame(width: 44, height: 44)
+                    }
+                    .floatingButtonStyle()
+                    .accessibilityLabel("关闭看图器")
+                    .accessibilityIdentifier("photo.close")
+                    Spacer()
+                    if horizontalSizeClass != .regular {
+                        positionIndicator
+                        Spacer()
+                    }
+                    Menu {
+                        Button { export(save: true) } label: { Label("保存图片", systemImage: "square.and.arrow.down") }
+                        Button { export(save: false) } label: { Label("分享图片", systemImage: "square.and.arrow.up") }
+                    } label: {
+                        Group {
+                            if exporting { ProgressView() }
+                            else { Image(systemName: "ellipsis").font(.body.weight(.semibold)) }
+                        }.frame(width: 44, height: 44)
+                    }
+                    .floatingButtonStyle()
+                    .disabled(exporting || gallery.selected == nil)
+                    .accessibilityLabel("图片操作")
                 }
-                .floatingButtonStyle()
-                .accessibilityLabel("关闭看图器")
-                .accessibilityIdentifier("photo.close")
-                Spacer()
-                Text(gallery.items.isEmpty ? "0 / 0" : "\(gallery.index + 1) / \(gallery.items.count)")
-                    .font(.subheadline.weight(.medium)).monospacedDigit()
-                    .padding(.horizontal, 14).frame(height: 36)
-                    .glassSurface(in: Capsule())
-                    .accessibilityIdentifier("photo.position")
-                Spacer()
-                Menu {
-                    Button { export(save: true) } label: { Label("保存图片", systemImage: "square.and.arrow.down") }
-                    Button { export(save: false) } label: { Label("分享图片", systemImage: "square.and.arrow.up") }
-                } label: {
-                    Group {
-                        if exporting { ProgressView() }
-                        else { Image(systemName: "ellipsis").font(.body.weight(.semibold)) }
-                    }.frame(width: 44, height: 44)
-                }
-                .floatingButtonStyle()
-                .disabled(exporting || gallery.selected == nil)
-                .accessibilityLabel("图片操作")
             }
+            Spacer(minLength: 0)
+            if horizontalSizeClass == .regular { positionIndicator }
         }
         .foregroundStyle(.primary)
+    }
+
+    private var positionIndicator: some View {
+        Text(gallery.items.isEmpty ? "0 / 0" : "\(gallery.index + 1) / \(gallery.items.count)")
+            .font(.subheadline.weight(.medium)).monospacedDigit()
+            .padding(.horizontal, 14).frame(height: 36)
+            .glassSurface(in: Capsule())
+            .allowsHitTesting(false)
+            .accessibilityIdentifier("photo.position")
     }
 
     private func export(save: Bool) {
@@ -174,7 +187,7 @@ private struct NativePhotoPager: UIViewControllerRepresentable {
     let onDismissPan: (UIPanGestureRecognizer) -> Void
     let onSelect: (Int) -> Void
     let onTap: () -> Void
-    let onInteraction: (Bool) -> Void
+    let onDismissInteraction: (Bool) -> Void
 
     func makeUIViewController(context: Context) -> PhotoPagerController {
         let controller = PhotoPagerController(transitionStyle: .scroll, navigationOrientation: .horizontal)
@@ -187,7 +200,7 @@ private struct NativePhotoPager: UIViewControllerRepresentable {
         controller.onTap = onTap
         controller.reduceMotion = reduceMotion
         controller.onDismissPan = onDismissPan
-        controller.onInteraction = onInteraction
+        controller.onDismissInteraction = onDismissInteraction
         controller.update(items: items, index: index)
         onReady(controller)
     }
@@ -200,7 +213,7 @@ final class PhotoPagerController: UIPageViewController, UIPageViewControllerData
     var onTap: () -> Void = {}
     var onDismissPan: (UIPanGestureRecognizer) -> Void = { _ in }
     var reduceMotion = false
-    var onInteraction: (Bool) -> Void = { _ in }
+    var onDismissInteraction: (Bool) -> Void = { _ in }
     private var items: [PicViewItem] = []
     private var selectedIndex = 0
     private var pages: [Int: ZoomPhotoController] = [:]
@@ -216,6 +229,10 @@ final class PhotoPagerController: UIPageViewController, UIPageViewControllerData
         dismissPan.delegate = self
         dismissPan.maximumNumberOfTouches = 1
         view.addGestureRecognizer(dismissPan)
+        // Resolve dismissal direction before the page container claims a diagonal drag.
+        for scrollView in view.subviews.compactMap({ $0 as? UIScrollView }) {
+            scrollView.panGestureRecognizer.require(toFail: dismissPan)
+        }
         if !items.isEmpty { setViewControllers([page(at: selectedIndex)], direction: .forward, animated: false) }
     }
 
@@ -236,7 +253,6 @@ final class PhotoPagerController: UIPageViewController, UIPageViewControllerData
         if let cached = pages[index] { return cached }
         let page = ZoomPhotoController(item: items[index], index: index)
         page.onTap = { [weak self] in self?.onTap() }
-        page.onInteraction = { [weak self] active in self?.onInteraction(active) }
         page.loadViewIfNeeded()
         page.scrollView.panGestureRecognizer.require(toFail: dismissPan)
         pages[index] = page
@@ -262,13 +278,11 @@ final class PhotoPagerController: UIPageViewController, UIPageViewControllerData
     func pageViewController(_ pageViewController: UIPageViewController,
                             willTransitionTo pendingViewControllers: [UIViewController]) {
         transitioning = true
-        onInteraction(true)
     }
 
     func pageViewController(_ pageViewController: UIPageViewController, didFinishAnimating finished: Bool,
                             previousViewControllers: [UIViewController], transitionCompleted completed: Bool) {
         transitioning = false
-        onInteraction(false)
         if let visible = viewControllers?.first as? ZoomPhotoController {
             selectedIndex = visible.index
             if completed { onSelect(selectedIndex) }
@@ -288,16 +302,38 @@ final class PhotoPagerController: UIPageViewController, UIPageViewControllerData
         guard gestureRecognizer === dismissPan, !transitioning,
               let page = viewControllers?.first as? ZoomPhotoController, page.canDismiss else { return false }
         let velocity = dismissPan.velocity(in: view)
-        return velocity.y > 0 && velocity.y > abs(velocity.x) * 1.25
+        return PhotoDismissGesturePolicy.isDownwardDismiss(velocity)
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard gestureRecognizer === dismissPan else { return true }
+        var touchedView = touch.view
+        while let current = touchedView, current !== view {
+            if current is UIControl { return false }
+            touchedView = current.superview
+        }
+        return true
     }
 
     var currentPage: ZoomPhotoController? { viewControllers?.first as? ZoomPhotoController }
     var currentItem: PicViewItem? { items.indices.contains(selectedIndex) ? items[selectedIndex] : nil }
 
     @objc private func dragged(_ gesture: UIPanGestureRecognizer) {
-        if gesture.state == .began { onInteraction(true) }
+        if gesture.state == .began { onDismissInteraction(true) }
         onDismissPan(gesture)
-        if gesture.state == .ended || gesture.state == .cancelled { onInteraction(false) }
+        if gesture.state == .ended || gesture.state == .cancelled || gesture.state == .failed {
+            onDismissInteraction(false)
+        }
+    }
+}
+
+enum PhotoDismissGesturePolicy {
+    static func isDownwardDismiss(_ velocity: CGPoint) -> Bool {
+        velocity.y > 0 && abs(velocity.x) <= velocity.y * 1.5
+    }
+
+    static func isAtMinimumZoom(scale: CGFloat, minimum: CGFloat, isZooming: Bool) -> Bool {
+        !isZooming && scale <= minimum * 1.01
     }
 }
 
@@ -306,7 +342,6 @@ final class ZoomPhotoController: UIViewController, UIScrollViewDelegate {
     let index: Int
     let scrollView = UIScrollView()
     var onTap: () -> Void = {}
-    var onInteraction: (Bool) -> Void = { _ in }
     private let item: PicViewItem
     private let imageView = AnimatedImageView()
     private let spinner = UIActivityIndicatorView(style: .large)
@@ -323,28 +358,15 @@ final class ZoomPhotoController: UIViewController, UIScrollViewDelegate {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     var canDismiss: Bool {
-        !scrollView.isZooming && scrollView.zoomScale <= scrollView.minimumZoomScale + 0.001 &&
-        scrollView.contentOffset.y <= -scrollView.adjustedContentInset.top + 1
+        PhotoDismissGesturePolicy.isAtMinimumZoom(scale: scrollView.zoomScale,
+                                                  minimum: scrollView.minimumZoomScale,
+                                                  isZooming: scrollView.isZooming)
     }
 
     var transitionImage: UIImage? { imageView.image }
     func imageFrame(in container: UIView) -> CGRect? {
         guard imageView.image != nil, imageView.bounds.width > 1, imageView.bounds.height > 1 else { return nil }
         return imageView.convert(imageView.bounds, to: container)
-    }
-
-    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { onInteraction(true) }
-    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
-        if !decelerate { reportInteraction() }
-    }
-    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { reportInteraction() }
-    func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) { onInteraction(true) }
-    func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
-        reportInteraction()
-    }
-
-    private func reportInteraction() {
-        onInteraction(scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating || scrollView.isZooming)
     }
 
     override func viewDidLoad() {

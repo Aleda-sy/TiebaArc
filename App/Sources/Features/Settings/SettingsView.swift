@@ -9,27 +9,26 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
-                NavigationLink(value: SettingsRoute.account) {
+                NavigationLink(value: AppRoute.settingsPage(.account)) {
                     SettingsLabel("账号管理", systemImage: "person.crop.rectangle", tint: .blue)
                 }
             }
 
             Section("安全") {
                 Toggle(isOn: $prefs.safeMode) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("安全模式")
-                        Text("开启后所有写操作（发帖/点赞/签到等）将被拦截，客户端只读")
-                            .font(.caption2).foregroundStyle(.secondary)
-                    }
+                    SettingsLabel("安全模式", systemImage: "shield.lefthalf.filled", tint: .green,
+                                  subtitle: "开启后所有写操作（发帖/点赞/签到等）将被拦截，客户端只读")
                 }
-                Toggle("无痕模式（不记录浏览历史）", isOn: $prefs.incognitoMode)
+                Toggle(isOn: $prefs.incognitoMode) {
+                    SettingsLabel("无痕模式（不记录浏览历史）", systemImage: "eye.slash", tint: .indigo)
+                }
             }
 
             Section("外观") {
-                NavigationLink(value: SettingsRoute.theme) {
+                NavigationLink(value: AppRoute.settingsPage(.theme)) {
                     SettingsLabel("主题设置", systemImage: "paintpalette", tint: .purple)
                 }
-                NavigationLink(value: SettingsRoute.font) {
+                NavigationLink(value: AppRoute.settingsPage(.font)) {
                     SettingsLabel("字体大小（\(FontScaleOption.label(for: prefs.fontScale))）",
                                   systemImage: "textformat.size", tint: .indigo)
                 }
@@ -37,19 +36,23 @@ struct SettingsView: View {
             }
 
             Section("屏蔽") {
-                NavigationLink(value: SettingsRoute.blockedUsers) {
+                NavigationLink(value: AppRoute.settingsPage(.blockedUsers)) {
                     SettingsLabel("黑名单", systemImage: "person.crop.circle.badge.minus", tint: .red)
                 }
-                NavigationLink(value: SettingsRoute.blockedKeywords) {
+                NavigationLink(value: AppRoute.settingsPage(.blockedKeywords)) {
                     SettingsLabel("屏蔽词管理", systemImage: "text.badge.minus", tint: .orange)
                 }
-                Toggle("隐藏被屏蔽内容", isOn: $prefs.hideBlockedContent)
-                Toggle("屏蔽视频帖", isOn: $prefs.blockVideo)
+                Toggle(isOn: $prefs.hideBlockedContent) {
+                    SettingsLabel("隐藏被屏蔽内容", systemImage: "line.3.horizontal.decrease.circle", tint: .gray)
+                }
+                Toggle(isOn: $prefs.blockVideo) {
+                    SettingsLabel("屏蔽视频帖", systemImage: "video.slash", tint: .purple)
+                }
             }
 
             if !prefs.safeMode {
                 Section("签到") {
-                    NavigationLink(value: SettingsRoute.sign) {
+                    NavigationLink(value: AppRoute.settingsPage(.sign)) {
                         SettingsLabel("一键签到", systemImage: "checkmark.seal", tint: .green)
                     }
                 }
@@ -89,7 +92,7 @@ struct SettingsView: View {
                 Toggle("隐藏媒体（图片/视频）", isOn: $prefs.hideMedia)
                 NotificationPermissionButton()
                 ClearCacheButton()
-                NavigationLink(value: SettingsRoute.about) {
+                NavigationLink(value: AppRoute.settingsPage(.about)) {
                     SettingsLabel("关于", systemImage: "info.circle", tint: .gray)
                 }
             }
@@ -103,24 +106,32 @@ private struct SettingsLabel: View {
     let title: String
     let systemImage: String
     let tint: Color
+    let subtitle: String?
 
-    init(_ title: String, systemImage: String, tint: Color) {
+    init(_ title: String, systemImage: String, tint: Color, subtitle: String? = nil) {
         self.title = title
         self.systemImage = systemImage
         self.tint = tint
+        self.subtitle = subtitle
     }
 
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: systemImage)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: 15, weight: .medium))
                 .symbolRenderingMode(.monochrome)
                 .foregroundStyle(.white)
-                .frame(width: 30, height: 30)
-                .background(tint, in: RoundedRectangle(cornerRadius: 7))
+                .frame(width: 29, height: 29)
+                .background(tint, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .accessibilityHidden(true)
-            Text(title)
-                .foregroundStyle(.primary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .foregroundStyle(.primary)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+            }
         }
         .padding(.vertical, 2)
     }
@@ -534,7 +545,7 @@ struct AccountManageView: View {
                         UIPasteboard.general.string = account.bduss
                     }
                     // 修改用户名（Android AccountManagePage：跳百度网页）
-                    NavigationLink(value: SettingsRoute.changeUsername) {
+                    NavigationLink(value: AppRoute.settingsPage(.changeUsername)) {
                         Text("修改用户名")
                     }
                 }

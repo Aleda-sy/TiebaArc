@@ -118,24 +118,42 @@ struct FeedNavigationContext {
 }
 
 /// 帖子卡片：三段式（header / content / action），对应 Android FeedCard
+@MainActor
 struct FeedCard: View {
     let thread: Tieba_ThreadInfo
     var currentForumName: String? = nil
     /// 推荐流提供的后端不感兴趣理由。
     var dislikeReasons: [Tieba_DislikeReason] = []
     var onDislike: (() -> Void)?
+    var presentation: FeedCardPresentation = .compact
     @Bindable private var prefs = AppPreferences.shared
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dislikeClickTime: Int64 = 0
     @State private var photoPresentation: PhotoPresentation?
     @State private var photoTransition = PhotoTransitionState()
+    @State private var showShare = false
 
     var body: some View {
         let photos = navigationContext.photoItems(for: thread, mode: prefs.imageLoadMode)
         let videoThumbnail = thread.videoThumbnailURL
         let showsCover = !prefs.hideMedia && prefs.imageLoadMode != 2 && (!photos.isEmpty || videoThumbnail != nil)
         let summary = TiebaTextParser.feedSummary(thread.richAbstract.previewText, showingMedia: showsCover)
+        Group {
+            if presentation.imageDestination == .thread {
+                waterfallCard(photos: photos, videoThumbnail: videoThumbnail, summary: summary, showsCover: showsCover)
+            } else {
+                compactCard(photos: photos, videoThumbnail: videoThumbnail, summary: summary, showsCover: showsCover)
+            }
+        }
+        .photoViewer(presentation: $photoPresentation, transition: photoTransition)
+        .sheet(isPresented: $showShare) {
+            ThreadShareSheet(text: TiebaShareText.thread(title: thread.title, tid: thread.tid))
+        }
+        .dockModal(isPresented: showShare)
+    }
+
+    private func compactCard(photos: [PicViewItem], videoThumbnail: URL?, summary: String, showsCover: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             header
             NavigationLink(value: navigationContext.threadRoute(
@@ -147,17 +165,85 @@ struct FeedCard: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("feed.thread.\(thread.tid)")
             // Images are sibling controls, never descendants of the thread NavigationLink.
             if showsCover { coverImage(photos: photos, videoThumbnail: videoThumbnail) }
-            NavigationLink(value: navigationContext.threadRoute(for: thread)) { actionBar }
-                .buttonStyle(.plain)
+            actionBar
         }
         .padding(.horizontal, CommunityDesign.horizontalInset)
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(CommunityDesign.readingBackground)
         .contentShape(Rectangle())
-        .photoViewer(presentation: $photoPresentation, transition: photoTransition)
+    }
+
+    private func waterfallCard(photos: [PicViewItem], videoThumbnail: URL?, summary: String, showsCover: Bool) -> some View {
+        NavigationLink(value: navigationContext.threadRoute(
+            for: thread, forumAvatar: ForumAvatarCache.shared.url(for: thread.forumName)?.absoluteString ?? "")) {
+            VStack(alignment: .leading, spacing: 0) {
+                if showsCover {
+                    let media = thread.media.first
+                    let ratio = FeedWaterfallMetrics.imageRatio(width: CGFloat(media?.width ?? 0),
+                                                               height: CGFloat(media?.height ?? 0))
+                    mediaFrame(ratio: ratio) { size in
+                        RemoteImage(url: photos.first.flatMap { URL(string: $0.url) } ?? videoThumbnail,
+                                    allowsRetry: false)
+                            .frame(width: size.width, height: size.height)
+                            .clipped()
+                            .contentShape(Rectangle())
+                            .overlay { mediaDecoration(isVideo: photos.isEmpty && videoThumbnail != nil,
+                                                      photoCount: photos.count) }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    content(summary: summary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    HStack(spacing: 6) {
+                        AvatarView(url: thread.authorAvatarURL, size: 24, allowsRetry: false)
+                        Text(displayAuthorName)
+                            .font(.caption)
+                            .lineLimit(1)
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 0)
+                    }
+                    HStack(spacing: 6) {
+                        if !thread.forumName.isEmpty {
+                            Text(thread.forumName + "吧")
+                                .lineLimit(1)
+                        }
+                        Text(thread.relativeTime).lineLimit(1)
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    HStack {
+                        Label(shortNum(Int64(thread.replyNum)), systemImage: "bubble.right")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 116)
+                    }
+                    .frame(height: 44)
+                }
+                .padding(.horizontal, 12)
+                .padding(.top, 12)
+                .padding(.bottom, 4)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(.secondarySystemGroupedBackground))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("feed.thread.\(thread.tid)")
+        .overlay(alignment: .bottomTrailing) {
+            HStack(spacing: 0) {
+                FeedLikeButton(thread: thread)
+                actionMenu
+            }
+            .padding(.trailing, 4)
+            .padding(.bottom, 4)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private var header: some View {
@@ -167,11 +253,14 @@ struct FeedCard: View {
             }
             .buttonStyle(.plain)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 4) {
+                NavigationLink(value: navigationContext.threadRoute(for: thread)) {
                     Text(displayAuthorName)
                         .font(.subheadline.weight(.medium))
                         .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 HStack(spacing: 6) {
                     if !thread.forumName.isEmpty {
                         if let route = navigationContext.forumRoute(for: thread) {
@@ -191,9 +280,14 @@ struct FeedCard: View {
                 }
             }
             Spacer()
-            Menu {
+            actionMenu
+        }
+    }
+
+    private var actionMenu: some View {
+        Menu {
                 ControlGroup {
-                    ShareLink(item: threadURL) {
+                    Button { showShare = true } label: {
                         Label("分享", systemImage: "square.and.arrow.up")
                     }
                     Button {
@@ -243,7 +337,7 @@ struct FeedCard: View {
             }
             .tint(.secondary)
             .accessibilityLabel("帖子操作")
-        }
+            .accessibilityIdentifier("feed.menu.\(thread.tid)")
     }
 
     private var navigationContext: FeedNavigationContext {
@@ -286,7 +380,7 @@ struct FeedCard: View {
                 }
                 if thread.isNoTitle != 1 && !thread.title.isEmpty {
                     EmoticonText(text: thread.title, font: .headline, pointSize: 17,
-                                 lineLimit: 3, parseHTML: false)
+                                 lineLimit: presentation == .waterfall ? 2 : 3, parseHTML: false)
                 }
                 if !summary.isEmpty {
                     // Android FeedCard：abstractText.emoticonString（内联表情）
@@ -308,64 +402,118 @@ struct FeedCard: View {
 
     @ViewBuilder
     private func coverImage(photos: [PicViewItem], videoThumbnail: URL?) -> some View {
-        // 夜间模式压暗缩略图（Android 同款黑色叠加；此前误用 .brightness(0.72)
-        // ——SwiftUI brightness 正值是加亮，导致缩略图发白）
-        let dim = colorScheme == .dark && prefs.imageDarkenWhenNightMode
         if photos.count > 1 {
             HStack(spacing: 6) {
                 ForEach(Array(photos.prefix(3).enumerated()), id: \.offset) { index, item in
-                    photoButton(item: item, items: photos, index: index)
-                        .aspectRatio(1, contentMode: .fit)
-                        .overlay(Color.black.opacity(dim ? 0.35 : 0).allowsHitTesting(false))
-                        .clipShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
+                    mediaFrame(ratio: 1) { size in
+                        photoButton(item: item, items: photos, index: index, size: size)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
+                    .contentShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
                 }
             }
         } else if let first = photos.first {
-            photoButton(item: first, items: photos, index: 0)
-                .aspectRatio(1.6, contentMode: .fit)
-                .frame(maxHeight: 220)
-                .overlay(Color.black.opacity(dim ? 0.35 : 0).allowsHitTesting(false))
-                .clipShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
-        } else if let vThumb = videoThumbnail {
-            NavigationLink(value: navigationContext.threadRoute(for: thread)) {
-                RemoteImage(url: vThumb, contentMode: .fill, allowsRetry: false)
-                .aspectRatio(16.0 / 9, contentMode: .fit)
-                .frame(maxHeight: 220)
-                .overlay(Color.black.opacity(dim ? 0.35 : 0).allowsHitTesting(false))
-                .clipShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
-                .overlay {
-                    Image(systemName: "play.circle.fill")
-                        .font(.title2)
-                        .foregroundStyle(.white)
-                        .allowsHitTesting(false)
-                }
+            mediaFrame(ratio: 1.6, maxHeight: 220) { size in
+                photoButton(item: first, items: photos, index: 0, size: size)
             }
-            .buttonStyle(.plain)
+            .clipShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
+            .contentShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
+        } else if let vThumb = videoThumbnail {
+            mediaFrame(ratio: 16.0 / 9, maxHeight: 220) { size in
+                NavigationLink(value: navigationContext.threadRoute(for: thread)) {
+                    RemoteImage(url: vThumb, contentMode: .fill, allowsRetry: false)
+                        .frame(width: size.width, height: size.height)
+                        .clipped()
+                        .contentShape(Rectangle())
+                        .overlay { mediaDecoration(isVideo: true, photoCount: 0) }
+                }
+                .buttonStyle(.plain)
+                .frame(width: size.width, height: size.height)
+                .clipped()
+                .contentShape(Rectangle())
+            }
+            .clipShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
+            .contentShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
         }
     }
 
-    private func photoButton(item: PicViewItem, items: [PicViewItem], index: Int) -> some View {
+    /// The clear sizing view establishes the visible frame before installing media.
+    /// Clipping and hit shape are both explicit: clipping alone does not bound taps.
+    private func mediaFrame<Content: View>(ratio: CGFloat, maxHeight: CGFloat? = nil,
+                                           @ViewBuilder content: @escaping (CGSize) -> Content) -> some View {
+        Color.clear
+            .aspectRatio(ratio, contentMode: .fit)
+            .frame(maxHeight: maxHeight)
+            .overlay {
+                GeometryReader { geometry in
+                    content(geometry.size)
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .clipped()
+                        .contentShape(Rectangle())
+                }
+            }
+            .clipped()
+            .contentShape(Rectangle())
+    }
+
+    private func mediaDecoration(isVideo: Bool, photoCount: Int) -> some View {
+        ZStack(alignment: .topTrailing) {
+            Color.black.opacity(colorScheme == .dark && prefs.imageDarkenWhenNightMode ? 0.35 : 0)
+            if isVideo {
+                Image(systemName: "play.circle.fill")
+                    .font(.title2)
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if photoCount > 1 {
+                Text("1/\(photoCount)")
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(.black.opacity(0.55), in: Capsule())
+                    .padding(8)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func photoButton(item: PicViewItem, items: [PicViewItem], index: Int, size: CGSize) -> some View {
         Button {
             photoTransition.begin(at: PhotoSourceID(postID: UInt64(bitPattern: thread.tid), index: index))
             photoPresentation = navigationContext.presentation(items: items, thread: thread, index: index)
         } label: {
             RemoteImage(url: URL(string: item.url), allowsRetry: false)
+                .frame(width: size.width, height: size.height)
+                .clipped()
+                .contentShape(Rectangle())
                 .photoTransitionSource(PhotoSourceID(postID: UInt64(bitPattern: thread.tid), index: index),
                                        photoID: item.id,
                                        state: photoTransition, radius: CommunityDesign.imageRadius)
+                .overlay { mediaDecoration(isVideo: false, photoCount: 0) }
         }
         .buttonStyle(.plain)
+        .frame(width: size.width, height: size.height)
+        .clipped()
+        .contentShape(Rectangle())
         .accessibilityLabel("查看第 \(index + 1) 张图片")
         .accessibilityIdentifier("feed.photo.\(thread.tid).\(index)")
     }
 
     private var actionBar: some View {
         HStack {
-            Label(shortNum(thread.shareNum), systemImage: "arrowshape.turn.up.right")
-                .frame(maxWidth: .infinity)
-            Label(shortNum(Int64(thread.replyNum)), systemImage: "bubble.right")
-                .frame(maxWidth: .infinity)
-            Label(shortNum(Int64(thread.agreeNum)), systemImage: "hand.thumbsup")
+            NavigationLink(value: navigationContext.threadRoute(for: thread)) {
+                Label(shortNum(thread.shareNum), systemImage: "arrowshape.turn.up.right")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            NavigationLink(value: navigationContext.threadRoute(for: thread)) {
+                Label(shortNum(Int64(thread.replyNum)), systemImage: "bubble.right")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            FeedLikeButton(thread: thread)
                 .frame(maxWidth: .infinity)
         }
         .font(.caption)
@@ -389,6 +537,7 @@ struct ThreadListView: View {
     var dislikeProvider: ((Int64) -> [Tieba_DislikeReason])?
     var onDislike: ((Tieba_ThreadInfo) -> Void)?
     @Bindable private var prefs = AppPreferences.shared
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @ObservedObject private var blocker = BlockManager.shared
     @State private var visibleRows: [BlockManager.ThreadProjection]?
 
@@ -400,15 +549,28 @@ struct ThreadListView: View {
     }
 
     var body: some View {
+        Group {
+            if horizontalSizeClass == .regular {
+                waterfallRows
+            } else {
+                compactRows
+            }
+        }
+        .onChange(of: ProjectionInputs(threads: threads, blocks: blocker.blocks,
+                                       blockVideo: prefs.blockVideo,
+                                       hideBlockedContent: prefs.hideBlockedContent), initial: true) { _, input in
+            visibleRows = blocker.projectThreads(input.threads, blockVideo: input.blockVideo,
+                                                  hideBlockedContent: input.hideBlockedContent)
+        }
+    }
+
+    private var compactRows: some View {
         LazyVStack(spacing: 0) {
             ForEach(visibleRows ?? []) { row in
                 if row.blocked {
                     BlockedContentRow()
                 } else {
-                    FeedCard(thread: row.thread,
-                             currentForumName: currentForumName,
-                             dislikeReasons: dislikeProvider?(row.id) ?? [],
-                             onDislike: onDislike != nil ? { onDislike?(row.thread) } : nil)
+                    card(for: row, presentation: .compact)
                 }
                 CommunityDesign.separator.frame(height: 0.5)
             }
@@ -416,13 +578,35 @@ struct ThreadListView: View {
                 LoadMoreFooter(action: onLoadMore)
             }
         }
-        .adaptiveReadingWidth()
-        .onChange(of: ProjectionInputs(threads: threads, blocks: blocker.blocks,
-                                       blockVideo: prefs.blockVideo,
-                                       hideBlockedContent: prefs.hideBlockedContent), initial: true) { _, input in
-            visibleRows = blocker.projectThreads(input.threads, blockVideo: input.blockVideo,
-                                                  hideBlockedContent: input.hideBlockedContent)
+    }
+
+    private var waterfallRows: some View {
+        LazyVStack(spacing: FeedWaterfallMetrics.gap) {
+            FeedWaterfallLayout {
+                ForEach(visibleRows ?? []) { row in
+                    if row.blocked {
+                        BlockedContentRow()
+                            .background(CommunityDesign.readingBackground,
+                                        in: RoundedRectangle(cornerRadius: CommunityDesign.cardRadius))
+                    } else {
+                        card(for: row, presentation: .waterfall)
+                    }
+                }
+            }
+            if visibleRows != nil, let onLoadMore {
+                LoadMoreFooter(action: onLoadMore)
+            }
         }
+        .padding(.horizontal, FeedWaterfallMetrics.horizontalMargin)
+        .padding(.vertical, FeedWaterfallMetrics.gap)
+    }
+
+    private func card(for row: BlockManager.ThreadProjection, presentation: FeedCardPresentation) -> some View {
+        FeedCard(thread: row.thread,
+                 currentForumName: currentForumName,
+                 dislikeReasons: dislikeProvider?(row.id) ?? [],
+                 onDislike: onDislike != nil ? { onDislike?(row.thread) } : nil,
+                 presentation: presentation)
     }
 }
 

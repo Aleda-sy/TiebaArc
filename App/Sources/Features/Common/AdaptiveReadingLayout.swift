@@ -6,7 +6,7 @@ private struct AdaptiveReadingWidth: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .frame(maxWidth: horizontalSizeClass == .regular ? 740 : .infinity)
+            .frame(maxWidth: horizontalSizeClass == .regular ? 800 : .infinity)
             .frame(maxWidth: .infinity)
     }
 }
@@ -21,17 +21,14 @@ extension View {
 @MainActor
 struct NativeRootTabVisibility: ViewModifier {
     let isRoot: Bool
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if UIDevice.current.userInterfaceIdiom == .phone {
-            if #available(iOS 18, *) {
-                content.toolbarVisibility(isRoot ? .visible : .hidden, for: .tabBar)
-            } else {
-                content.toolbar(isRoot ? .visible : .hidden, for: .tabBar)
-            }
+        if #available(iOS 18, *) {
+            content.toolbarVisibility(horizontalSizeClass == .compact ? .hidden : .visible, for: .tabBar)
         } else {
-            content
+            content.toolbar(horizontalSizeClass == .compact ? .hidden : .visible, for: .tabBar)
         }
     }
 }

@@ -23,12 +23,18 @@ enum AppRoute: Hashable {
     case search                                              // 全局搜索（发现页 toolbar 进入）
     case forumSearch(name: String)                           // 吧内搜索（ForumSearchPostPage）
     case settings
+    case settingsPage(SettingsRoute)
     case following(uid: Int64, isFollow: Bool)
     case userForums(uid: Int64)
     case myForums, editProfile, service
     case forumRule(id: Int64)
     case forumTab(forumId: Int64, forumName: String, tab: GeneralTabListPage.TabInfo)
     case floor(threadId: Int64, postId: Int64, forumId: Int64, forumName: String, floor: Int)
+
+    var isThread: Bool {
+        if case .thread = self { return true }
+        return false
+    }
 }
 
 /// Immutable metadata already present in a list; loading a thread never starts with an empty screen.

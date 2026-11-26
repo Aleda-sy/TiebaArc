@@ -7,6 +7,7 @@ extension View {
                      transition: PhotoTransitionState) -> some View {
         background(PhotoModalPresenter(presentation: presentation, transition: transition)
             .frame(width: 0, height: 0))
+            .dockModal(isPresented: presentation.wrappedValue != nil)
     }
 }
 
@@ -285,11 +286,16 @@ private final class PhotoHeroAnimator: NSObject, UIViewControllerAnimatedTransit
         complete = { [weak self] in
             guard let self else { return }
             let cancelled = context.transitionWasCancelled
-            modal.view.alpha = 1
+            // Keep the final image/backdrop in place through UIKit's hierarchy handoff.
+            // A successful dismissal must not reveal the departing full-screen viewer again.
+            let modalRemainsVisible = self.presenting ? !cancelled : cancelled
+            UIView.performWithoutAnimation {
+                if modalRemainsVisible { modal.view.alpha = 1 }
+                context.completeTransition(!cancelled)
+            }
             snapshot.removeFromSuperview()
             backdrop.removeFromSuperview()
             self.imageView = nil
-            context.completeTransition(!cancelled)
             self.onComplete(cancelled)
         }
         let completion: (Bool) -> Void = { _ in

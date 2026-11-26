@@ -2,7 +2,7 @@ import SwiftUI
 
 @MainActor
 struct ProfileView: View {
-    @Binding var path: NavigationPath
+    @Binding var path: [AppRoute]
     @Environment(AppState.self) private var appState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showLogin = false
@@ -62,7 +62,7 @@ struct ProfileView: View {
                     NavigationLink(value: AppRoute.service) {
                         rowLabel("服务中心", icon: "headphones", color: .green)
                     }
-                    NavigationLink(value: SettingsRoute.about) {
+                    NavigationLink(value: AppRoute.settingsPage(.about)) {
                         rowLabel("关于", icon: "info.circle", color: .secondary)
                     }
                 }
@@ -84,9 +84,10 @@ struct ProfileView: View {
             .modifier(NativeRootTabVisibility(isRoot: path.isEmpty))
             .tiebaNavigationDestinations(path: $path)
             .sheet(isPresented: $showLogin) { LoginView() }
+            .dockModal(isPresented: showLogin)
             .refreshable { await loadProfile() }
             .task(id: appState.account?.uid) { await loadProfile() }
-            .onChange(of: appState.account?.uid) { _, _ in path = NavigationPath() }
+            .onChange(of: appState.account?.uid) { _, _ in path = [] }
         }
     }
 
@@ -139,7 +140,6 @@ struct ProfileView: View {
             }
             .buttonStyle(.plain)
         }
-        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: profileUID)
     }
 
     private var loginHeader: some View {

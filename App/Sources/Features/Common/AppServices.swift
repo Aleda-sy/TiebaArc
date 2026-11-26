@@ -577,5 +577,6 @@ struct ClipBoardLinkDialog: ViewModifier {
             }
         }
         .alert("未识别到贴吧链接或帖号", isPresented: $invalidLink) { Button("好", role: .cancel) {} }
+        .dockModal(isPresented: invalidLink)
     }
 }

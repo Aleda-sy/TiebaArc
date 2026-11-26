@@ -2,7 +2,7 @@ import SwiftUI
 
 @MainActor
 struct NotificationsView: View {
-    @Binding var path: NavigationPath
+    @Binding var path: [AppRoute]
     @Environment(AppState.self) private var appState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var blocker = BlockManager.shared
@@ -73,7 +73,7 @@ struct NotificationsView: View {
             }
             .onAppear { NotifyBadge.shared.count = 0 }
             .onChange(of: uid) { _, value in
-                path = NavigationPath()
+                path = []
                 inbox.prepare(uid: value)
             }
         }
@@ -141,7 +141,6 @@ struct NotificationsView: View {
         .id(category)
         .background(Color(.systemBackground))
         .floatingScrollEdge(.vertical)
-        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: state.items.isEmpty)
         .refreshable { await inbox.load(category: category, uid: uid) }
     }
 

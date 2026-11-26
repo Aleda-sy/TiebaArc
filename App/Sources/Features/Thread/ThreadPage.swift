@@ -224,6 +224,53 @@ struct InlineVideoPlayer: View {
 
 // MARK: - 帖子详情页
 
+/// Android ThreadSortType 的 PbPage.r 值；floorSortType 只控制楼中楼预览排序。
+enum ThreadReplyOrder: Int32, CaseIterable, Hashable, Identifiable {
+    case ascending = 0
+    case descending = 1
+    case hot = 2
+
+    var id: Int32 { rawValue }
+
+    var title: String {
+        switch self {
+        case .ascending: return "正序"
+        case .descending: return "倒序"
+        case .hot: return "热门"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .ascending: return "arrow.up"
+        case .descending: return "arrow.down"
+        case .hot: return "flame"
+        }
+    }
+}
+
+struct ThreadReplyFilter: Hashable {
+    var onlyAuthor = false
+    var order: ThreadReplyOrder = .ascending
+
+    /// 首楼独立置顶，回复继续使用服务端顺序，倒序/热门均不在本地反转或重排。
+    static func posts(from data: Tieba_PbPage_PbPageResponseData, pinFirstFloor: Bool) -> [Tieba_Post] {
+        var posts = uniqueItems(data.postList, existingIDs: [], id: \.id)
+        guard pinFirstFloor else { return posts }
+        let firstFloorIndex = posts.firstIndex { $0.floor == 1 }
+        guard var firstFloor = firstFloorIndex.map({ posts[$0] })
+                ?? (data.hasFirstFloorPost && data.firstFloorPost.id != 0 ? data.firstFloorPost : nil) else {
+            return posts
+        }
+        if firstFloor.floor == 0 { firstFloor.floor = 1 }
+        if firstFloor.authorID == 0 { firstFloor.authorID = data.thread.author.id }
+        if !firstFloor.hasAuthor { firstFloor.author = data.thread.author }
+        posts.removeAll { $0.id == firstFloor.id }
+        posts.insert(firstFloor, at: 0)
+        return posts
+    }
+}
+
 /// 帖子页（对应 Android `ThreadPage`）：楼层列表 + 分页 + 楼中楼入口
 @MainActor
 struct ThreadPage: View {
@@ -239,6 +286,8 @@ struct ThreadPage: View {
     @ObservedObject private var blocker = BlockManager.shared
     @Bindable private var prefs = AppPreferences.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.bottomDock) private var bottomDock
     @State private var posts: [Tieba_Post] = []
     @State private var resolvedTitle = ""
     @State private var threadAuthorID: Int64 = 0
@@ -249,9 +298,9 @@ struct ThreadPage: View {
     @State private var errorText: String?
     @State private var pageCursor = ThreadPageCursor()
     @State private var requestGeneration = RequestGeneration()
-    @State private var loadedFilter: Filter?
+    @State private var loadedFilter: ThreadReplyFilter?
     @State private var paginationFailed = false
-    @State private var seeLz = false
+    @State private var filter = ThreadReplyFilter()
     /// 已加载的最低页（pn，正序时支持「加载上一页」）
     @State private var lowestPage = 0
     /// 沉浸阅读（Android immersiveMode：隐藏图片与楼中楼预览，纯文字阅读）
@@ -264,8 +313,8 @@ struct ThreadPage: View {
     @State private var photoPresentation: PhotoPresentation?
     @State private var photoTransition = PhotoTransitionState()
     @State private var showReport = false
+    @State private var showShare = false
     @State private var reportURL: URL?
-    @State private var sortDesc = false
     @State private var showJumpPage = false
     @State private var jumpPageInput = ""
     @State private var selectedPollOptions: Set<UInt64> = []
@@ -280,13 +329,6 @@ struct ThreadPage: View {
     @State private var scrollTarget: String?
     /// 仅当本次打开的回复 sheet 真的发送成功才刷新+滚动（关闭取消不该动列表）
     @State private var replyPosted = false
-
-    private struct Filter: Equatable {
-        let onlyAuthor: Bool
-        let descending: Bool
-    }
-
-    private var filter: Filter { Filter(onlyAuthor: seeLz, descending: sortDesc) }
 
     var body: some View {
         ZStack { content }
@@ -313,31 +355,15 @@ struct ThreadPage: View {
                     }
                 }
             }
-            // iOS 26 lets the system own toolbar glass, sizing and scroll-edge treatment.
-            .toolbar {
-                if #available(iOS 26, *), showsReplyControls {
-                    ToolbarItem(placement: .bottomBar) {
-                        Button { showReply = true } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "arrowshape.turn.up.left")
-                                Text("回复")
-                            }
-                        }
-                        .tint(.primary)
-                    }
-                    ToolbarSpacer(.flexible, placement: .bottomBar)
-                    ToolbarItem(placement: .bottomBar) {
-                        LikeButton(threadId: threadID,
-                                   postId: Int64(bitPattern: posts.first?.id ?? 0),
-                                   isLiked: threadAgree?.hasAgree_p == 1,
-                                   count: threadAgree?.agreeNum ?? 0,
-                                   toolbar: true)
-                            .tint(.primary)
-                    }
-                }
-            }
+            .threadBottomDock(threadID: threadID,
+                              postID: Int64(bitPattern: posts.first?.id ?? 0),
+                              isLiked: threadAgree?.hasAgree_p == 1,
+                              count: threadAgree?.agreeNum ?? 0,
+                              visible: showsReplyControls,
+                              presented: showReply || showReport || showShare || showJumpPage || photoPresentation != nil,
+                              reply: { showReply = true })
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if #unavailable(iOS 26), showsReplyControls {
+                if showsReplyControls, horizontalSizeClass != .compact || bottomDock == nil {
                     legacyReplyBar
                 }
             }
@@ -345,20 +371,7 @@ struct ThreadPage: View {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     // 回帖入口在底部回复栏（Android BottomBar 对齐）
                     Menu {
-                        Button {
-                            seeLz.toggle()
-                            Task { await reload() }
-                        } label: {
-                            Label(seeLz ? "看全部" : "只看楼主",
-                                  systemImage: seeLz ? "person.3" : "person.crop.circle")
-                        }
-                        Button {
-                            sortDesc.toggle()
-                            Task { await reload() }
-                        } label: {
-                            Label(sortDesc ? "切回正序" : "倒序查看",
-                                  systemImage: sortDesc ? "arrow.up" : "arrow.down")
-                        }
+                        replyFilterMenu
                         Button {
                             immersive.toggle()
                         } label: {
@@ -381,7 +394,7 @@ struct ThreadPage: View {
                         } label: {
                             Label("复制链接", systemImage: "link")
                         }
-                        ShareLink(item: URL(string: "https://tieba.baidu.com/p/\(threadID)")!) {
+                        Button { showShare = true } label: {
                             Label("分享", systemImage: "square.and.arrow.up")
                         }
                         if appState.isLoggedIn {
@@ -405,6 +418,9 @@ struct ThreadPage: View {
                 }
             }
             .photoViewer(presentation: $photoPresentation, transition: photoTransition)
+            .sheet(isPresented: $showShare) {
+                ThreadShareSheet(text: TiebaShareText.thread(title: displayTitle, tid: threadID))
+            }
             .sheet(isPresented: $showReport) {
                 if let reportURL {
                     NavigationStack { WebViewPage(url: reportURL).tiebaNavigationDestinations() }
@@ -443,20 +459,84 @@ struct ThreadPage: View {
             }
             .toast($toast)
             .background(Color(.systemBackground).ignoresSafeArea())
-            .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: isLoading && posts.isEmpty)
             .task {
                 if resolvedForumId == 0, forumId != 0 { resolvedForumId = forumId }
                 if posts.isEmpty {
                     // 收藏页「自动只看楼主/倒序」设置（对齐 Android HabitSettings）
-                    seeLz = initialOnlyLz
-                    sortDesc = initialSortDesc
+                    filter = ThreadReplyFilter(onlyAuthor: initialOnlyLz,
+                                               order: initialSortDesc ? .descending : .ascending)
                     await reload()
                 }
             }
     }
 
     private var showsReplyControls: Bool {
-        !posts.isEmpty && !immersive && !prefs.safeMode
+        !immersive && !prefs.safeMode
+    }
+
+    private var authorFilterBinding: Binding<Bool> {
+        Binding(get: { filter.onlyAuthor }, set: { value in
+            setFilter(ThreadReplyFilter(onlyAuthor: value, order: filter.order))
+        })
+    }
+
+    private var replyOrderBinding: Binding<ThreadReplyOrder> {
+        Binding(get: { filter.order }, set: { value in
+            setFilter(ThreadReplyFilter(onlyAuthor: filter.onlyAuthor, order: value))
+        })
+    }
+
+    private func setFilter(_ value: ThreadReplyFilter) {
+        guard value != filter else { return }
+        filter = value
+        Task { await reload() }
+    }
+
+    @ViewBuilder
+    private var replyFilterMenu: some View {
+        Picker("回复范围", selection: authorFilterBinding) {
+            Label("全部回复", systemImage: "person.3").tag(false)
+            Label("只看楼主", systemImage: "person.crop.circle").tag(true)
+        }
+        Picker("回复排序", selection: replyOrderBinding) {
+            ForEach(ThreadReplyOrder.allCases) { order in
+                Label(order.title, systemImage: order.systemImage).tag(order)
+            }
+        }
+    }
+
+    private var replyFilters: some View {
+        HStack(spacing: 16) {
+            Picker("回复范围", selection: authorFilterBinding) {
+                Text("全部回复").tag(false)
+                Text("只看楼主").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .frame(maxWidth: 250)
+            .accessibilityIdentifier("thread.replyFilter")
+            Spacer(minLength: 0)
+            Menu {
+                Picker("回复排序", selection: replyOrderBinding) {
+                    ForEach(ThreadReplyOrder.allCases) { order in
+                        Label(order.title, systemImage: order.systemImage).tag(order)
+                    }
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Text(filter.order.title)
+                    Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+                }
+                .font(.subheadline.weight(.medium))
+                .frame(minWidth: 54, minHeight: 36)
+                .contentShape(Rectangle())
+            }
+            .foregroundStyle(.primary)
+            .accessibilityLabel("回复排序：\(filter.order.title)")
+            .accessibilityIdentifier("thread.replyOrder")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(Color(.systemBackground))
     }
 
     private var forumToolbarAvatar: some View {
@@ -495,6 +575,7 @@ struct ThreadPage: View {
         .padding(.horizontal, 16)
         .frame(height: 44)
         .modifier(LegacyReplySurface())
+        .frame(maxWidth: 500)
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
     }
@@ -563,7 +644,7 @@ struct ThreadPage: View {
                                              context: PicPageContext(forumId: resolvedForumId,
                                                                      forumName: forumName,
                                                                      threadId: threadID,
-                                                                     seeLz: seeLz, objType: "pb"))
+                                                                     seeLz: filter.onlyAuthor, objType: "pb"))
     }
 
     private var displayForumName: String { forumName.isEmpty ? (preview?.forumName ?? "") : forumName }
@@ -655,7 +736,7 @@ struct ThreadPage: View {
                             Divider()
                         }
                         // 正序时支持向上补齐更早页（Android「加载上一页」）
-                        if !sortDesc, lowestPage > 0 {
+                        if filter.order == .ascending, lowestPage > 0 {
                             Button {
                                 Task { await loadPrev() }
                             } label: {
@@ -669,6 +750,10 @@ struct ThreadPage: View {
                                 .padding(.vertical, 10)
                             }
                             .buttonStyle(.plain)
+                        }
+                        if !posts.contains(where: { $0.floor == 1 }) {
+                            replyFilters
+                            Divider()
                         }
                         ForEach(Array(posts.enumerated()), id: \.element.id) { idx, post in
                             let floor = floorNumber(post, index: idx)
@@ -685,6 +770,10 @@ struct ThreadPage: View {
                                 BlockedContentRow()
                                 Divider()
                             case .hidden: EmptyView()
+                            }
+                            if post.floor == 1 {
+                                replyFilters
+                                Divider()
                             }
                         }
                         if !isLoading, pageCursor.hasMore {
@@ -804,16 +893,7 @@ struct ThreadPage: View {
         do {
             let data = try await fetchPosts(page: page, filter: requestedFilter)
             guard canCommit(generation, filter: requestedFilter) else { return }
-            posts = uniqueItems(data.postList, existingIDs: [], id: \.id)
-            if page <= 1, !requestedFilter.descending,
-               !posts.contains(where: { $0.floor == 1 || $0.id == data.firstFloorPost.id }),
-               data.hasFirstFloorPost, data.firstFloorPost.id != 0 {
-                var firstFloor = data.firstFloorPost
-                if firstFloor.floor == 0 { firstFloor.floor = 1 }
-                if firstFloor.authorID == 0 { firstFloor.authorID = data.thread.author.id }
-                if !firstFloor.hasAuthor { firstFloor.author = data.thread.author }
-                posts.insert(firstFloor, at: 0)
-            }
+            posts = ThreadReplyFilter.posts(from: data, pinFirstFloor: page <= 1)
             posts.resolveAuthors(AuthorResolver.map(data.userList + [data.thread.author]))
             loadedFilter = requestedFilter
             if !data.forum.name.isEmpty { forumName = data.forum.name }
@@ -868,7 +948,7 @@ struct ThreadPage: View {
     /// 加载上一页（Android「加载上一页」：正序时向上补齐更早的楼层页）
     private func loadPrev() async {
         let requestedFilter = filter
-        guard !Task.isCancelled, !isLoading, !isLoadingMore, !requestedFilter.descending,
+        guard !Task.isCancelled, !isLoading, !isLoadingMore, requestedFilter.order == .ascending,
               loadedFilter == requestedFilter,
               let previousPage = ThreadPageCursor.previousPage(before: lowestPage) else { return }
         let generation = requestGeneration.begin()
@@ -887,13 +967,13 @@ struct ThreadPage: View {
         }
     }
 
-    private func fetchPosts(page: Int, filter: Filter) async throws -> Tieba_PbPage_PbPageResponseData {
+    private func fetchPosts(page: Int, filter: ThreadReplyFilter) async throws -> Tieba_PbPage_PbPageResponseData {
         try await TiebaEndpoints.pbPage(client: .shared, threadId: threadID, page: page,
                                         forumId: resolvedForumId, seeLz: filter.onlyAuthor,
-                                        sortType: filter.descending ? 1 : 0)
+                                        sortType: filter.order.rawValue)
     }
 
-    private func canCommit(_ generation: UInt64, filter: Filter) -> Bool {
+    private func canCommit(_ generation: UInt64, filter: ThreadReplyFilter) -> Bool {
         !Task.isCancelled && requestGeneration.isCurrent(generation) && self.filter == filter
     }
 
@@ -936,8 +1016,11 @@ struct ThreadPage: View {
                     floorMenuItems(post, floor: floor)
                 } label: {
                     Image(systemName: "ellipsis").font(.caption)
+                        .frame(width: 44, height: 36)
+                        .contentShape(Rectangle())
                 }
                 .foregroundStyle(.secondary)
+                .accessibilityLabel("\(floor)楼更多操作")
             }
             // 图片点击进查看器：手势挂在每张图片自身（Android PbContentRender 对齐），
             // 不再用整层透明 overlay（会拦截文字点击且与渲染条件不一致）
@@ -1122,6 +1205,16 @@ struct FloorDetailPage: View {
                                     Text(hostPost.displayAuthorName).font(.footnote.weight(.medium))
                                     Spacer()
                                     Text("\(hostPost.floor)楼").font(.caption2).foregroundStyle(.secondary)
+                                    Menu {
+                                        hostPostMenuItems(hostPost)
+                                    } label: {
+                                        Image(systemName: "ellipsis")
+                                            .font(.caption)
+                                            .frame(width: 44, height: 36)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityLabel("原帖更多操作")
                                 }
                                 PbContentView(contents: hostPost.content, fontSize: .footnote,
                                               onImageTap: { items, index in
@@ -1216,6 +1309,16 @@ struct FloorDetailPage: View {
                         .font(.caption2).foregroundStyle(.secondary)
                 }
                 Spacer()
+                Menu {
+                    subPostMenuItems(sub)
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.caption)
+                        .frame(width: 44, height: 36)
+                        .contentShape(Rectangle())
+                }
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("评论更多操作")
             }
             PbContentView(contents: sub.content, fontSize: .body,
                           onImageTap: { items, index in
@@ -1232,37 +1335,59 @@ struct FloorDetailPage: View {
         .padding(.vertical, 8)
         .adaptiveReadingWidth()
         // 楼中楼长按菜单（对齐 Android SubPostItem LongClickMenu：复制/回复/举报/删除）
-        .contextMenu {
-            Button {
-                UIPasteboard.general.string = sub.content.map(\.text).joined()
-            } label: {
-                Label("复制内容", systemImage: "doc.on.doc")
-            }
-            Button {
-                replyTarget = FloorDetailPage.ReplyTarget(
-                    postId: postId, subPostId: Int64(bitPattern: sub.id),
-                    hint: "回复 @\(sub.displayAuthorName)")
-            } label: {
-                Label("回复", systemImage: "arrowshape.turn.up.left")
-            }
-            Button {
-                Task { await reportSub(sub) }
-            } label: {
-                Label("举报", systemImage: "exclamationmark.bubble")
-            }
-            Button(role: .destructive) {
-                Task { await deleteSub(sub) }
-            } label: {
-                Label("删除", systemImage: "trash")
-            }
+        .contextMenu { subPostMenuItems(sub) }
+    }
+
+    @ViewBuilder
+    private func hostPostMenuItems(_ post: Tieba_Post) -> some View {
+        Button {
+            UIPasteboard.general.string = post.content.map(\.text).joined()
+        } label: {
+            Label("复制内容", systemImage: "doc.on.doc")
+        }
+        Button {
+            replyTarget = ReplyTarget(postId: postId, subPostId: 0,
+                                      hint: "回复 @\(post.displayAuthorName)")
+        } label: {
+            Label("回复", systemImage: "arrowshape.turn.up.left")
+        }
+        Button {
+            Task { await reportPost(Int64(bitPattern: post.id)) }
+        } label: {
+            Label("举报", systemImage: "exclamationmark.bubble")
         }
     }
 
-    /// 举报楼中楼（checkjubao）
-    private func reportSub(_ sub: Tieba_SubPostList) async {
+    @ViewBuilder
+    private func subPostMenuItems(_ sub: Tieba_SubPostList) -> some View {
+        Button {
+            UIPasteboard.general.string = sub.content.map(\.text).joined()
+        } label: {
+            Label("复制内容", systemImage: "doc.on.doc")
+        }
+        Button {
+            replyTarget = ReplyTarget(postId: postId, subPostId: Int64(bitPattern: sub.id),
+                                      hint: "回复 @\(sub.displayAuthorName)")
+        } label: {
+            Label("回复", systemImage: "arrowshape.turn.up.left")
+        }
+        Button {
+            Task { await reportPost(Int64(bitPattern: sub.id)) }
+        } label: {
+            Label("举报", systemImage: "exclamationmark.bubble")
+        }
+        Button(role: .destructive) {
+            Task { await deleteSub(sub) }
+        } label: {
+            Label("删除", systemImage: "trash")
+        }
+    }
+
+    /// 原帖和楼中楼共用 checkjubao。
+    private func reportPost(_ id: Int64) async {
         guard appState.isLoggedIn else { return }
         do {
-            let url = try await TiebaWriteEndpoints.checkReport(postId: "\(bitPatternCompat(sub.id))")
+            let url = try await TiebaWriteEndpoints.checkReport(postId: "\(id)")
             if !url.isEmpty, let u = URL(string: url) {
                 subReportURL = u
                 showSubReport = true
@@ -1627,7 +1752,10 @@ private struct LegacyReplySurface: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func body(content: Content) -> some View {
-        content
+        if #available(iOS 26, *), !reduceTransparency {
+            content.glassEffect(.regular.interactive(), in: .capsule)
+        } else {
+            content
             .background {
                 if reduceTransparency {
                     Capsule().fill(Color(.systemBackground))
@@ -1639,6 +1767,7 @@ private struct LegacyReplySurface: ViewModifier {
                 Capsule().strokeBorder(.primary.opacity(0.16), lineWidth: 0.5)
                     .allowsHitTesting(false)
             }
+        }
     }
 }
 
@@ -1680,7 +1809,9 @@ struct LikeButton: View {
                 .font(toolbar ? .body : .caption)
                 .foregroundStyle(liked ? Color.accentColor : (toolbar ? .primary : .secondary))
                 .contentTransition(.numericText())
-                .frame(minWidth: floating ? 44 : nil, minHeight: floating ? 44 : nil)
+                .frame(minWidth: toolbar ? 60 : (floating ? 44 : nil),
+                       minHeight: toolbar || floating ? 44 : nil)
+                .contentShape(Rectangle())
         }
         .disabled(busy)
         .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: liked)
@@ -1692,6 +1823,7 @@ struct LikeButton: View {
         } message: {
             Text(alertText ?? "")
         }
+        .dockModal(isPresented: alertText != nil)
     }
 
     private func toggle() async {
@@ -1700,6 +1832,7 @@ struct LikeButton: View {
             alertText = "请先登录后再点赞"
             return
         }
+        guard threadId > 0, postId > 0 else { return }
         busy = true
         defer { busy = false }
         let target = !liked
