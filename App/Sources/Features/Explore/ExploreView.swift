@@ -6,6 +6,7 @@ import Observation
 @MainActor
 struct ExploreView: View {
     @State private var subTab: SubTab = .recommend
+    @State private var showOpenLink = false
     @State private var recommended = RecommendFeedState()
     @State private var following = ConcernFeedState()
     @Binding var path: NavigationPath
@@ -46,6 +47,9 @@ struct ExploreView: View {
                     }
                     .tint(.primary)
                     Menu {
+                        Button { showOpenLink = true } label: {
+                            Label("打开链接或帖号", systemImage: "link")
+                        }
                         Button { path.append(AppRoute.hot) } label: {
                             Label("热榜", systemImage: "flame")
                         }
@@ -65,7 +69,8 @@ struct ExploreView: View {
                     .tint(.primary)
                 }
             }
-            .tiebaNavigationDestinations()
+            .tiebaNavigationDestinations(path: $path)
+            .sheet(isPresented: $showOpenLink) { OpenLinkSheet { path.append($0) } }
         }
     }
 }
@@ -87,8 +92,33 @@ final class RecommendFeedState {
     var requestGeneration = RequestGeneration()
     var hasMore = true
     var hasLoaded = false
+    var needsRevalidation = true
     var loadedUID: String?
     var errorText: String?
+    var refreshFeedback: String?
+    var scrollAnchor: Int64?
+
+    func apply(_ data: Tieba_PersonalizedResponseData, refresh: Bool,
+               requestedPage: Int, reportsNewCount: Bool) {
+        let previousIDs = Set(threads.map(\.tid))
+        let list = data.threadList.filter { !$0.isLive }
+        if refresh { dislikeResources = [:] }
+        for personalized in data.threadPersonalized where !personalized.dislikeResource.isEmpty {
+            dislikeResources[Int64(bitPattern: personalized.tid)] = personalized.dislikeResource
+        }
+        var seen = refresh ? Set<Int64>() : previousIDs
+        let unique = list.filter { seen.insert($0.tid).inserted }
+        threads = refresh ? unique : threads + unique
+        pageCursor.commit(page: requestedPage)
+        hasMore = !data.threadList.isEmpty && !unique.isEmpty
+        errorText = nil
+        hasLoaded = true
+        if refresh {
+            let newCount = unique.filter { !previousIDs.contains($0.tid) }.count
+            refreshFeedback = reportsNewCount
+                ? (newCount == 0 ? "推荐已是最新" : "已更新，新增 \(newCount) 条推荐") : nil
+        }
+    }
 }
 
 @MainActor
@@ -117,12 +147,19 @@ private struct RecommendFeedView: View {
                     Button(error) { Task { await loadFollowedForums() } }
                         .font(.footnote).padding(12)
                 }
+                if let feedback = state.refreshFeedback {
+                    Text(feedback)
+                        .font(.caption).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity).padding(10)
+                        .accessibilityAddTraits(.updatesFrequently)
+                }
                 ThreadListView(threads: visibleThreads,
                                dislikeProvider: { state.dislikeResources[$0] ?? [] },
                                onDislike: { thread in
                                    state.threads.removeAll { $0.tid == thread.tid }
                                    state.dislikeResources[thread.tid] = nil
                                })
+                    .scrollTargetLayout()
                 if state.hasLoaded && state.threads.isEmpty && !state.isLoading && state.errorText == nil {
                     UnavailableView(title: "暂无推荐", systemImage: "text.bubble",
                                     description: "下拉刷新再试试")
@@ -136,10 +173,14 @@ private struct RecommendFeedView: View {
             }
         }
         .scrollBounceBehavior(.always, axes: .vertical)
+        .scrollPosition(id: $state.scrollAnchor)
         .refreshable {
-            // Start the actual feed reload before optional followed-forum filtering.
-            await load(refresh: true)
-            if prefs.showFollowedOnly { await loadFollowedForums() }
+            // Keep the request alive when SwiftUI ends the refresh-control task.
+            // Account and generation guards still reject stale responses.
+            await Task { @MainActor in
+                await load(refresh: true, reportsNewCount: true)
+                if prefs.showFollowedOnly { await loadFollowedForums() }
+            }.value
         }
         .floatingScrollEdge(.vertical)
         .background(CommunityDesign.readingBackground)
@@ -149,14 +190,31 @@ private struct RecommendFeedView: View {
                 _ = state.requestGeneration.begin()
                 state.loadedUID = uid
                 state.hasLoaded = false
+                state.needsRevalidation = true
                 state.threads = []
                 state.dislikeResources = [:]
                 state.pageCursor = SequentialPageCursor()
                 state.errorText = nil
                 state.paginationError = nil
+                state.isLoading = false
+                state.isLoadingMore = false
+                state.hasMore = true
+                state.refreshFeedback = nil
+                state.scrollAnchor = nil
             }
             // A cancelled initial task must not mark an empty feed as loaded.
-            if !state.hasLoaded { await load(refresh: true) }
+            if !state.hasLoaded || state.needsRevalidation {
+                let generation = state.requestGeneration.value
+                let cache = TabSnapshotStore.shared
+                var cached = cache.cachedRecommendation(uid: uid)
+                if cached == nil { cached = await cache.restoreRecommendation(uid: uid) }
+                guard !Task.isCancelled, state.requestGeneration.isCurrent(generation),
+                      (appState.account?.uid ?? "") == uid else { return }
+                if let cached {
+                    state.apply(cached, refresh: true, requestedPage: 1, reportsNewCount: false)
+                }
+                await load(refresh: true)
+            }
         }
         .task(id: prefs.showFollowedOnly ? (appState.account?.uid ?? "") : nil) {
             if prefs.showFollowedOnly {
@@ -191,9 +249,9 @@ private struct RecommendFeedView: View {
             return
         }
         do {
-            let forums = try await TiebaExtraEndpoints.forumRecommend(client: .shared)
+            let forums = try await TabSnapshotStore.shared.refreshForums(uid: uid)
             guard !Task.isCancelled, prefs.showFollowedOnly, appState.account?.uid == uid else { return }
-            state.followedForumIds = Set(forums.likeForum.map(\.forumID))
+            state.followedForumIds = Set(forums.likeForums.map(\.forumID))
             state.followedUID = uid
             state.followError = state.followedForumIds?.isEmpty == true ? "暂无已关注的吧" : nil
         } catch {
@@ -202,12 +260,13 @@ private struct RecommendFeedView: View {
         }
     }
 
-    private func load(refresh: Bool) async {
+    private func load(refresh: Bool, reportsNewCount: Bool = false) async {
         guard !Task.isCancelled else { return }
         if !refresh && (state.isLoading || state.isLoadingMore) { return }
         let generation = state.requestGeneration.begin()
         let uid = appState.account?.uid
         state.paginationError = nil
+        if refresh { state.refreshFeedback = nil }
         if refresh {
             state.isLoading = true
         } else {
@@ -223,20 +282,17 @@ private struct RecommendFeedView: View {
         do {
             let data = try await TiebaEndpoints.personalized(
                 client: .shared, loadType: refresh ? 1 : 2, page: requestedPage)
-            guard !Task.isCancelled, state.requestGeneration.isCurrent(generation), appState.account?.uid == uid else { return }
-            let list = data.threadList.filter { !$0.isLive } // 过滤直播帖（对齐 Android）
-            // 不感兴趣理由（Android threadPersonalized join by tid）
-            if refresh { state.dislikeResources = [:] }
-            for p in data.threadPersonalized where !p.dislikeResource.isEmpty {
-                state.dislikeResources[Int64(bitPattern: p.tid)] = p.dislikeResource
+#if DEBUG
+            if P34ScenarioURLProtocol.enabled, reportsNewCount {
+                print("[P34] refresh cancelled=\(Task.isCancelled) current=\(state.requestGeneration.isCurrent(generation)) sameAccount=\(appState.account?.uid == uid)")
             }
-            var seen = Set(refresh ? [] : state.threads.map(\.tid))
-            let unique = list.filter { seen.insert($0.tid).inserted }
-            state.threads = refresh ? unique : state.threads + unique
-            state.pageCursor.commit(page: requestedPage)
-            state.hasMore = !data.threadList.isEmpty && !unique.isEmpty
-            state.errorText = nil
-            state.hasLoaded = true
+#endif
+            guard !Task.isCancelled, state.requestGeneration.isCurrent(generation), appState.account?.uid == uid else { return }
+            state.apply(data, refresh: refresh, requestedPage: requestedPage, reportsNewCount: reportsNewCount)
+            state.needsRevalidation = false
+            if refresh {
+                await TabSnapshotStore.shared.saveRecommendation(data, uid: uid ?? "")
+            }
         } catch {
             guard !Task.isCancelled, state.requestGeneration.isCurrent(generation), appState.account?.uid == uid else { return }
             if refresh { state.errorText = error.localizedDescription }
@@ -388,8 +444,8 @@ struct RouteView: View {
         case .thread(let id, let title, let forumId, let onlyLz, let desc, let preview):
             ThreadPage(threadID: id, title: title, forumId: forumId,
                        initialOnlyLz: onlyLz, initialSortDesc: desc, preview: preview)
-        case .user(let uid):
-            UserProfilePage(uid: uid)
+        case .user(let uid, let preview):
+            UserProfilePage(uid: uid, preview: preview)
         case .hot:
             HotPage()
         case .concern:
@@ -412,6 +468,7 @@ struct RouteView: View {
             PostAnalysisPage(uid: uid, name: name)
         case .photoView(let items, let index):
             NativePhotoViewer(initialItems: items, initialIndex: index)
+                .toolbar(.hidden, for: .navigationBar)
         case .search:
             SearchPage()
         case .forumSearch(let name):

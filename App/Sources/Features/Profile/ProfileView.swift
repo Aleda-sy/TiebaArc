@@ -82,7 +82,7 @@ struct ProfileView: View {
             .navigationTitle("我的")
             .navigationBarTitleDisplayMode(.large)
             .modifier(NativeRootTabVisibility(isRoot: path.isEmpty))
-            .tiebaNavigationDestinations()
+            .tiebaNavigationDestinations(path: $path)
             .sheet(isPresented: $showLogin) { LoginView() }
             .refreshable { await loadProfile() }
             .task(id: appState.account?.uid) { await loadProfile() }
@@ -93,14 +93,15 @@ struct ProfileView: View {
     private func profileHeader(_ account: Account) -> some View {
         let uid = Int64(account.uid) ?? 0
         let user = profileUID == account.uid ? profile?.user : nil
+        let preview = UserPreview(account: account, user: user)
         return VStack(spacing: 20) {
             Button {
-                path.append(AppRoute.user(uid: uid))
+                path.append(AppRoute.user(uid: uid, preview: preview))
             } label: {
                 HStack(spacing: 14) {
-                    AvatarView(url: account.avatarURL, size: 64)
+                    AvatarView(url: Tieba_ThreadInfo.portraitURL(preview.portrait), size: 64)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(account.name.isEmpty ? "贴吧用户" : account.name)
+                        Text(UserProfileIdentity(uid: uid, preview: preview).name)
                             .font(.title3.weight(.bold))
                             .foregroundStyle(.primary)
                             .lineLimit(2)
@@ -193,7 +194,7 @@ struct ProfileView: View {
         let response = try? await TiebaEndpoints.userProfile(
             client: .shared, uid: uid, selfUid: uid, isSelf: true)
         guard !Task.isCancelled, requestGeneration.isCurrent(generation), appState.account == account else { return }
-        if let response {
+        if let response, (try? UserProfileIdentity.validate(response, targetUID: uid)) != nil {
             profile = response
             profileUID = account.uid
         }

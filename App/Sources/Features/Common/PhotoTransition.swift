@@ -1,5 +1,6 @@
 import SwiftUI
 import Observation
+import UIKit
 
 struct PhotoSourceID: Hashable {
     let postID: UInt64
@@ -14,6 +15,7 @@ final class PhotoTransitionState {
     @ObservationIgnored private var sources: [PhotoSourceID: String] = [:]
     @ObservationIgnored private var disappearedSources = Set<PhotoSourceID>()
     @ObservationIgnored private var presenting = false
+    @ObservationIgnored private var views: [PhotoSourceID: WeakPhotoSource] = [:]
 
     func register(_ id: PhotoSourceID, photoID: String) {
         sources[id] = photoID
@@ -22,6 +24,56 @@ final class PhotoTransitionState {
     func remove(_ id: PhotoSourceID) {
         if presenting { disappearedSources.insert(id) }
         else { sources.removeValue(forKey: id) }
+    }
+
+    func attach(_ view: UIView, id: PhotoSourceID, photoID: String, radius: CGFloat) {
+        register(id, photoID: photoID)
+        views[id] = WeakPhotoSource(view: view, radius: radius)
+    }
+
+    func detach(_ view: UIView, id: PhotoSourceID) {
+        guard views[id]?.view === view else { return }
+        views.removeValue(forKey: id)
+        remove(id)
+    }
+
+    /// Resolve live coordinates on dismissal; never reuse the opening rect after scrolling.
+    func source(for item: PicViewItem, in window: UIWindow, capture: Bool) -> PhotoHeroSource? {
+        let candidates = views.keys.filter { sources[$0] == item.id }
+            .sorted { lhs, rhs in
+                if lhs == rhs { return false }
+                if lhs == origin { return true }
+                if rhs == origin { return false }
+                return (lhs.postID, lhs.index) < (rhs.postID, rhs.index)
+            }
+        for id in candidates {
+            guard let entry = views[id], let view = entry.view, view.window === window,
+                  !view.isHidden, view.alpha > 0 else { continue }
+            let rect = view.convert(view.bounds, to: window)
+            var visible = rect.intersection(window.bounds.inset(by: window.safeAreaInsets))
+            var ancestor = view.superview
+            var hidden = false
+            while let parent = ancestor, parent !== window {
+                if parent.isHidden || parent.alpha <= 0.01 { hidden = true; break }
+                if parent.clipsToBounds { visible = visible.intersection(parent.convert(parent.bounds, to: window)) }
+                ancestor = parent.superview
+            }
+            guard !hidden else { continue }
+            guard PhotoHeroGeometry.isUsableSource(rect, visible: visible) else { continue }
+            var image: UIImage?
+            if capture {
+                image = ImageCache.default.retrieveImageInMemoryCache(forKey: item.url)
+                    ?? PhotoImageCache.original.retrieveImageInMemoryCache(forKey: item.originUrl)
+                if image == nil {
+                    image = UIGraphicsImageRenderer(size: rect.size).image { context in
+                        context.cgContext.translateBy(x: -rect.minX, y: -rect.minY)
+                        window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
+                    }
+                }
+            }
+            return PhotoHeroSource(frame: rect, radius: entry.radius, image: image)
+        }
+        return nil
     }
 
     func begin(at id: PhotoSourceID) { presenting = true; origin = id; sourceID = id }
@@ -40,21 +92,64 @@ final class PhotoTransitionState {
     }
 }
 
-extension View {
-    @ViewBuilder
-    func photoTransitionSource(_ id: PhotoSourceID, photoID: String,
-                               namespace: Namespace.ID?, state: PhotoTransitionState?) -> some View {
-        if #available(iOS 18, *), let namespace, let state {
-            matchedTransitionSource(id: id, in: namespace)
-                .onAppear { state.register(id, photoID: photoID) }
-                .onDisappear { state.remove(id) }
-        } else { self }
+private final class WeakPhotoSource {
+    weak var view: UIView?
+    let radius: CGFloat
+    init(view: UIView, radius: CGFloat) { self.view = view; self.radius = radius }
+}
+
+struct PhotoHeroSource {
+    let frame: CGRect
+    let radius: CGFloat
+    let image: UIImage?
+}
+
+enum PhotoHeroGeometry {
+    static func isUsableSource(_ rect: CGRect, visible: CGRect) -> Bool {
+        rect.width.isFinite && rect.height.isFinite && rect.width > 1 && rect.height > 1 &&
+        !visible.isNull && visible.width * visible.height >= rect.width * rect.height * 0.7
     }
 
-    @ViewBuilder
-    func photoZoomTransition(source: PhotoSourceID?, namespace: Namespace.ID) -> some View {
-        if #available(iOS 18, *), let source {
-            navigationTransition(.zoom(sourceID: source, in: namespace))
-        } else { self }
+    static func draggedFrame(_ frame: CGRect, translation: CGPoint, viewportHeight: CGFloat) -> CGRect {
+        let scale = max(0.65, 1 - max(0, translation.y) / max(1, viewportHeight) * 0.45)
+        let size = CGSize(width: frame.width * scale, height: frame.height * scale)
+        return CGRect(x: frame.midX + translation.x - size.width / 2,
+                      y: frame.midY + translation.y - size.height / 2, width: size.width, height: size.height)
+    }
+}
+
+extension View {
+    func photoTransitionSource(_ id: PhotoSourceID, photoID: String,
+                               state: PhotoTransitionState?, radius: CGFloat = 12) -> some View {
+        background(PhotoSourceMarker(id: id, photoID: photoID, state: state, radius: radius)
+            .allowsHitTesting(false))
+    }
+}
+
+private struct PhotoSourceMarker: UIViewRepresentable {
+    let id: PhotoSourceID
+    let photoID: String
+    let state: PhotoTransitionState?
+    let radius: CGFloat
+
+    func makeUIView(context: Context) -> Marker {
+        let view = Marker()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+    func updateUIView(_ view: Marker, context: Context) {
+        if view.id != id || view.state !== state {
+            if let old = view.id { view.state?.detach(view, id: old) }
+        }
+        view.id = id
+        view.state = state
+        state?.attach(view, id: id, photoID: photoID, radius: radius)
+    }
+    static func dismantleUIView(_ view: Marker, coordinator: ()) {
+        if let id = view.id { view.state?.detach(view, id: id) }
+    }
+    final class Marker: UIView {
+        var id: PhotoSourceID?
+        weak var state: PhotoTransitionState?
     }
 }

@@ -6,6 +6,8 @@ import SwiftUI
 @MainActor
 struct SearchPage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openTiebaRoute) private var openRoute
+    @State private var showOpenLink = false
     @State private var keyword = ""
     @State private var scope: Scope = .thread
     @State private var suggestions: [String] = []
@@ -60,6 +62,19 @@ struct SearchPage: View {
     var body: some View {
         VStack(spacing: 0) {
             searchBar.adaptiveReadingWidth()
+            HStack {
+                Button { showOpenLink = true } label: { Label("打开链接或帖号", systemImage: "link") }
+                    .tint(.primary)
+                Spacer()
+                PasteButton(payloadType: String.self) { values in
+                    if let route = values.lazy.compactMap(TiebaLinkParser.parse).first?.route { openRoute(route) }
+                    else { showOpenLink = true }
+                }
+                .labelStyle(.titleOnly)
+            }
+            .font(.subheadline)
+            .padding(.horizontal, 16).padding(.bottom, 8)
+            .adaptiveReadingWidth()
             Picker("范围", selection: selectedScope) {
                 ForEach(Scope.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
@@ -76,6 +91,7 @@ struct SearchPage: View {
         .task(id: query) { await search(useCache: true) }
         .task(id: suggestionQuery) { await loadSuggestions() }
         .onAppear { history = SearchStore.all() }
+        .sheet(isPresented: $showOpenLink) { OpenLinkSheet(onOpen: openRoute) }
     }
 
     private var searchBar: some View {
@@ -340,6 +356,10 @@ struct SearchPage: View {
     private func submit() {
         let word = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !word.isEmpty else { return }
+        if scope != .user, let destination = TiebaLinkParser.parse(word) {
+            openRoute(destination.route)
+            return
+        }
         suggestions = []
         SearchStore.add(word)
         history = SearchStore.all()

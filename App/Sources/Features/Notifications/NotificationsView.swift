@@ -67,7 +67,7 @@ struct NotificationsView: View {
                     .accessibilityLabel("搜索")
                 }
             }
-            .tiebaNavigationDestinations()
+            .tiebaNavigationDestinations(path: $path)
             .task(id: Query(uid: uid, category: tab)) {
                 await inbox.loadIfNeeded(category: tab, uid: uid)
             }
@@ -218,6 +218,7 @@ private final class NotificationInbox: ObservableObject {
         var errorText: String?
         var paginationFailed = false
         var hasLoaded = false
+        var needsRevalidation = true
     }
 
     @Published private var feeds: [Category: Feed] = [:]
@@ -250,7 +251,24 @@ private final class NotificationInbox: ObservableObject {
     func loadIfNeeded(category: Category, uid: String?) async {
         guard !Task.isCancelled, ActiveAccount.snapshot()?.uid == uid else { return }
         prepare(uid: uid)
-        guard let uid, !feeds[category, default: Feed()].hasLoaded else { return }
+        guard let uid else { return }
+        let state = feeds[category, default: Feed()]
+        guard !state.hasLoaded || state.needsRevalidation else { return }
+        let generation = generations[category] ?? 0
+        let cache = TabSnapshotStore.shared
+        var snapshot = cache.cachedData(uid: uid, scope: category.snapshotScope)
+        if snapshot == nil { snapshot = await cache.restoreData(uid: uid, scope: category.snapshotScope) }
+        guard !Task.isCancelled, self.uid == uid, ActiveAccount.snapshot()?.uid == uid,
+              (generations[category] ?? 0) == generation else { return }
+        if let snapshot,
+           let page = try? JSONDecoder().decode(NotificationPageSnapshot.self, from: snapshot.payload),
+           let messages = page.items {
+            update(category) {
+                $0.items = messages
+                $0.cursor.commit(query: uid, page: 1, hasMore: page.hasMore)
+                $0.hasLoaded = true
+            }
+        }
         await load(category: category, uid: uid)
     }
 
@@ -304,8 +322,14 @@ private final class NotificationInbox: ObservableObject {
                 $0.items += uniqueItems(incoming, existingIDs: Set($0.items.map(\.offsetKey)), id: \.offsetKey)
                 $0.cursor.commit(query: requestedUID, page: max(1, page), hasMore: response.page?.has_more?.value == 1)
                 $0.hasLoaded = true
+                $0.needsRevalidation = false
                 $0.errorText = nil
                 $0.paginationFailed = false
+            }
+            if reset,
+               let snapshot = try? JSONEncoder().encode(NotificationPageSnapshot(
+                items: incoming, hasMore: response.page?.has_more?.value == 1)) {
+                await TabSnapshotStore.shared.saveData(snapshot, uid: requestedUID, scope: category.snapshotScope)
             }
         } catch {
             guard isCurrent() else { return }
@@ -320,6 +344,75 @@ private final class NotificationInbox: ObservableObject {
         var value = feeds[category, default: Feed()]
         change(&value)
         feeds[category] = value
+    }
+}
+
+private extension NotificationsView.MessageTab {
+    var snapshotScope: TabSnapshotCache.Scope {
+        switch self {
+        case .reply: return .notificationReply
+        case .at: return .notificationAt
+        case .agree: return .notificationAgree
+        }
+    }
+}
+
+/// A bounded page of display fields, independent of account/login response models.
+struct NotificationPageSnapshot: Codable {
+    struct User: Codable {
+        let id: Int64?
+        let name: String?
+        let name_show: String?
+        let portrait: String?
+
+        init(_ user: MessageListResponse.Replyer) {
+            id = user.id?.value
+            name = user.name
+            name_show = user.name_show
+            portrait = user.portrait
+        }
+    }
+
+    struct Message: Codable {
+        let title: String?
+        let content: String?
+        let quote_content: String?
+        let thread_id: Int64?
+        let post_id: Int64?
+        let time: Int64?
+        let fname: String?
+        let unread: Int64?
+        let is_floor: Int64?
+        let replyer: User?
+        let quote_user: User?
+
+        init(_ item: MessageListResponse.MessageInfo) {
+            title = item.title
+            content = item.content
+            quote_content = item.quote_content
+            thread_id = item.thread_id?.value
+            post_id = item.post_id?.value
+            time = item.time?.value
+            fname = item.fname
+            unread = item.unread?.value
+            is_floor = item.is_floor?.value
+            replyer = item.replyer.map(User.init)
+            quote_user = item.quote_user.map(User.init)
+        }
+    }
+
+    let messages: [Message]
+    let hasMore: Bool
+
+    init(items: [MessageListResponse.MessageInfo], hasMore: Bool) {
+        let unique = uniqueItems(items, existingIDs: Set<String>(), id: \.offsetKey)
+        messages = unique.prefix(100).map(Message.init)
+        self.hasMore = hasMore
+    }
+
+    var items: [MessageListResponse.MessageInfo]? {
+        guard let data = try? JSONEncoder().encode(messages) else { return nil }
+        return try? JSONDecoder().decode([MessageListResponse.MessageInfo].self, from: data)
     }
 }
 

@@ -17,7 +17,6 @@ struct PbContentView: View {
     /// 参数 = 本段全部图片条目（picId/展示/原图）+ 被点图片下标
     var onImageTap: (([PicViewItem], Int) -> Void)? = nil
     var photoPostID: UInt64 = 0
-    var photoNamespace: Namespace.ID? = nil
     var photoTransition: PhotoTransitionState? = nil
 
     private enum Item {
@@ -149,12 +148,11 @@ struct PbContentView: View {
             .frame(maxWidth: .infinity)
             .aspectRatio(aspect, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.primary.opacity(0.10), lineWidth: 0.5))
         if let onImageTap, let ordinal, url != nil {
             Button { onImageTap(photos, ordinal) } label: {
                 img.contentShape(Rectangle())
                     .photoTransitionSource(PhotoSourceID(postID: photoPostID, index: ordinal),
-                                           photoID: photos[ordinal].id, namespace: photoNamespace, state: photoTransition)
+                                           photoID: photos[ordinal].id, state: photoTransition)
             }
                 .buttonStyle(.plain)
                 .accessibilityLabel("查看图片 \(ordinal + 1)")
@@ -264,7 +262,6 @@ struct ThreadPage: View {
     @State private var toast: String?
     @State private var showReply = false
     @State private var photoPresentation: PhotoPresentation?
-    @Namespace private var photoNamespace
     @State private var photoTransition = PhotoTransitionState()
     @State private var showReport = false
     @State private var reportURL: URL?
@@ -407,13 +404,7 @@ struct ThreadPage: View {
                     .tint(.primary)
                 }
             }
-            .fullScreenCover(item: $photoPresentation, onDismiss: { photoTransition.end() }) { presentation in
-                NativePhotoViewer(initialItems: presentation.gallery.items,
-                                  initialIndex: presentation.gallery.index, context: presentation.context,
-                                  nativeZoom: photoTransition.sourceID != nil,
-                                  onSelection: { photoTransition.select(photoID: $0) })
-                    .photoZoomTransition(source: photoTransition.sourceID, namespace: photoNamespace)
-            }
+            .photoViewer(presentation: $photoPresentation, transition: photoTransition)
             .sheet(isPresented: $showReport) {
                 if let reportURL {
                     NavigationStack { WebViewPage(url: reportURL).tiebaNavigationDestinations() }
@@ -483,7 +474,6 @@ struct ThreadPage: View {
         }
         .frame(width: 22, height: 22)
         .clipShape(RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.primary.opacity(0.10), lineWidth: 0.5))
         .accessibilityHidden(true)
     }
 
@@ -956,7 +946,7 @@ struct ThreadPage: View {
                               guard !immersive else { return }
                               photoTransition.begin(at: PhotoSourceID(postID: post.id, index: index))
                               openPhoto(urls, index)
-                          }, photoPostID: post.id, photoNamespace: photoNamespace, photoTransition: photoTransition)
+                          }, photoPostID: post.id, photoTransition: photoTransition)
             if !immersive {
                 // 楼中楼预览（对齐 Android ThreadPage.kt:2305：sub_post_number>0 时楼层内直接渲染子回复）
                 let subs = post.subPostList.subPostList.map { sub in
@@ -1091,7 +1081,6 @@ struct FloorDetailPage: View {
     @State private var subReportURL: URL?
     /// 楼中楼图片查看器（对齐 Android 楼中楼看图）
     @State private var photoPresentation: PhotoPresentation?
-    @Namespace private var photoNamespace
     @State private var photoTransition = PhotoTransitionState()
     @Environment(AppState.self) private var appState
     @ObservedObject private var blocker = BlockManager.shared
@@ -1138,7 +1127,7 @@ struct FloorDetailPage: View {
                                               onImageTap: { items, index in
                                                   photoTransition.begin(at: PhotoSourceID(postID: hostPost.id, index: index))
                                                   openPhoto(items, index)
-                                              }, photoPostID: hostPost.id, photoNamespace: photoNamespace,
+                                              }, photoPostID: hostPost.id,
                                               photoTransition: photoTransition)
                             }
                             .padding(.vertical, 4)
@@ -1197,13 +1186,7 @@ struct FloorDetailPage: View {
             }
         }
         .navigationTitle(title)
-        .fullScreenCover(item: $photoPresentation, onDismiss: { photoTransition.end() }) { presentation in
-            NativePhotoViewer(initialItems: presentation.gallery.items,
-                              initialIndex: presentation.gallery.index, context: presentation.context,
-                              nativeZoom: photoTransition.sourceID != nil,
-                              onSelection: { photoTransition.select(photoID: $0) })
-                .photoZoomTransition(source: photoTransition.sourceID, namespace: photoNamespace)
-        }
+        .photoViewer(presentation: $photoPresentation, transition: photoTransition)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showSubReport) {
             if let subReportURL {
@@ -1238,7 +1221,7 @@ struct FloorDetailPage: View {
                           onImageTap: { items, index in
                               photoTransition.begin(at: PhotoSourceID(postID: sub.id, index: index))
                               openPhoto(items, index)
-                          }, photoPostID: sub.id, photoNamespace: photoNamespace, photoTransition: photoTransition)
+                          }, photoPostID: sub.id, photoTransition: photoTransition)
             HStack(spacing: 12) {
                 // 楼中楼点赞（对齐 Android SubPostItem 点赞可点）
                 LikeButton(threadId: threadId, postId: Int64(bitPattern: sub.id),

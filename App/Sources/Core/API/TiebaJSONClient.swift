@@ -109,6 +109,11 @@ final class TiebaJSONClient {
     init(accountProvider: @escaping @Sendable () -> Account? = { nil }) {
         self.accountProvider = accountProvider
         let cfg = URLSessionConfiguration.default
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        cfg.urlCache = nil
+        #if DEBUG
+        if P34ScenarioURLProtocol.enabled { cfg.protocolClasses = [P34ScenarioURLProtocol.self] }
+        #endif
         cfg.timeoutIntervalForRequest = 60
         cfg.timeoutIntervalForResource = 60
         session = URLSession(configuration: cfg)
@@ -143,7 +148,7 @@ final class TiebaJSONClient {
         all = Signer.signFormParams(all)
 
         guard let url = URL(string: "\(channel.base)\(path)") else { throw TiebaAPIError.invalidURL }
-        var req = URLRequest(url: url)
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         req.httpMethod = "POST"
         req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         req.setValue(channel.userAgent, forHTTPHeaderField: "User-Agent")

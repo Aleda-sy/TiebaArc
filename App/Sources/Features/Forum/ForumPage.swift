@@ -31,12 +31,6 @@ struct ForumPage: View {
 
     enum ForumTab: Hashable { case latest, good }
 
-    private var animatedTab: Binding<ForumTab> {
-        Binding(get: { tab }, set: { value in
-            withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { tab = value }
-        })
-    }
-
     private var titleOpacity: Double {
         Double(min(1, max(0, (-headerOffset - 48) / 64)))
     }
@@ -168,7 +162,7 @@ struct ForumPage: View {
     }
 
     private var forumFilter: some View {
-        Picker("帖子类型", selection: animatedTab) {
+        Picker("帖子类型", selection: $tab) {
             Text("最新").tag(ForumTab.latest)
             Text("精华").tag(ForumTab.good)
         }
@@ -225,7 +219,6 @@ struct ForumPage: View {
         }
         .frame(width: 64, height: 64)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.primary.opacity(0.10), lineWidth: 0.5))
         .onChange(of: url) { _, _ in avatarFailed = false }
         .accessibilityHidden(true)
     }
@@ -364,7 +357,7 @@ private struct ForumScrollObserver: ViewModifier {
 /// Retained by ForumPage so changing the active segment does not discard either cursor.
 @MainActor
 @Observable
-private final class ForumFeedState {
+final class ForumFeedState {
     var snapshot = ForumFeedSnapshot()
     var pinnedExpanded = false
     var isLoading = false
@@ -389,7 +382,13 @@ private final class ForumFeedState {
     }
 }
 
-/// One native vertical scroll view owns the header, pinned filter and active feed.
+struct ForumFeedIdentity: Hashable {
+    let accountUID: String
+    let isGood: Bool
+    let sort: Int
+}
+
+/// One vertical scroll view owns the header, naturally scrolling filter and active feed.
 @MainActor
 private struct ForumThreadFeed<Header: View, Filters: View>: View {
     let forumName: String
@@ -403,39 +402,57 @@ private struct ForumThreadFeed<Header: View, Filters: View>: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppState.self) private var appState
+
+    private var identity: ForumFeedIdentity {
+        ForumFeedIdentity(accountUID: appState.account?.uid ?? "", isGood: isGood, sort: sort)
+    }
+
+    private enum ScrollAnchor { static var top: String { "forum-feed-top" } }
+
     var body: some View {
-        ScrollView {
-            LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
-                header()
-                Section {
-                    feedContent
-                } header: {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    Color.clear.frame(height: 0).id(ScrollAnchor.top)
+                    header()
                     filters()
+                    feedContent
+                }
+                .background {
+                    GeometryReader { geometry in
+                        Color.clear.preference(key: ForumHeaderOffsetKey.self,
+                            value: geometry.frame(in: .named("forum-scroll")).minY)
+                    }
                 }
             }
-            .background {
-                GeometryReader { geometry in
-                    Color.clear.preference(key: ForumHeaderOffsetKey.self,
-                        value: geometry.frame(in: .named("forum-scroll")).minY)
-                }
+            // A new query gets a fresh native offset before its shorter cached feed is laid out.
+            .id(identity)
+            .background(Color(.systemBackground))
+            .coordinateSpace(name: "forum-scroll")
+            .scrollBounceBehavior(.always, axes: .vertical)
+            .floatingScrollEdge(.vertical)
+            .refreshable { await load(refresh: true) }
+            .modifier(ForumScrollObserver(onOffset: onHeaderOffset))
+            .task(id: identity) {
+                state.prepare(accountUID: identity.accountUID)
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { proxy.scrollTo(ScrollAnchor.top, anchor: .top) }
+                onHeaderOffset(0)
+                // ScrollViewReader needs the new lazy tree to register its top anchor.
+                await Task.yield()
+                guard !Task.isCancelled else { return }
+                withTransaction(transaction) { proxy.scrollTo(ScrollAnchor.top, anchor: .top) }
+                if state.cursor.query != sort { await load(refresh: true) }
             }
-        }
-        .background(Color(.systemBackground))
-        .coordinateSpace(name: "forum-scroll")
-        .scrollBounceBehavior(.always, axes: .vertical)
-        .floatingScrollEdge(.vertical)
-        .refreshable { await load(refresh: true) }
-        .modifier(ForumScrollObserver(onOffset: onHeaderOffset))
-        .task(id: "\(appState.account?.uid ?? "guest")/\(isGood)/\(sort)") {
-            state.prepare(accountUID: appState.account?.uid ?? "guest")
-            if state.cursor.query != sort { await load(refresh: true) }
         }
     }
 
     @ViewBuilder
     private var feedContent: some View {
-        if state.snapshot.isEmpty, state.cursor.query != sort {
-            if let errorText = state.errorText, !state.isLoading {
+        if state.loadedAccountUID != identity.accountUID || (state.snapshot.isEmpty && state.cursor.query != sort) {
+            if state.loadedAccountUID == identity.accountUID,
+               let errorText = state.errorText, !state.isLoading {
                 UnavailableView(title: "加载失败", systemImage: "wifi.exclamationmark",
                                 description: errorText, retry: { Task { await load(refresh: true) } })
                     .padding(.vertical, 24)
@@ -555,10 +572,8 @@ private struct ForumThreadFeed<Header: View, Filters: View>: View {
                   appState.account?.uid == uid else { return }
             var incoming = data.threadList.filter { !$0.isLive }
             incoming.resolveAuthors(AuthorResolver.map(data.userList))
-            withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) {
-                state.snapshot.commit(incoming, refreshing: refresh)
-                state.cursor.commit(query: requestedSort, page: page, hasMore: data.page.hasMore_p != 0)
-            }
+            state.snapshot.commit(incoming, refreshing: refresh)
+            state.cursor.commit(query: requestedSort, page: page, hasMore: data.page.hasMore_p != 0)
             state.paginationError = nil
             onData(data)
             if refresh {

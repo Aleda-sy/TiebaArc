@@ -7,57 +7,139 @@ struct ForumDetailPage: View {
     let forumId: Int64
     let forumName: String
     @Bindable private var prefs = AppPreferences.shared
+    @Environment(AppState.self) private var appState
 
     @State private var info: Tieba_RecommendForumInfo?
-    @State private var isLoading = false
-    @State private var errorText: String?
+    @State private var team: Tieba_BawuTeam?
+    @State private var levels: Tieba_GetLevelInfo_GetLevelInfoResponseData?
+    @State private var resolvedForumID: Int64?
+    @State private var loading: Set<ForumDetailPart> = []
+    @State private var errors: [ForumDetailPart: String] = [:]
+    @State private var requestGeneration = RequestGeneration()
 
     var body: some View {
-        Group {
-            if isLoading && info == nil {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let err = errorText, info == nil {
-                UnavailableView(title: "加载失败", systemImage: "info.circle", description: err)
-            } else if let info {
-                List {
-                    Section {
-                        HStack(spacing: 14) {
-                            RemoteImage(url: URL(string: info.avatar))
-                                .frame(width: 56, height: 56)
-                                .clipShape(RoundedRectangle(cornerRadius: 10))
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(info.forumName).font(.headline)
-                                if !prefs.hideForumIntroAndStat && !info.slogan.isEmpty {
-                                    EmoticonText(text: info.slogan, font: .caption, pointSize: 12, color: .secondary)
-                                }
-                            }
-                        }
-                        if !prefs.hideForumIntroAndStat {
-                            HStack {
-                                stat("关注", info.memberCount)
-                                Divider()
-                                stat("帖子", info.threadCount)
-                            }
-                            .frame(maxWidth: .infinity)
-                        }
-                    }
-                    if !prefs.hideForumIntroAndStat && !info.content.isEmpty {
-                        Section("吧简介") {
-                            PbContentView(contents: info.content, fontSize: .footnote)
-                        }
-                    }
-                    Section {
-                        NavigationLink(value: AppRoute.forumRule(id: forumId)) {
-                            Label("吧规", systemImage: "doc.text")
+        List {
+            Section {
+                HStack(spacing: 14) {
+                    AvatarView(url: tiebaImageURL(info?.avatar ?? ""), size: 56)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(displayForumName)
+                            .font(.headline)
+                        if let id = resolvedForumID { Text("FID：\(id)").font(.caption2).foregroundStyle(.secondary) }
+                        if !prefs.hideForumIntroAndStat, let info, !info.slogan.isEmpty {
+                            EmoticonText(text: info.slogan, font: .caption, pointSize: 12, color: .secondary)
                         }
                     }
                 }
-                .listStyle(.insetGrouped)
+                if !prefs.hideForumIntroAndStat, let info {
+                    HStack {
+                        stat("关注", info.memberCount)
+                        Divider().frame(height: 28)
+                        stat("帖子", info.threadCount)
+                    }
+                    .padding(.vertical, 6)
+                }
+            }
+            if !prefs.hideForumIntroAndStat {
+                Section("吧简介") {
+                    if let info, !info.content.isEmpty {
+                        PbContentView(contents: info.content, fontSize: .footnote)
+                    } else if info != nil && errors[.introduction] == nil {
+                        Text("暂无吧简介").font(.footnote).foregroundStyle(.secondary)
+                    }
+                    loadStatus(.introduction)
+                }
+            } else {
+                Section { loadStatus(.introduction) }
+            }
+            Section("吧务团队") {
+                if let team {
+                    if team.bawuTeamList.allSatisfy({ $0.roleInfo.isEmpty }) {
+                        Text("暂无吧务成员").font(.footnote).foregroundStyle(.secondary)
+                    }
+                    ForEach(Array(team.bawuTeamList.enumerated()), id: \.offset) { _, role in
+                        if !role.roleInfo.isEmpty {
+                            if !role.roleName.isEmpty { Text(role.roleName).font(.subheadline.weight(.semibold)) }
+                            ForEach(Array(role.roleInfo.enumerated()), id: \.offset) { _, user in
+                                if let route = ForumDetailPresentation.userRoute(user) {
+                                    NavigationLink(value: route) { teamMember(user, role: role.roleName) }
+                                } else {
+                                    teamMember(user, role: role.roleName)
+                                }
+                            }
+                        }
+                    }
+                }
+                loadStatus(.team)
+            }
+            Section("等级头衔") {
+                if let levels {
+                    if levels.userLevel > 0 {
+                        LabeledContent("我的等级", value: "\(levels.userLevel)级 \(levels.levelName)")
+                            .font(.subheadline)
+                    }
+                    let rows = ForumDetailPresentation.levels(levels.levelInfo)
+                    if rows.isEmpty { Text("暂无等级头衔").font(.footnote).foregroundStyle(.secondary) }
+                    ForEach(rows, id: \.id) { level in
+                        HStack(spacing: 12) {
+                            Text("\(level.id)级").font(.subheadline.monospacedDigit()).frame(minWidth: 42, alignment: .leading)
+                            Text(level.name.isEmpty ? "未命名头衔" : level.name).font(.subheadline)
+                            Spacer()
+                            Text("经验 \(level.score)").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                loadStatus(.levels)
+            }
+            Section {
+                if let id = resolvedForumID {
+                    NavigationLink(value: AppRoute.forumRule(id: id)) { Label("吧规", systemImage: "doc.text") }
+                } else {
+                    Label("吧规", systemImage: "doc.text").foregroundStyle(.secondary)
+                }
             }
         }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(CommunityDesign.background)
         .navigationTitle(forumName.isEmpty ? "吧详情" : forumName)
         .navigationBarTitleDisplayMode(.inline)
-        .task { await load() }
+        .task(id: "\(forumId)-\(forumName)-\(appState.account?.uid ?? "")") { await load() }
+        .refreshable { await load() }
+    }
+
+    private var displayForumName: String {
+        let name = info?.forumName ?? ""
+        return name.isEmpty ? (forumName.isEmpty ? "吧详情" : forumName) : name
+    }
+
+    private func teamMember(_ user: Tieba_BawuRoleInfoPub, role: String) -> some View {
+        let identity = UserProfileIdentity(uid: user.userID, preview: UserPreview(username: user.userName,
+                                                                                nickname: user.nameShow, portrait: user.portrait),
+                                           showBoth: prefs.showBothUsernameAndNickname)
+        return HStack(spacing: 10) {
+            AvatarView(url: Tieba_ThreadInfo.portraitURL(user.portrait), size: 38)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(identity.name).font(.subheadline)
+                Text(user.roleName.isEmpty ? role : user.roleName).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if user.userLevel > 0 {
+                Text("\(user.userLevel)级 \(user.levelName)").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func loadStatus(_ part: ForumDetailPart) -> some View {
+        if let error = errors[part] {
+            Text(error).font(.footnote).foregroundStyle(.secondary)
+            Button("重试") { Task { await load() } }
+        } else if loading.contains(part) {
+            HStack { Spacer(); ProgressView(); Spacer() }
+        } else if (part == .introduction && info == nil) || (part == .team && team == nil) || (part == .levels && levels == nil) {
+            Button("加载详情") { Task { await load() } }
+        }
     }
 
     private func stat(_ title: String, _ value: UInt32) -> some View {
@@ -69,14 +151,68 @@ struct ForumDetailPage: View {
     }
 
     private func load() async {
-        isLoading = true
-        defer { isLoading = false }
+        guard !Task.isCancelled else { return }
+        let generation = requestGeneration.begin()
+        let account = appState.account
+        loading = Set(ForumDetailPart.allCases)
+        errors = [:]
+        defer {
+            if requestGeneration.isCurrent(generation) {
+                if Task.isCancelled {
+                    for part in loading { errors[part] = "加载已中断，请重试" }
+                }
+                loading = []
+            }
+        }
         do {
-            let data = try await TiebaExtraEndpoints.forumDetailInfo(client: .shared, forumId: forumId)
-            info = data.hasForumInfo ? data.forumInfo : nil
-            errorText = nil
+            var id = forumId
+            if id <= 0, !forumName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                let page = try await TiebaEndpoints.frsPage(client: .shared, forumName: forumName,
+                                                           page: 1, sortType: 0, isGood: false)
+                id = page.forum.id
+            }
+            guard !Task.isCancelled, requestGeneration.isCurrent(generation), appState.account == account else { return }
+            guard id > 0 else { throw TiebaAPIError.apiError(code: -1, message: "无法获取有效吧 ID，请重试") }
+            let resolvedID = id
+            resolvedForumID = resolvedID
+            async let introduction: Void = load(.introduction, forumID: resolvedID, generation: generation, account: account)
+            async let team: Void = load(.team, forumID: resolvedID, generation: generation, account: account)
+            async let levels: Void = load(.levels, forumID: resolvedID, generation: generation, account: account)
+            _ = await (introduction, team, levels)
         } catch {
-            errorText = error.localizedDescription
+            guard !Task.isCancelled, requestGeneration.isCurrent(generation), appState.account == account else { return }
+            for part in ForumDetailPart.allCases { errors[part] = error.localizedDescription }
+        }
+    }
+
+    private func load(_ part: ForumDetailPart, forumID: Int64, generation: UInt64, account: Account?) async {
+        defer {
+            if requestGeneration.isCurrent(generation) {
+                if Task.isCancelled { errors[part] = "加载已中断，请重试" }
+                loading.remove(part)
+            }
+        }
+        func isCurrent() -> Bool {
+            !Task.isCancelled && requestGeneration.isCurrent(generation) && appState.account == account
+        }
+        do {
+            switch part {
+            case .introduction:
+                let value = try await ForumDetailEndpoints.introduction(client: .shared, forumID: forumID)
+                guard isCurrent() else { return }
+                info = value
+            case .team:
+                let value = try await ForumDetailEndpoints.team(client: .shared, forumID: forumID)
+                guard isCurrent() else { return }
+                team = value
+            case .levels:
+                let value = try await ForumDetailEndpoints.levels(client: .shared, forumID: forumID)
+                guard isCurrent() else { return }
+                levels = value
+            }
+        } catch {
+            guard isCurrent() else { return }
+            errors[part] = error.localizedDescription
         }
     }
 }
@@ -86,59 +222,97 @@ struct ForumDetailPage: View {
 @MainActor
 struct ForumRulePage: View {
     let forumId: Int64
+    @Environment(AppState.self) private var appState
 
     @State private var data: Tieba_ForumRuleDetail_ForumRuleDetailResponseData?
     @State private var isLoading = false
     @State private var errorText: String?
+    @State private var requestGeneration = RequestGeneration()
 
     var body: some View {
         Group {
             if isLoading && data == nil {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let err = errorText, data == nil {
-                UnavailableView(title: "加载失败", systemImage: "doc.text", description: err)
+                UnavailableView(title: "加载失败", systemImage: "doc.text", description: err,
+                                retry: { Task { await load() } })
             } else if let data {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        EmoticonText(text: data.title, font: .title3.bold(), pointSize: 20)
-                        HStack {
-                            if !data.publishTime.isEmpty {
-                                Text("发布于 \(data.publishTime)")
-                            }
-                            if data.hasBazhu {
-                                Text("· 吧主 \(data.bazhu.nameShow.isEmpty ? data.bazhu.userName : data.bazhu.nameShow)")
-                            }
-                        }
-                        .font(.caption).foregroundStyle(.secondary)
-
-                        if !data.preface.isEmpty {
-                            EmoticonText(text: data.preface, font: .subheadline, pointSize: 15)
-                        }
-
-                        ForEach(Array(data.rules.enumerated()), id: \.offset) { idx, rule in
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("\(idx + 1). \(rule.title)").font(.subheadline.weight(.semibold))
-                                PbContentView(contents: rule.content, fontSize: .footnote)
-                            }
-                            .padding(.vertical, 4)
-                        }
-                    }
-                    .padding(16)
+                if data.title.isEmpty && data.preface.isEmpty && data.rules.isEmpty {
+                    UnavailableView(title: "暂无吧规", systemImage: "doc.text",
+                                    description: "该吧暂未发布可查看的吧规", retry: { Task { await load() } })
+                } else {
+                    ruleContent(data)
                 }
+            } else {
+                UnavailableView(title: "吧规", systemImage: "doc.text",
+                                description: "轻点加载吧规", retry: { Task { await load() } })
             }
         }
+        .background(CommunityDesign.background)
         .navigationTitle("吧规")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await load() }
+        .task(id: "\(forumId)-\(appState.account?.uid ?? "")") { await load() }
+    }
+
+    private func ruleContent(_ data: Tieba_ForumRuleDetail_ForumRuleDetailResponseData) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                EmoticonText(text: data.title, font: .title3.bold(), pointSize: 20)
+                HStack {
+                    if !data.publishTime.isEmpty {
+                        Text("发布于 \(data.publishTime)")
+                    }
+                    if data.hasBazhu, let route = ForumDetailPresentation.userRoute(data.bazhu) {
+                        NavigationLink(value: route) {
+                            Text("吧主 \(data.bazhu.nameShow.isEmpty ? data.bazhu.userName : data.bazhu.nameShow)")
+                        }
+                    } else if data.hasBazhu {
+                        Text("吧主 \(data.bazhu.nameShow.isEmpty ? data.bazhu.userName : data.bazhu.nameShow)")
+                    }
+                }
+                .font(.caption).foregroundStyle(.secondary)
+
+                if let errorText {
+                    Text(errorText).font(.footnote).foregroundStyle(.secondary)
+                    Button("重试") { Task { await load() } }
+                }
+
+                if !data.preface.isEmpty {
+                    EmoticonText(text: data.preface, font: .subheadline, pointSize: 15)
+                }
+
+                ForEach(Array(data.rules.enumerated()), id: \.offset) { idx, rule in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("\(idx + 1). \(rule.title)").font(.subheadline.weight(.semibold))
+                        PbContentView(contents: rule.content, fontSize: .footnote)
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+            .padding(16)
+        }
+        .refreshable { await load() }
     }
 
     private func load() async {
+        guard !Task.isCancelled else { return }
+        let generation = requestGeneration.begin()
+        let account = appState.account
         isLoading = true
-        defer { isLoading = false }
+        errorText = nil
+        defer {
+            if requestGeneration.isCurrent(generation) {
+                isLoading = false
+                if Task.isCancelled, data == nil { errorText = "加载已中断，请重试" }
+            }
+        }
         do {
-            data = try await TiebaExtraEndpoints.forumRule(client: .shared, forumId: forumId)
-            errorText = nil
+            guard forumId > 0 else { throw TiebaAPIError.apiError(code: -1, message: "吧 ID 无效，请返回吧详情后重试") }
+            let response = try await TiebaExtraEndpoints.forumRule(client: .shared, forumId: forumId)
+            guard !Task.isCancelled, requestGeneration.isCurrent(generation), appState.account == account else { return }
+            data = response
         } catch {
+            guard !Task.isCancelled, requestGeneration.isCurrent(generation), appState.account == account else { return }
             errorText = error.localizedDescription
         }
     }

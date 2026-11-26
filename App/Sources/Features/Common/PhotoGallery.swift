@@ -1,6 +1,6 @@
 import Foundation
 
-/// The image list and selection travel as one value through fullScreenCover(item:).
+/// The image list and selection travel as one value through the modal presenter.
 /// A Boolean presentation flag must never capture a stale, empty array on first tap.
 struct PhotoPresentation: Identifiable {
     let id = UUID()

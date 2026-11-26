@@ -63,13 +63,19 @@ final class TiebaAPIClient {
 
     let session: URLSession
 
-    init(accountProvider: @escaping @Sendable () -> Account? = { nil }) {
+    init(accountProvider: @escaping @Sendable () -> Account? = { nil }, protocolClasses: [AnyClass]? = nil) {
         self.accountProvider = accountProvider
         let cfg = URLSessionConfiguration.default
         // 15s：弱网/请求悬挂时尽快暴露错误（60s 会让"下拉刷新"转圈一分钟）
         cfg.timeoutIntervalForRequest = 15
         cfg.timeoutIntervalForResource = 30
         cfg.waitsForConnectivity = false
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        cfg.urlCache = nil
+        #if DEBUG
+        if P34ScenarioURLProtocol.enabled { cfg.protocolClasses = [P34ScenarioURLProtocol.self] }
+        if let protocolClasses { cfg.protocolClasses = protocolClasses }
+        #endif
         session = URLSession(configuration: cfg)
     }
 
@@ -97,7 +103,7 @@ final class TiebaAPIClient {
         guard let url = URL(string: "\(channel.host)\(path)?cmd=\(cmd)") else {
             throw TiebaAPIError.invalidURL
         }
-        var req = URLRequest(url: url)
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         req.httpMethod = "POST"
         let account = accountProvider()
         let device = DeviceIdentity.shared

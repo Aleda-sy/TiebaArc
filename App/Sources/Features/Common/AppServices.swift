@@ -496,8 +496,7 @@ enum NotifyScheduler {
 //
 // iOS 不能像 Android 那样随便读剪贴板：直接读 `UIPasteboard.general.string`
 // 会触发系统「允许粘贴」横幅，每次回前台都弹（用户反馈"反反复复提示"）。
-// 改用 iOS 16+ `detectValues(.probableWebURL)`：系统侧识别 URL，不弹横幅、
-// 不需要粘贴授权；拿到 URL 即可解析跳转，全程零读取。
+// 只检测 pattern；只有用户按 PasteButton 时才交付剪贴板内容。
 
 enum ClipBoardLinkDetector {
     struct ParsedLink: Equatable {
@@ -506,44 +505,21 @@ enum ClipBoardLinkDetector {
         var forumName: String?
     }
 
-    /// 无横幅检测：仅当剪贴板里能识别出 Web URL 时返回
-    /// （iOS 15+ 的 async 版 detectedValues；probableWebURL 在 SDK 中是 String，需转 URL）
-    static func detectAsync() async -> ParsedLink? {
-        guard UIPasteboard.general.hasStrings else { return nil }
-        guard let values = try? await UIPasteboard.general.detectedValues(for: [\.probableWebURL]),
-              let url = URL(string: values.probableWebURL) else { return nil }
-        return parse(url: url)
+    @MainActor static func hasProbableLink() async -> Bool {
+        let patterns = try? await UIPasteboard.general.detectedPatterns(for: [\.probableWebURL])
+        return patterns?.contains(\.probableWebURL) == true
     }
 
     /// 识别 tieba.baidu.com 的 /p/{tid}、/f?kw=、/mo/q/m?word= 链接
     /// （对齐 Android isTiebaDomain + parseLink）
     static func parse(url: URL) -> ParsedLink? {
-        guard let host = url.host?.lowercased() else { return nil }
-        let ok = host == "wapp.baidu.com" || host == "tieba.baidu.com" || host == "tiebac.baidu.com"
-        guard ok else { return nil }
-
-        let path = url.path
-        var query: [String: String] = [:]
-        if let q = url.query {
-            for pair in q.split(separator: "&") {
-                let kv = pair.split(separator: "=", maxSplits: 1)
-                let key = String(kv[0]).removingPercentEncoding ?? String(kv[0])
-                let value = kv.count > 1
-                    ? (String(kv[1]).removingPercentEncoding ?? String(kv[1])) : ""
-                query[key] = value
-            }
+        switch TiebaLinkParser.parse(url: url) {
+        case .thread(let id):
+            return ParsedLink(url: url.absoluteString, threadId: id, forumName: nil)
+        case .forum(let name):
+            return ParsedLink(url: url.absoluteString, threadId: nil, forumName: name)
+        case nil: return nil
         }
-
-        var result = ParsedLink(url: url.absoluteString, threadId: nil, forumName: nil)
-        if path.hasPrefix("/p/") {
-            result.threadId = Int64(path.dropFirst(3))
-        } else if path == "/f" || path == "/mo/q/m" {
-            if let kw = query["kw"] { result.forumName = kw }
-            else if let word = query["word"] { result.forumName = word }
-            else if let kz = query["kz"] { result.threadId = Int64(kz) }
-        }
-        if result.threadId == nil && result.forumName == nil { return nil }
-        return result
     }
 }
 
@@ -553,34 +529,53 @@ enum ClipBoardLinkDetector {
 struct ClipBoardLinkDialog: ViewModifier {
     let onOpenThread: (Int64) -> Void
     let onOpenForum: (String) -> Void
-    @State private var link: ClipBoardLinkDetector.ParsedLink?
-    @State private var lastOffered = ""
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var offerPaste = false
+    @State private var lastOfferedChange: Int?
+    @State private var invalidLink = false
 
     func body(content: Content) -> some View {
-        content.onReceive(NotificationCenter.default.publisher(
-            for: UIApplication.didBecomeActiveNotification)) { _ in
-            Task {
-                guard let l = await ClipBoardLinkDetector.detectAsync() else { return }
-                guard l.url != lastOffered else { return }
-                lastOffered = l.url
-                link = l
-            }
+        content
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            let change = UIPasteboard.general.changeCount
+            guard change != lastOfferedChange else { return }
+            let found = await ClipBoardLinkDetector.hasProbableLink()
+            guard !Task.isCancelled, scenePhase == .active,
+                  change == UIPasteboard.general.changeCount else { return }
+            lastOfferedChange = change
+            offerPaste = found
         }
-        .alert("发现贴吧链接", isPresented: Binding(
-            get: { link != nil }, set: { if !$0 { link = nil } })) {
-            Button("打开") {
-                if let l = link {
-                    if let tid = l.threadId {
-                        onOpenThread(tid)
-                    } else if let kw = l.forumName {
-                        onOpenForum(kw)
+        .overlay(alignment: .top) {
+            if offerPaste {
+                HStack(spacing: 12) {
+                    Image(systemName: "link")
+                    Text("剪贴板中有链接").font(.subheadline)
+                    Spacer(minLength: 0)
+                    PasteButton(payloadType: String.self) { values in
+                        offerPaste = false
+                        guard let destination = values.lazy.compactMap(TiebaLinkParser.parse).first else {
+                            invalidLink = true
+                            return
+                        }
+                        switch destination {
+                        case .thread(let id): onOpenThread(id)
+                        case .forum(let name): onOpenForum(name)
+                        }
                     }
+                    .labelStyle(.titleOnly)
+                    Button { offerPaste = false } label: {
+                        Image(systemName: "xmark").frame(width: 32, height: 32)
+                    }
+                    .tint(.primary)
+                    .accessibilityLabel("忽略剪贴板链接")
                 }
-                link = nil
+                .padding(12)
+                .glassSurface(in: RoundedRectangle(cornerRadius: 16))
+                .padding(.horizontal, 16)
+                .accessibilityIdentifier("clipboard.offer")
             }
-            Button("关闭", role: .cancel) { link = nil }
-        } message: {
-            Text(link?.url ?? "")
         }
+        .alert("未识别到贴吧链接或帖号", isPresented: $invalidLink) { Button("好", role: .cancel) {} }
     }
 }

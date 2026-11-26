@@ -11,8 +11,23 @@ enum TiebaEndpoints {
     /// 首页推荐 `/c/f/excellent/personalized?cmd=309264`
     /// Android 参数：load_type 1=刷新/2=加载更多、pn、page_thread_count=11、q_type=1、屏幕参数
     static func personalized(client: TiebaAPIClient, loadType: Int, page: Int) async throws -> Tieba_PersonalizedResponseData {
+        let req = personalizedRequest(account: client.accountProvider(), loadType: loadType, page: page)
+        let resp: Tieba_PersonalizedResponse = try await client.request(
+            path: "/c/f/excellent/personalized", cmd: 309264,
+            requestData: req, responseType: Tieba_PersonalizedResponse.self)
+        return resp.data
+    }
+
+    static func personalizedRequest(account: Account?, loadType: Int, page: Int) -> Tieba_PersonalizedRequest {
         var data = Tieba_PersonalizedRequestData()
-        data.common = CommonRequestBuilder.buildV12(account: client.accountProvider())
+        data.common = CommonRequestBuilder.buildV12(account: account)
+        var position = Tieba_AppPosInfo()
+        position.addrTimestamp = 0
+        position.apConnected = true
+        position.apMac = "02:00:00:00:00:00"
+        position.aspShownInfo = ""
+        position.coordinateType = "BD09LL"
+        data.appPos = position
         data.loadType = UInt32(loadType)
         data.pn = UInt32(page)
         data.pageThreadCount = 11
@@ -31,10 +46,7 @@ enum TiebaEndpoints {
         data.scrW = Int32(UIScreenCompat.width)
         var req = Tieba_PersonalizedRequest()
         req.data = data
-        let resp: Tieba_PersonalizedResponse = try await client.request(
-            path: "/c/f/excellent/personalized", cmd: 309264,
-            requestData: req, responseType: Tieba_PersonalizedResponse.self)
-        return resp.data
+        return req
     }
 
     // MARK: - 吧

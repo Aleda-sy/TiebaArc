@@ -95,10 +95,13 @@ struct ConcernPage: View {
 
 @MainActor
 struct HomeFeedPage: View {
-    @Binding var path: NavigationPath
+    private let suppliedPath: Binding<NavigationPath>?
     var ownsNavigationStack: Bool
     @Environment(AppState.self) private var appState
+    @Environment(\.openTiebaRoute) private var openRoute
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var localPath = NavigationPath()
+    @State private var navigationGate = ForumNavigationGate()
     @State private var likeForums: [Tieba_ForumRecommend_LikeForum] = []
     @State private var sortedForums: [Tieba_ForumRecommend_LikeForum] = []
     @State private var historyForums: [Tieba_HistoryForumInfo] = []
@@ -110,15 +113,34 @@ struct HomeFeedPage: View {
     @State private var requests = RequestGeneration()
     @Bindable private var prefs = AppPreferences.shared
 
-    init(path: Binding<NavigationPath> = .constant(NavigationPath()), ownsNavigationStack: Bool = true) {
-        _path = path
+    init(path: Binding<NavigationPath>? = nil, ownsNavigationStack: Bool = true) {
+        suppliedPath = path
         self.ownsNavigationStack = ownsNavigationStack
+    }
+
+    private var navigationPath: Binding<NavigationPath> { suppliedPath ?? $localPath }
+    private var currentUID: String { appState.account?.uid ?? "" }
+
+    private var visibleSnapshot: ForumTabSnapshot {
+        if loadedUID == currentUID {
+            return ForumTabSnapshot(likeForums: likeForums, historyForums: historyForums)
+        }
+        return TabSnapshotStore.shared.cachedForums(uid: currentUID)
+            ?? ForumTabSnapshot(likeForums: [], historyForums: [])
+    }
+
+    private var visibleSortedForums: [Tieba_ForumRecommend_LikeForum] {
+        loadedUID == currentUID ? sortedForums : sortForums(visibleSnapshot.likeForums)
     }
 
     /// Android HomePage 排序：0 热度 / 1 发帖时间(按吧ID代理) / 2 等级 / 3 名称；
     /// 自定义置顶优先；输入变化时更新缓存，避免页面重绘时重复排序。
     private func updateSortedForums() {
-        var list = likeForums
+        sortedForums = sortForums(likeForums)
+    }
+
+    private func sortForums(_ forums: [Tieba_ForumRecommend_LikeForum]) -> [Tieba_ForumRecommend_LikeForum] {
+        var list = forums
         switch prefs.homeForumSort {
         case 1: list.sort { ($0.forumID, $1.forumName) > ($1.forumID, $0.forumName) }
         case 2: list.sort { ($0.levelID, $1.forumName) > ($1.levelID, $0.forumName) }
@@ -137,7 +159,7 @@ struct HomeFeedPage: View {
         pinnedList.sort {
             (pinnedRanks[$0.forumName] ?? .max) < (pinnedRanks[$1.forumName] ?? .max)
         }
-        sortedForums = pinnedList + rest
+        return pinnedList + rest
     }
 
     private var usesForumGrid: Bool {
@@ -154,10 +176,10 @@ struct HomeFeedPage: View {
     @ViewBuilder
     var body: some View {
         if ownsNavigationStack {
-            NavigationStack(path: $path) {
+            NavigationStack(path: navigationPath) {
                 content
-                    .modifier(NativeRootTabVisibility(isRoot: path.isEmpty))
-                    .tiebaNavigationDestinations()
+                    .modifier(NativeRootTabVisibility(isRoot: navigationPath.wrappedValue.isEmpty))
+                    .tiebaNavigationDestinations(path: navigationPath)
             }
         } else {
             content
@@ -165,121 +187,132 @@ struct HomeFeedPage: View {
     }
 
     private var content: some View {
-            Group {
-                if isLoading && likeForums.isEmpty && historyForums.isEmpty {
-                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if let err = errorText, likeForums.isEmpty && historyForums.isEmpty {
-                    UnavailableView(title: "加载失败", systemImage: "list.bullet.rectangle",
-                                    description: err)
-                } else {
-                    List {
-                        if prefs.showRecentForums, !historyForums.isEmpty {
-                            Section("浏览过的吧") {
-                                ScrollView(.horizontal, showsIndicators: false) {
-                                    HStack(spacing: 16) {
-                                        ForEach(historyForums, id: \.forumID) { f in
-                                            NavigationLink(value: AppRoute.forum(f.forumName)) {
-                                                VStack(spacing: 6) {
-                                                    RemoteImage(url: tiebaImageURL(f.avatar), allowsRetry: false)
-                                                        .frame(width: 48, height: 48)
-                                                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                                                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.primary.opacity(0.10), lineWidth: 0.5))
-                                                    Text(f.forumName)
-                                                        .font(.caption2)
-                                                        .lineLimit(1)
-                                                        .frame(width: 60)
-                                                }
-                                            }
-                                            .buttonStyle(.plain)
-                                        }
-                                    }
-                                    .padding(.vertical, 8)
-                                }
+        let snapshot = visibleSnapshot
+        return Group {
+            if (isLoading || loadedUID != currentUID) && snapshot.likeForums.isEmpty && snapshot.historyForums.isEmpty {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let err = errorText, snapshot.likeForums.isEmpty && snapshot.historyForums.isEmpty {
+                UnavailableView(title: "加载失败", systemImage: "list.bullet.rectangle",
+                                description: err, retry: { Task { await load() } })
+            } else {
+                forumDirectory(snapshot)
+            }
+        }
+        .navigationTitle("进吧")
+        .background(Color(.systemGroupedBackground))
+        .toast($toast)
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button { showSignSettings = true } label: {
+                    Image(systemName: "checkmark.seal")
+                        .foregroundStyle(.primary)
+                }
+                .tint(.primary)
+                .accessibilityLabel("一键签到")
+                Button { navigate(to: .search) } label: {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(.primary)
+                }
+                .tint(.primary)
+                .accessibilityLabel("搜索")
+                Menu {
+                    // 排序方式（Android HomePage 菜单）
+                    Picker("排序方式", selection: $prefs.homeForumSort) {
+                        Text("按热度").tag(0)
+                        Text("按发帖时间").tag(1)
+                        Text("按等级").tag(2)
+                        Text("按名称").tag(3)
+                    }
+                    Toggle("两列显示", isOn: $prefs.forumTwoColumn)
+                    Toggle("显示最近访问吧", isOn: $prefs.showRecentForums)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .foregroundStyle(.primary)
+                }
+                .tint(.primary)
+                .accessibilityLabel("进吧选项")
+            }
+        }
+        .sheet(isPresented: $showSignSettings, onDismiss: {
+            Task { await load() }
+        }) {
+            SignSettingsSheet()
+        }
+        .onAppear { navigationGate.reset() }
+        .task(id: currentUID) {
+            await load(restoringCache: true)
+        }
+        .onChange(of: likeForums, initial: true) { _, _ in
+            updateSortedForums()
+        }
+        .onChange(of: prefs.homeForumSort) { _, _ in
+            updateSortedForums()
+        }
+        .onChange(of: prefs.pinnedForums) { _, _ in
+            updateSortedForums()
+        }
+    }
+
+    private func forumDirectory(_ snapshot: ForumTabSnapshot) -> some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 24) {
+                if prefs.showRecentForums, !snapshot.historyForums.isEmpty {
+                    recentForums(snapshot.historyForums)
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    forumSectionTitle("关注的吧")
+                    if snapshot.likeForums.isEmpty {
+                        Text("暂无关注的吧，去搜索页发现感兴趣的贴吧吧")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    if usesForumGrid {
+                        LazyVGrid(columns: forumColumns, spacing: 10) {
+                            ForEach(visibleSortedForums, id: \.forumID) { forum in
+                                forumCard(forum)
                             }
                         }
-                        Section("关注的吧") {
-                            if likeForums.isEmpty {
-                                Text("暂无关注的吧，去搜索页发现感兴趣的贴吧吧")
-                                    .font(.footnote).foregroundStyle(.secondary)
-                            }
-                            if usesForumGrid {
-                                LazyVGrid(columns: forumColumns, spacing: 10) {
-                                    ForEach(sortedForums, id: \.forumID) { f in
-                                        forumCard(f)
-                                    }
-                                }
-                                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
-                                .listRowBackground(Color.clear)
-                                .listRowSeparator(.hidden)
-                            } else {
-                                ForEach(sortedForums, id: \.forumID) { f in
-                                    forumRow(f)
-                                }
+                    } else {
+                        LazyVStack(spacing: 10) {
+                            ForEach(visibleSortedForums, id: \.forumID) { forum in
+                                forumRow(forum)
                             }
                         }
                     }
-                    .listStyle(.insetGrouped)
-                    .refreshable { await load() }
-                    .floatingScrollEdge([.top, .bottom])
                 }
             }
-            .navigationTitle("进吧")
-            .background(Color(.systemGroupedBackground))
-            .toast($toast)
-            .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button { showSignSettings = true } label: {
-                        Image(systemName: "checkmark.seal")
-                            .foregroundStyle(.primary)
-                    }
-                    .tint(.primary)
-                    .accessibilityLabel("一键签到")
-                    NavigationLink(value: AppRoute.search) {
-                        Image(systemName: "magnifyingglass")
-                            .foregroundStyle(.primary)
-                    }
-                    .tint(.primary)
-                    .accessibilityLabel("搜索")
-                    Menu {
-                        // 排序方式（Android HomePage 菜单）
-                        Picker("排序方式", selection: $prefs.homeForumSort) {
-                            Text("按热度").tag(0)
-                            Text("按发帖时间").tag(1)
-                            Text("按等级").tag(2)
-                            Text("按名称").tag(3)
+            .padding(16)
+            .adaptiveReadingWidth()
+        }
+        .refreshable { await load() }
+        .floatingScrollEdge([.top, .bottom])
+    }
+
+    private func recentForums(_ forums: [Tieba_HistoryForumInfo]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            forumSectionTitle("浏览过的吧")
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 16) {
+                    ForEach(forums, id: \.forumID) { forum in
+                        Button { navigate(to: .forum(forum.forumName)) } label: {
+                            VStack(spacing: 6) {
+                                RemoteImage(url: tiebaImageURL(forum.avatar), allowsRetry: false)
+                                    .frame(width: 48, height: 48)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                                Text(forum.forumName)
+                                    .font(.caption2)
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(2, reservesSpace: true)
+                                    .multilineTextAlignment(.center)
+                                    .frame(width: 76)
+                            }
+                            .contentShape(Rectangle())
                         }
-                        Toggle("两列显示", isOn: $prefs.forumTwoColumn)
-                        Toggle("显示最近访问吧", isOn: $prefs.showRecentForums)
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                            .foregroundStyle(.primary)
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("forum.history.\(forum.forumName)")
                     }
-                    .tint(.primary)
-                    .accessibilityLabel("进吧选项")
                 }
             }
-            .sheet(isPresented: $showSignSettings, onDismiss: {
-                Task { await load() }
-            }) {
-                SignSettingsSheet()
-            }
-            .task(id: appState.account?.uid) {
-                if loadedUID != appState.account?.uid {
-                    likeForums = []
-                    historyForums = []
-                    loadedUID = appState.account?.uid
-                }
-                if likeForums.isEmpty { await load() }
-            }
-            .onChange(of: likeForums, initial: true) { _, _ in
-                updateSortedForums()
-            }
-            .onChange(of: prefs.homeForumSort) { _, _ in
-                updateSortedForums()
-            }
-            .onChange(of: prefs.pinnedForums) { _, _ in
-                updateSortedForums()
-            }
+        }
     }
 
     private struct SignSettingsSheet: View {
@@ -303,10 +336,24 @@ struct HomeFeedPage: View {
         }
     }
 
-    /// 吧行（单列）：行内跳转用 NavigationLink(value:)——依赖所在栈已注册的
-    /// navigationDestination（P17 教训：页面自建 NavigationPath append 是死变更）
+    private func forumSectionTitle(_ title: String) -> some View {
+        Text(title)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.secondary)
+    }
+
+    private func navigate(to route: AppRoute) {
+        guard navigationGate.accept() else { return }
+        if ownsNavigationStack {
+            navigationPath.wrappedValue.append(route)
+        } else {
+            openRoute(route)
+        }
+    }
+
+    /// 普通按钮由当前栈显式追加一次，避免 List 行把网格内多个链接合并触发。
     private func forumRow(_ f: Tieba_ForumRecommend_LikeForum) -> some View {
-        NavigationLink(value: AppRoute.forum(f.forumName)) {
+        Button { navigate(to: .forum(f.forumName)) } label: {
             HStack(spacing: 12) {
                 forumAvatar(f, side: 44, radius: 8)
                 VStack(alignment: .leading, spacing: 2) {
@@ -315,7 +362,10 @@ struct HomeFeedPage: View {
                             Image(systemName: "pin.fill")
                                 .font(.caption2).foregroundStyle(.orange)
                         }
-                        Text(f.forumName).font(.subheadline.weight(.medium))
+                        Text(f.forumName)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(2)
                     }
                     if !f.content.isEmpty {
                         EmoticonText(text: f.content, font: .caption,
@@ -331,14 +381,20 @@ struct HomeFeedPage: View {
                         .font(.caption2).foregroundStyle(.secondary)
                 }
             }
-            .padding(.vertical, 2)
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(.secondarySystemGroupedBackground),
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 16))
         }
+        .buttonStyle(.plain)
         .contextMenu { forumContextMenu(f) }
+        .accessibilityIdentifier("forum.entry.\(f.forumName)")
     }
 
     /// 吧卡片（两列）：紧凑版——头像 + 吧名 + 等级（用户反馈：砍掉热帖行/箭头，优化空间）
     private func forumCard(_ f: Tieba_ForumRecommend_LikeForum) -> some View {
-        NavigationLink(value: AppRoute.forum(f.forumName)) {
+        Button { navigate(to: .forum(f.forumName)) } label: {
             HStack(spacing: 10) {
                 forumAvatar(f, side: 42, radius: 11)
                 VStack(alignment: .leading, spacing: 6) {
@@ -350,7 +406,8 @@ struct HomeFeedPage: View {
                         Text(f.forumName)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.primary)
-                            .lineLimit(1)
+                            .lineLimit(2, reservesSpace: true)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     HStack(spacing: 5) {
                         Text("Lv.\(f.levelID)")
@@ -378,6 +435,7 @@ struct HomeFeedPage: View {
         }
         .buttonStyle(.plain)
         .contextMenu { forumContextMenu(f) }
+        .accessibilityIdentifier("forum.entry.\(f.forumName)")
     }
 
     private func forumAvatar(_ f: Tieba_ForumRecommend_LikeForum,
@@ -385,7 +443,6 @@ struct HomeFeedPage: View {
         RemoteImage(url: tiebaImageURL(f.avatar), allowsRetry: false)
             .frame(width: side, height: side)
             .clipShape(RoundedRectangle(cornerRadius: radius))
-            .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(.primary.opacity(0.10), lineWidth: 0.5))
             .overlay {
                 Image(systemName: "b.circle.fill")
                     .foregroundStyle(.blue)
@@ -423,44 +480,76 @@ struct HomeFeedPage: View {
             toast = "安全模式已开启，写操作被拦截"
             return
         }
+        let uid = currentUID
         do {
             _ = try await TiebaWriteEndpoints.unlikeForum(forumId: f.forumID,
                                                           forumName: f.forumName)
+            guard !Task.isCancelled, currentUID == uid else { return }
+            _ = requests.begin()
+            isLoading = false
             likeForums.removeAll { $0.forumID == f.forumID }
+            updateSortedForums()
             toast = "已取消关注 \(f.forumName)"
+            await TabSnapshotStore.shared.saveForums(
+                ForumTabSnapshot(likeForums: likeForums, historyForums: historyForums), uid: uid)
         } catch {
+            guard !Task.isCancelled, currentUID == uid else { return }
             toast = error.localizedDescription
         }
     }
 
-    private func load() async {
+    private func install(_ snapshot: ForumTabSnapshot) {
+        likeForums = snapshot.likeForums
+        historyForums = snapshot.historyForums
+        updateSortedForums()
+        for forum in likeForums {
+            ForumAvatarCache.shared.remember(name: forum.forumName, avatar: forum.avatar)
+        }
+        for forum in historyForums {
+            ForumAvatarCache.shared.remember(name: forum.forumName, avatar: forum.avatar)
+        }
+    }
+
+    private func load(restoringCache: Bool = false) async {
         let generation = requests.begin()
-        let uid = appState.account?.uid
+        let uid = currentUID
         isLoading = true
         defer { if requests.isCurrent(generation) { isLoading = false } }
-        // 浏览过的吧（需登录，未登录时静默为空）
-        if let hist = try? await TiebaExtraEndpoints.historyForum(client: .shared) {
-            guard !Task.isCancelled, requests.isCurrent(generation), appState.account?.uid == uid else { return }
-            historyForums = hist.historyForum
-            for forum in historyForums {
-                ForumAvatarCache.shared.remember(name: forum.forumName, avatar: forum.avatar)
-            }
+        if loadedUID != uid {
+            install(TabSnapshotStore.shared.cachedForums(uid: uid)
+                ?? ForumTabSnapshot(likeForums: [], historyForums: []))
+            errorText = nil
+            loadedUID = uid
         }
-        guard !Task.isCancelled, requests.isCurrent(generation), appState.account?.uid == uid else { return }
-        // 关注吧（签名通道）
+        if restoringCache, let cached = await TabSnapshotStore.shared.restoreForums(uid: uid) {
+            guard !Task.isCancelled, requests.isCurrent(generation), currentUID == uid else { return }
+            install(cached)
+        }
+        guard !Task.isCancelled, requests.isCurrent(generation), currentUID == uid else { return }
         do {
-            let data = try await TiebaExtraEndpoints.forumRecommend(client: .shared)
-            guard !Task.isCancelled, requests.isCurrent(generation), appState.account?.uid == uid else { return }
-            likeForums = data.likeForum
-            for forum in likeForums {
-                ForumAvatarCache.shared.remember(name: forum.forumName, avatar: forum.avatar)
-            }
-            errorText = likeForums.isEmpty && historyForums.isEmpty
+            let snapshot = try await TabSnapshotStore.shared.refreshForums(uid: uid)
+            guard !Task.isCancelled, requests.isCurrent(generation), currentUID == uid else { return }
+            install(snapshot)
+            errorText = likeForums.isEmpty && historyForums.isEmpty && !appState.isLoggedIn
                 ? "登录后可查看关注的吧（当前未登录）" : nil
         } catch {
-            guard !Task.isCancelled, requests.isCurrent(generation), appState.account?.uid == uid else { return }
-            if historyForums.isEmpty { errorText = error.localizedDescription }
+            guard !Task.isCancelled, requests.isCurrent(generation), currentUID == uid else { return }
+            if likeForums.isEmpty && historyForums.isEmpty { errorText = error.localizedDescription }
         }
+    }
+}
+
+struct ForumNavigationGate {
+    private var lastAcceptedAt: TimeInterval?
+
+    mutating func accept(at now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+        if let lastAcceptedAt, now - lastAcceptedAt < 0.5 { return false }
+        lastAcceptedAt = now
+        return true
+    }
+
+    mutating func reset() {
+        lastAcceptedAt = nil
     }
 }
 

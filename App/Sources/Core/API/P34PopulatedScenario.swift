@@ -1,0 +1,522 @@
+#if DEBUG
+import Foundation
+import UIKit
+import SwiftProtobuf
+import os
+
+/// Opt-in, entirely offline data for exercising the production navigation and decoders.
+enum P34Scenario {
+    static let account = Account(uid: "340034", name: "P34 预览用户",
+                                 portrait: imageURL("avatar"), bduss: "", stoken: "", tbs: "",
+                                 zid: "", cookie: "")
+    static let forumNames = [
+        "新百合", "minecraft", "植物大战僵尸", "我的世界基岩版大型建筑与生存交流",
+        "原神", "崩坏星穹铁道", "摄影", "旅行", "游戏王", "数码", "电影", "读书",
+        "音乐", "模型", "高达", "明日方舟", "星露谷物语", "泰拉瑞亚", "塞尔达传说",
+        "三体", "足球", "篮球", "桌游", "独立游戏",
+    ]
+    static let primaryForumID: Int64 = 3401
+    static let primaryThreadID: Int64 = 340_100_001
+    static let fixedTime: UInt32 = 1_795_650_000
+
+    static func imageURL(_ name: String) -> String { "https://p34.tieba.invalid/p34/\(name).jpg" }
+
+    static func forumID(named name: String) -> Int64 {
+        Int64(forumNames.firstIndex(of: name) ?? 0) + primaryForumID
+    }
+
+    static func forumName(id: Int64) -> String {
+        let index = Int(id - primaryForumID)
+        return forumNames.indices.contains(index) ? forumNames[index] : forumNames[0]
+    }
+
+    /// Call during app setup to prepare all bitmap fixtures once on the main thread.
+    @MainActor static func prepareImages() { _ = images }
+
+    static func image(named name: String) -> Data? { images[name] }
+
+    private static let images: [String: Data] = {
+        func make(_ size: CGSize, color: UIColor, label: String, number: Int) -> Data {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            format.opaque = true
+            return UIGraphicsImageRenderer(size: size, format: format).image { renderer in
+                let context = renderer.cgContext
+                color.setFill()
+                context.fill(CGRect(origin: .zero, size: size))
+                UIColor.white.withAlphaComponent(0.18).setFill()
+                for index in 0..<8 {
+                    context.fill(CGRect(x: CGFloat(index) * size.width / 8, y: 0,
+                                        width: size.width / 16, height: size.height))
+                }
+                let inset = min(size.width, size.height) * 0.08
+                UIColor.white.setStroke()
+                context.setLineWidth(12)
+                context.stroke(CGRect(x: inset, y: inset, width: size.width - inset * 2, height: size.height - inset * 2))
+                let attributes: [NSAttributedString.Key: Any] = [
+                    .font: UIFont.boldSystemFont(ofSize: min(size.width, size.height) * 0.07),
+                    .foregroundColor: UIColor.white,
+                ]
+                ("P34 IMAGE \(number)\n\(label)\n\(Int(size.width)) x \(Int(size.height))" as NSString)
+                    .draw(in: CGRect(x: inset * 1.5, y: size.height * 0.35,
+                                     width: size.width - inset * 3, height: size.height * 0.45),
+                          withAttributes: attributes)
+            }.pngData() ?? Data()
+        }
+        let landscape = make(CGSize(width: 1600, height: 1000), color: .systemTeal, label: "LANDSCAPE", number: 1)
+        let portrait = make(CGSize(width: 1000, height: 1600), color: .systemRed, label: "PORTRAIT", number: 2)
+        let square = make(CGSize(width: 1200, height: 1200), color: .systemIndigo, label: "SQUARE", number: 3)
+        return ["post-1": landscape, "post-2": portrait, "post-3": square,
+                "avatar": square, "forum": landscape]
+    }()
+
+    static func user(id: Int64 = 340034) -> Tieba_User {
+        var value = Tieba_User()
+        value.id = id
+        value.name = id == 340034 ? "p34_user" : "p34_member_\(id)"
+        value.nameShow = id == 340034 ? account.name : (id == 340035 ? "百合吧主" : "P34 小吧主")
+        value.portrait = imageURL("avatar")
+        value.intro = "P34 离线验收账号，个人资料通过真实 protobuf 解码。"
+        value.concernNum = 128
+        value.fansNum = 256
+        value.postNum = 42
+        value.levelID = 9
+        value.levelName = "正式会员"
+        return value
+    }
+
+    static func text(_ string: String) -> Tieba_PbContent {
+        var value = Tieba_PbContent()
+        value.type = 0
+        value.text = string
+        return value
+    }
+
+    static func picture(_ index: Int) -> Tieba_PbContent {
+        var value = Tieba_PbContent()
+        value.type = 3
+        value.src = imageURL("post-\(index)")
+        value.bigSrc = value.src
+        value.originSrc = value.src
+        value.cdnSrc = value.src
+        value.bigCdnSrc = value.src
+        value.width = index == 1 ? 1600 : (index == 2 ? 1000 : 1200)
+        value.height = index == 1 ? 1000 : (index == 2 ? 1600 : 1200)
+        value.bsize = "\(value.width),\(value.height)"
+        value.originSize = 100_000
+        return value
+    }
+
+    static func thread(id: Int64, forumID: Int64, title: String, pictures: Bool = false) -> Tieba_ThreadInfo {
+        var value = Tieba_ThreadInfo()
+        value.id = id
+        value.threadID = id
+        value.title = title
+        value.forumID = forumID
+        value.forumName = forumName(id: forumID)
+        value.forumInfo.id = forumID
+        value.forumInfo.name = value.forumName
+        value.forumInfo.avatar = imageURL("forum")
+        value.author = user()
+        value.authorID = value.author.id
+        value.replyNum = 8
+        value.viewNum = 240
+        value.agreeNum = 34
+        value.createTime = Int32(fixedTime)
+        value.lastTimeInt = Int32(fixedTime)
+        value.firstPostID = id + 10_000
+        value.richAbstract = [text("这是可以真实点击的 P34 验收帖子，支持进吧、个人页、图片和返回。")]
+        if pictures {
+            value.media = (1...3).map { index in
+                let content = picture(index)
+                var media = Tieba_Media()
+                media.type = 3
+                media.bigPic = content.src
+                media.srcPic = content.src
+                media.originPic = content.src
+                media.width = content.width
+                media.height = content.height
+                media.postID = value.firstPostID
+                return media
+            }
+        }
+        P34ScenarioURLProtocol.remember(value)
+        return value
+    }
+}
+
+final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
+    private struct State {
+        var enabled = ProcessInfo.processInfo.arguments.contains("-p34Scenario")
+        var counts: [String: Int] = [:]
+        var threads: [Int64: Tieba_ThreadInfo] = [:]
+    }
+    private static let state = OSAllocatedUnfairLock(initialState: State())
+
+    static var enabled: Bool {
+        get { state.withLock { $0.enabled } }
+        set { state.withLock { $0.enabled = newValue } }
+    }
+
+    static var requestCounts: [String: Int] { state.withLock { $0.counts } }
+
+    static func remember(_ thread: Tieba_ThreadInfo) { state.withLock { $0.threads[thread.id] = thread } }
+
+    private static func nextRequest(_ path: String) -> Int {
+        state.withLock {
+            let next = ($0.counts[path] ?? 0) + 1
+            $0.counts[path] = next
+            return next
+        }
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool {
+        enabled && ["https", "http"].contains(request.url?.scheme?.lowercased() ?? "")
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url else { return }
+        do {
+            let result = try Self.response(for: request)
+            let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
+                                           headerFields: ["Content-Type": result.contentType,
+                                                          "Cache-Control": "no-store"])!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: result.data)
+            client?.urlProtocolDidFinishLoading(self)
+        } catch {
+            client?.urlProtocol(self, didFailWithError: error)
+        }
+    }
+
+    override func stopLoading() {}
+
+    private struct Response {
+        let data: Data
+        let contentType: String
+    }
+
+    private static func proto<M: SwiftProtobuf.Message>(_ message: M) throws -> Response {
+        Response(data: try message.serializedData(), contentType: "application/x-protobuf")
+    }
+
+    private static func json(_ value: [String: Any]) throws -> Response {
+        Response(data: try JSONSerialization.data(withJSONObject: value), contentType: "application/json")
+    }
+
+    private static func response(for request: URLRequest) throws -> Response {
+        let path = request.url?.path ?? ""
+        let count = nextRequest(path)
+        if request.url?.host == "p34.tieba.invalid" {
+            let name = request.url?.deletingPathExtension().lastPathComponent ?? ""
+            guard let data = P34Scenario.image(named: name) else { throw unavailable(path) }
+            return Response(data: data, contentType: "image/png")
+        }
+        if ProcessInfo.processInfo.arguments.contains("-p34ScenarioOffline") {
+            throw URLError(.notConnectedToInternet)
+        }
+        let payload = multipartPayload(request)
+        switch path {
+        case "/c/f/excellent/personalized":
+            let input = try? Tieba_PersonalizedRequest(serializedBytes: payload)
+            var response = Tieba_PersonalizedResponse()
+            if (input?.data.pn ?? 1) <= 2 {
+                let batch = min(count, 2)
+                response.data.threadList = (0..<8).map { index in
+                    let fid = P34Scenario.primaryForumID + Int64(index % 4)
+                    return P34Scenario.thread(id: fid * 100_000 + Int64(batch * 100 + index), forumID: fid,
+                                              title: "第\(batch)批推荐 · \(P34Scenario.forumName(id: fid)) · \(index + 1)",
+                                              pictures: index % 3 == 0)
+                }
+            } else { response.data = .init() }
+            return try proto(response)
+        case "/c/f/forum/forumrecommend":
+            var response = Tieba_ForumRecommend_ForumRecommendResponse()
+            response.data.isLogin = 1
+            response.data.likeForum = P34Scenario.forumNames.enumerated().map { index, name in
+                var forum = Tieba_ForumRecommend_LikeForum()
+                forum.forumID = P34Scenario.primaryForumID + Int64(index)
+                forum.forumName = name
+                forum.avatar = P34Scenario.imageURL("forum")
+                forum.levelID = Int32(index % 12 + 1)
+                forum.isSign = 1
+                return forum
+            }
+            return try proto(response)
+        case "/c/f/forum/gethistoryforum":
+            var response = Tieba_GetHistoryForum_GetHistoryForumResponse()
+            response.data.historyForum = P34Scenario.forumNames.prefix(4).enumerated().map { index, name in
+                var forum = Tieba_HistoryForumInfo()
+                forum.forumID = P34Scenario.primaryForumID + Int64(index)
+                forum.forumName = name
+                forum.avatar = P34Scenario.imageURL("forum")
+                return forum
+            }
+            return try proto(response)
+        case "/c/f/forum/forumGuide":
+            var response = Tieba_ForumGuide_ForumGuideResponse()
+            response.data.isLogin = 1
+            response.data.likeForum = P34Scenario.forumNames.enumerated().map { index, name in
+                var forum = Tieba_ForumGuide_LikeForum()
+                forum.forumID = UInt64(P34Scenario.primaryForumID + Int64(index))
+                forum.forumName = name
+                forum.avatar = P34Scenario.imageURL("forum")
+                forum.levelID = Int32(index % 12 + 1)
+                forum.isSign = 1
+                return forum
+            }
+            return try proto(response)
+        case "/c/f/frs/page": return try forumPage(payload)
+        case "/c/f/pb/page": return try postPage(payload)
+        case "/c/u/user/profile":
+            if count == 1 && ProcessInfo.processInfo.arguments.contains("-p34ScenarioFailProfileOnce") { throw unavailable(path) }
+            let input = try? Tieba_Profile_ProfileRequest(serializedBytes: payload)
+            let uid = input?.data.friendUid ?? 0
+            var response = Tieba_Profile_ProfileResponse()
+            response.data.user = P34Scenario.user(id: uid > 0 ? uid : 340034)
+            response.data.postList = userPosts()
+            return try proto(response)
+        case "/c/u/feed/userpost":
+            var response = Tieba_UserPost_UserPostResponse()
+            response.data.postList = userPosts()
+            return try proto(response)
+        case "/c/f/forum/getforumdetail":
+            let input = try? Tieba_GetForumDetail_GetForumDetailRequest(serializedBytes: payload)
+            let fid = input?.data.forumID ?? P34Scenario.primaryForumID
+            var response = Tieba_GetForumDetail_GetForumDetailResponse()
+            response.data.forumInfo.forumID = UInt64(max(1, fid))
+            response.data.forumInfo.forumName = P34Scenario.forumName(id: fid)
+            response.data.forumInfo.avatar = P34Scenario.imageURL("forum")
+            response.data.forumInfo.memberCount = 123_456
+            response.data.forumInfo.threadCount = 78_901
+            response.data.forumInfo.slogan = "欢迎来到 P34 离线社区"
+            response.data.forumInfo.content = [P34Scenario.text("这里包含真实解码的简介、统计、吧主小吧团队、等级头衔和吧规。")]
+            return try proto(response)
+        case "/c/f/forum/getBawuInfo":
+            let input = try? Tieba_GetBawuInfo_GetBawuInfoRequest(serializedBytes: payload)
+            var response = Tieba_GetBawuInfo_GetBawuInfoResponse()
+            response.data.bawuTeamInfo.totalNum = 3
+            response.data.bawuTeamInfo.bawuTeamList = [role("吧主", ids: [340035], forumID: input?.data.forumID ?? 3401),
+                                                       role("小吧主", ids: [340036, 340037], forumID: input?.data.forumID ?? 3401)]
+            return try proto(response)
+        case "/c/f/forum/getLevelInfo":
+            var response = Tieba_GetLevelInfo_GetLevelInfoResponse()
+            response.data.userLevel = 9
+            response.data.levelName = "正式会员"
+            response.data.isLike = 1
+            response.data.levelInfo = (1...18).map { index in
+                var level = Tieba_LevelInfo()
+                level.id = Int32(index)
+                level.name = ["初来乍到", "新进会员", "正式会员", "核心会员", "资深会员", "荣誉会员"][(index - 1) / 3]
+                level.score = Int32((index - 1) * (index - 1) * 10)
+                return level
+            }
+            return try proto(response)
+        case "/c/f/forum/forumRuleDetail":
+            var response = Tieba_ForumRuleDetail_ForumRuleDetailResponse()
+            response.data.title = "社区吧规"
+            response.data.preface = "请共同维护友善、清晰的讨论环境。"
+            response.data.publishTime = "2026-11-26"
+            response.data.bazhu = role("吧主", ids: [340035], forumID: 3401).roleInfo[0]
+            response.data.rules = ["尊重他人", "按主题发帖", "保护隐私"].enumerated().map { index, title in
+                var rule = Tieba_ForumRule()
+                rule.title = title
+                rule.content = [P34Scenario.text("第\(index + 1)条：这是 P34 验收吧规正文，可以滚动查看并点击发布吧主。")]
+                return rule
+            }
+            return try proto(response)
+        case "/c/f/concern/userlike":
+            var response = Tieba_UserLike_UserLikeResponse()
+            response.data.threadInfo = (0..<5).map { index in
+                var item = Tieba_UserLike_ConcernData()
+                item.threadList = P34Scenario.thread(id: 340_100_700 + Int64(index), forumID: 3401,
+                                                     title: "关注动态 · 第\(index + 1)帖", pictures: index == 0)
+                return item
+            }
+            response.data.hasMore_p = 0
+            return try proto(response)
+        case "/c/f/forum/hotThreadList":
+            var response = Tieba_HotThreadList_HotThreadListResponse()
+            response.data.threadInfo = (0..<6).map { index in
+                P34Scenario.thread(id: 340_100_800 + Int64(index), forumID: 3401, title: "P34 热榜 · 第\(index + 1)帖")
+            }
+            return try proto(response)
+        case "/c/u/feed/replyme", "/c/u/feed/atme", "/c/u/feed/agreeme": return try notifications(path)
+        case "/c/s/msg": return try json(["error_code": "0", "msg": ["replyme": 2, "atme": 1, "fans": 0]])
+        case "/c/f/forum/like":
+            let forums: [[String: Any]] = P34Scenario.forumNames.enumerated().map { index, name in
+                ["id": "\(3401 + index)", "name": name, "level_id": "\(index % 12 + 1)", "avatar": P34Scenario.imageURL("forum")]
+            }
+            return try json(["error_code": "0", "forum_list": ["non-gconforum": forums]])
+        case "/user/posts":
+            let replies: [[String: Any]] = (0..<6).map { index in
+                ["threadId": "\(P34Scenario.primaryThreadID + Int64(index))", "title": "P34 用户回帖 · \(index + 1)",
+                 "postId": "\(P34Scenario.primaryThreadID + 10_000 + Int64(index))", "forumName": "新百合",
+                 "content": "这是通过现有回帖镜像解码的离线回复。", "createTime": Int(P34Scenario.fixedTime)]
+            }
+            return Response(data: try JSONSerialization.data(withJSONObject: replies), contentType: "application/json")
+        case "/c/f/pb/picpage":
+            let pictures: [[String: Any]] = (1...3).map { index in
+                let content = P34Scenario.picture(index)
+                let image: [String: Any] = ["id": tiebaPicId(from: content.src), "width": "\(content.width)", "height": "\(content.height)",
+                                            "original_src": content.src, "url": content.src, "format": "png"]
+                return ["overall_index": "\(index)", "post_id": "340110001", "img": ["original": image, "screen": image]]
+            }
+            return try json(["error_code": "0", "forum": ["id": "3401", "name": "新百合"], "pic_amount": "3", "pic_list": pictures])
+        default:
+            // Never forward virtual account requests or unimplemented writes to the network.
+            throw unavailable(path)
+        }
+    }
+
+    private static func forumPage(_ payload: Data) throws -> Response {
+        let input = try? Tieba_FrsPage_FrsPageRequest(serializedBytes: payload)
+        let requestedName = input?.data.kw ?? ""
+        let name = requestedName.isEmpty ? P34Scenario.forumNames[0] : requestedName
+        let fid = P34Scenario.forumID(named: name)
+        let good = input?.data.isGood == 1
+        let pn = input?.data.pn ?? 1
+        var response = Tieba_FrsPage_FrsPageResponse()
+        response.data.user = P34Scenario.user()
+        response.data.forum.id = fid
+        response.data.forum.name = name
+        response.data.forum.avatar = P34Scenario.imageURL("forum")
+        response.data.forum.slogan = "在这里分享与发现喜欢的内容"
+        response.data.forum.isExists = 1
+        response.data.forum.isLike = 1
+        response.data.forum.memberNum = 123_456
+        response.data.forum.threadNum = 78_901
+        response.data.forum.postNum = 567_890
+        response.data.forum.userLevel = 9
+        response.data.forum.levelName = "正式会员"
+        response.data.forum.curScore = 640
+        response.data.forum.levelupScore = 810
+        response.data.forum.goodClassify = ["全部", "攻略", "讨论"].enumerated().map { index, name in
+            var category = Tieba_FrsPage_Classify()
+            category.classID = Int32(index)
+            category.name = name
+            return category
+        }
+        response.data.page.currentPage = pn
+        response.data.page.hasMore_p = 0
+        response.data.page.totalPage = 1
+        response.data.page.totalCount = good ? 3 : 18
+        response.data.threadList = (0..<(good ? 3 : 18)).map { index in
+            var thread = P34Scenario.thread(id: fid * 100_000 + (good ? 1000 : 0) + Int64(index + 1), forumID: fid,
+                                            title: "\(good ? "精华" : "最新") · \(name) · 第\(index + 1)帖", pictures: index % 4 == 0)
+            thread.isGood = good ? 1 : 0
+            thread.isTop = !good && index == 0 ? 1 : 0
+            return thread
+        }
+        return try proto(response)
+    }
+
+    private static func postPage(_ payload: Data) throws -> Response {
+        let input = try? Tieba_PbPage_PbPageRequest(serializedBytes: payload)
+        let id = input?.data.kz ?? P34Scenario.primaryThreadID
+        let cached = state.withLock { $0.threads[id] }
+        let thread = cached ?? P34Scenario.thread(id: id, forumID: 3401, title: "P34 图片与导航验收帖", pictures: true)
+        var response = Tieba_PbPage_PbPageResponse()
+        response.data.user = P34Scenario.user()
+        response.data.thread = thread
+        response.data.forum.id = thread.forumID
+        response.data.forum.name = thread.forumName
+        response.data.forum.avatar = P34Scenario.imageURL("forum")
+        response.data.userList = [P34Scenario.user(), P34Scenario.user(id: 340035), P34Scenario.user(id: 340036)]
+        response.data.page.currentPage = 1
+        response.data.page.totalPage = 1
+        response.data.page.hasMore_p = 0
+        response.data.postList = (0..<8).map { index in
+            var post = Tieba_Post()
+            post.id = UInt64(thread.firstPostID + Int64(index))
+            post.tid = thread.id
+            post.floor = UInt32(index + 1)
+            post.time = P34Scenario.fixedTime + UInt32(index * 60)
+            post.author = P34Scenario.user(id: index == 0 ? 340034 : 340035 + Int64(index % 2))
+            post.authorID = post.author.id
+            post.content = [P34Scenario.text(index == 0
+                ? "三张明确不同的验收图片：横图、竖图、方图。可点图、缩放、左右滑动，关闭后返回同一楼层。"
+                : "第\(index + 1)楼：点击头像进入个人页，点击顶部吧名继续进吧。")]
+            if index == 0 { post.content += (1...3).map(P34Scenario.picture) }
+            return post
+        }
+        return try proto(response)
+    }
+
+    private static func userPosts() -> [Tieba_PostInfoList] {
+        (0..<6).map { index in
+            let id = P34Scenario.primaryThreadID + Int64(index)
+            var post = Tieba_PostInfoList()
+            post.forumID = 3401
+            post.forumName = "新百合"
+            post.threadID = UInt64(id)
+            post.postID = UInt64(id + 10_000)
+            post.isThread = 1
+            post.title = "P34 用户主题帖 · \(index + 1)"
+            post.contentThread = "个人页真实主题列表，可点击进入帖子。"
+            post.createTime = P34Scenario.fixedTime
+            post.replyNum = 8
+            return post
+        }
+    }
+
+    private static func role(_ name: String, ids: [Int64], forumID: UInt64) -> Tieba_BawuRoleDes {
+        var role = Tieba_BawuRoleDes()
+        role.roleName = name
+        role.roleInfo = ids.map { id in
+            let source = P34Scenario.user(id: id)
+            var user = Tieba_BawuRoleInfoPub()
+            user.forumID = forumID
+            user.userID = id
+            user.userName = source.name
+            user.nameShow = source.nameShow
+            user.portrait = source.portrait
+            user.roleName = name
+            user.userLevel = name == "吧主" ? 18 : 12
+            user.levelName = "核心会员"
+            return user
+        }
+        return role
+    }
+
+    private static func notifications(_ path: String) throws -> Response {
+        let title = path.hasSuffix("atme") ? "提到了你" : (path.hasSuffix("agreeme") ? "赞了你的帖子" : "回复了你的帖子")
+        let messages: [[String: Any]] = (0..<7).map { index in
+            ["title": "P34 通知关联帖子 · \(index + 1)", "content": "\(title)：可点击进入帖子，返回后保留通知列表。",
+             "quote_content": "欢迎参与社区交流", "thread_id": "\(P34Scenario.primaryThreadID + Int64(index))",
+             "post_id": "\(P34Scenario.primaryThreadID + 10_000 + Int64(index))", "time": Int(P34Scenario.fixedTime),
+             "fname": "新百合", "unread": 1,
+             "replyer": ["id": "340035", "name": "p34_manager", "name_show": "百合吧主", "portrait": P34Scenario.imageURL("avatar")]]
+        }
+        return try json(["error_code": "0", "reply_list": messages, "at_list": messages,
+                         "page": ["current_page": 0, "has_more": 0], "message": ["replyme": 7, "atme": 7, "fans": 0]])
+    }
+
+    private static func multipartPayload(_ request: URLRequest) -> Data {
+        var body = request.httpBody ?? Data()
+        if body.isEmpty, let stream = request.httpBodyStream {
+            stream.open()
+            defer { stream.close() }
+            let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: 4096)
+            defer { buffer.deallocate() }
+            while stream.hasBytesAvailable {
+                let count = stream.read(buffer, maxLength: 4096)
+                guard count > 0 else { break }
+                body.append(buffer, count: count)
+            }
+        }
+        let marker = Data("name=\"data\"; filename=\"file\"\r\n\r\n".utf8)
+        guard let start = body.range(of: marker)?.upperBound else { return Data() }
+        let suffix = Data("\r\n--\(ProtobufEnvelope.boundary)".utf8)
+        guard let end = body.range(of: suffix, in: start..<body.endIndex)?.lowerBound else { return Data() }
+        return body.subdata(in: start..<end)
+    }
+
+    private static func unavailable(_ path: String) -> NSError {
+        NSError(domain: "P34Scenario", code: 404,
+                userInfo: [NSLocalizedDescriptionKey: "P34 离线场景未提供此请求：\(path)"])
+    }
+}
+#endif

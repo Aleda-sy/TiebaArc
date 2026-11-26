@@ -276,6 +276,15 @@ struct UserReplyItem: Decodable {
 }
 
 enum UserReplyMirror {
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        #if DEBUG
+        if P34ScenarioURLProtocol.enabled { configuration.protocolClasses = [P34ScenarioURLProtocol.self] }
+        #endif
+        return URLSession(configuration: configuration)
+    }()
+
     static let hosts = ["https://zwrcjbwbskoa.sealosbja.site",
                         "https://cf.eztb.org"]
 
@@ -299,7 +308,7 @@ enum UserReplyMirror {
         req.setValue("https://www.eztb.org/", forHTTPHeaderField: "Referer")
         req.setValue("https://www.eztb.org", forHTTPHeaderField: "Origin")
         req.setValue("zh-CN,zh;q=0.9", forHTTPHeaderField: "Accept-Language")
-        let (data, response) = try await URLSession.shared.data(for: req)
+        let (data, response) = try await session.data(for: req)
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
             throw TiebaAPIError.httpStatus(http.statusCode)
         }

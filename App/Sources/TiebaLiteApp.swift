@@ -19,6 +19,14 @@ struct TiebaLiteApp: App {
     @State private var appState = AppState()
 
     init() {
+        #if DEBUG
+        if P34ScenarioURLProtocol.enabled {
+            P34Scenario.prepareImages()
+            let configuration = URLSessionConfiguration.ephemeral
+            configuration.protocolClasses = [P34ScenarioURLProtocol.self]
+            KingfisherManager.shared.downloader.sessionConfiguration = configuration
+        }
+        #endif
         UIScreenCompat.capture(UIScreen.main.nativeBounds.size)
         // 图片缓存扩容（默认 URLCache 太小导致列表图片反复重下；Android 用 Fresco/OkHttp 大缓存）
         URLCache.shared = URLCache(memoryCapacity: 64 * 1024 * 1024,

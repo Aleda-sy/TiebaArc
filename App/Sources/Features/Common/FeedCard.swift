@@ -75,7 +75,6 @@ struct AvatarView: View {
         RemoteImage(url: url, allowsRetry: allowsRetry)
             .frame(width: size, height: size)
             .clipShape(Circle())
-            .overlay(Circle().strokeBorder(.primary.opacity(0.10), lineWidth: 0.5))
     }
 }
 
@@ -94,6 +93,28 @@ struct FeedNavigationContext {
         guard currentForumName == nil, !thread.forumName.isEmpty else { return nil }
         return .forum(thread.forumName)
     }
+
+    func photoItems(for thread: Tieba_ThreadInfo, mode: Int = 0) -> [PicViewItem] {
+        thread.media.compactMap { media -> PicViewItem? in
+            let candidates = mode == 1 ? [media.originPic, media.bigPic, media.srcPic]
+                                      : [media.bigPic, media.srcPic, media.originPic]
+            guard let preview = candidates.lazy.compactMap(tiebaImageURL).first else { return nil }
+            let original = tiebaImageURL(media.originPic) ?? preview
+            return PicViewItem(id: tiebaPicId(from: original.absoluteString), url: preview.absoluteString,
+                               originUrl: original.absoluteString)
+        }
+    }
+
+    func photoPresentation(for thread: Tieba_ThreadInfo, index: Int) -> PhotoPresentation? {
+        presentation(items: photoItems(for: thread), thread: thread, index: index)
+    }
+
+    func presentation(items: [PicViewItem], thread: Tieba_ThreadInfo, index: Int) -> PhotoPresentation? {
+        PhotoPresentation(items: items, index: index,
+                                 context: PicPageContext(forumId: thread.forumID,
+                                                         forumName: currentForumName ?? thread.forumName,
+                                                         threadId: thread.tid, seeLz: false, objType: "pb"))
+    }
 }
 
 /// 帖子卡片：三段式（header / content / action），对应 Android FeedCard
@@ -107,11 +128,13 @@ struct FeedCard: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dislikeClickTime: Int64 = 0
+    @State private var photoPresentation: PhotoPresentation?
+    @State private var photoTransition = PhotoTransitionState()
 
     var body: some View {
-        let urls = mediaURLs(mode: prefs.imageLoadMode)
+        let photos = navigationContext.photoItems(for: thread, mode: prefs.imageLoadMode)
         let videoThumbnail = thread.videoThumbnailURL
-        let showsCover = !prefs.hideMedia && prefs.imageLoadMode != 2 && (!urls.isEmpty || videoThumbnail != nil)
+        let showsCover = !prefs.hideMedia && prefs.imageLoadMode != 2 && (!photos.isEmpty || videoThumbnail != nil)
         let summary = TiebaTextParser.feedSummary(thread.richAbstract.previewText, showingMedia: showsCover)
         VStack(alignment: .leading, spacing: 12) {
             header
@@ -119,19 +142,22 @@ struct FeedCard: View {
                 for: thread, forumAvatar: ForumAvatarCache.shared.url(for: thread.forumName)?.absoluteString ?? "")) {
                 VStack(alignment: .leading, spacing: 12) {
                     content(summary: summary)
-                    if showsCover { coverImage(urls: urls, videoThumbnail: videoThumbnail) }
-                    actionBar
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            // Images are sibling controls, never descendants of the thread NavigationLink.
+            if showsCover { coverImage(photos: photos, videoThumbnail: videoThumbnail) }
+            NavigationLink(value: navigationContext.threadRoute(for: thread)) { actionBar }
+                .buttonStyle(.plain)
         }
         .padding(.horizontal, CommunityDesign.horizontalInset)
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(CommunityDesign.readingBackground)
         .contentShape(Rectangle())
+        .photoViewer(presentation: $photoPresentation, transition: photoTransition)
     }
 
     private var header: some View {
@@ -235,16 +261,6 @@ struct FeedCard: View {
         return name.isEmpty ? (authorID != 0 ? "用户 \(authorID)" : "贴吧用户") : name
     }
 
-    private func mediaURLs(mode: Int) -> [URL] {
-        guard mode != 2 else { return [] }
-        return thread.media.prefix(3).compactMap { media in
-            let candidates = mode == 1
-                ? [media.originPic, media.bigPic, media.srcPic]
-                : [media.bigPic, media.srcPic, media.originPic]
-            return candidates.lazy.compactMap(tiebaImageURL).first
-        }
-    }
-
     /// 提交不感兴趣（/c/c/excellent/submitDislike）并由列表移除该卡
     private func submitDislike(_ reason: Tieba_DislikeReason) async {
         if dislikeClickTime == 0 { dislikeClickTime = Int64(Date().timeIntervalSince1970 * 1000) }
@@ -291,43 +307,56 @@ struct FeedCard: View {
     }
 
     @ViewBuilder
-    private func coverImage(urls: [URL], videoThumbnail: URL?) -> some View {
+    private func coverImage(photos: [PicViewItem], videoThumbnail: URL?) -> some View {
         // 夜间模式压暗缩略图（Android 同款黑色叠加；此前误用 .brightness(0.72)
         // ——SwiftUI brightness 正值是加亮，导致缩略图发白）
         let dim = colorScheme == .dark && prefs.imageDarkenWhenNightMode
-        if urls.count > 1 {
+        if photos.count > 1 {
             HStack(spacing: 6) {
-                ForEach(Array(urls.prefix(3).enumerated()), id: \.offset) { _, url in
-                    RemoteImage(url: url, allowsRetry: false)
+                ForEach(Array(photos.prefix(3).enumerated()), id: \.offset) { index, item in
+                    photoButton(item: item, items: photos, index: index)
                         .aspectRatio(1, contentMode: .fit)
-                        .overlay(Color.black.opacity(dim ? 0.35 : 0))
+                        .overlay(Color.black.opacity(dim ? 0.35 : 0).allowsHitTesting(false))
                         .clipShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
-                        .overlay(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius)
-                            .strokeBorder(.primary.opacity(0.10), lineWidth: 0.5))
                 }
             }
-        } else if let first = urls.first {
-            RemoteImage(url: first, contentMode: .fill, allowsRetry: false)
+        } else if let first = photos.first {
+            photoButton(item: first, items: photos, index: 0)
                 .aspectRatio(1.6, contentMode: .fit)
                 .frame(maxHeight: 220)
-                .overlay(Color.black.opacity(dim ? 0.35 : 0))
+                .overlay(Color.black.opacity(dim ? 0.35 : 0).allowsHitTesting(false))
                 .clipShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
-                .overlay(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius)
-                    .strokeBorder(.primary.opacity(0.10), lineWidth: 0.5))
         } else if let vThumb = videoThumbnail {
-            RemoteImage(url: vThumb, contentMode: .fill, allowsRetry: false)
+            NavigationLink(value: navigationContext.threadRoute(for: thread)) {
+                RemoteImage(url: vThumb, contentMode: .fill, allowsRetry: false)
                 .aspectRatio(16.0 / 9, contentMode: .fit)
                 .frame(maxHeight: 220)
-                .overlay(Color.black.opacity(dim ? 0.35 : 0))
+                .overlay(Color.black.opacity(dim ? 0.35 : 0).allowsHitTesting(false))
                 .clipShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
-                .overlay(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius)
-                    .strokeBorder(.primary.opacity(0.10), lineWidth: 0.5))
                 .overlay {
                     Image(systemName: "play.circle.fill")
                         .font(.title2)
                         .foregroundStyle(.white)
+                        .allowsHitTesting(false)
                 }
+            }
+            .buttonStyle(.plain)
         }
+    }
+
+    private func photoButton(item: PicViewItem, items: [PicViewItem], index: Int) -> some View {
+        Button {
+            photoTransition.begin(at: PhotoSourceID(postID: UInt64(bitPattern: thread.tid), index: index))
+            photoPresentation = navigationContext.presentation(items: items, thread: thread, index: index)
+        } label: {
+            RemoteImage(url: URL(string: item.url), allowsRetry: false)
+                .photoTransitionSource(PhotoSourceID(postID: UInt64(bitPattern: thread.tid), index: index),
+                                       photoID: item.id,
+                                       state: photoTransition, radius: CommunityDesign.imageRadius)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("查看第 \(index + 1) 张图片")
+        .accessibilityIdentifier("feed.photo.\(thread.tid).\(index)")
     }
 
     private var actionBar: some View {

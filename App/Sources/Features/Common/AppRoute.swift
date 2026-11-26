@@ -8,7 +8,7 @@ enum AppRoute: Hashable {
     case thread(id: Int64, title: String, forumId: Int64,
                 onlyLz: Bool = false, desc: Bool = false,
                 preview: ThreadPreview? = nil)
-    case user(uid: Int64)
+    case user(uid: Int64, preview: UserPreview? = nil)
     case hot          // 热榜（HotPage）
     case concern      // 关注动态（ConcernPage）
     case homeFeed     // 进吧（HomePage：关注吧+推荐）
@@ -37,6 +37,27 @@ struct ThreadPreview: Hashable {
     var authorAvatar = ""
     var forumName = ""
     var forumAvatar = ""
+}
+
+/// Navigation metadata is available before the profile request, including while offline.
+struct UserPreview: Hashable, Sendable {
+    var username = ""
+    var nickname = ""
+    var portrait = ""
+
+    init(username: String = "", nickname: String = "", portrait: String = "") {
+        self.username = username
+        self.nickname = nickname
+        self.portrait = portrait
+    }
+
+    init(account: Account, user: Tieba_User? = nil) {
+        username = user?.name ?? ""
+        let nameShow = user?.nameShow ?? ""
+        let userPortrait = user?.portrait ?? ""
+        nickname = nameShow.isEmpty ? account.name : nameShow
+        portrait = userPortrait.isEmpty ? account.portrait : userPortrait
+    }
 }
 
 struct ThreadNavigationContext {

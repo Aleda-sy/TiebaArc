@@ -16,6 +16,16 @@ final class AppState {
     private let store = AccountStore()
 
     init() {
+        #if DEBUG
+        if P34ScenarioURLProtocol.enabled {
+            let fixture = P34Scenario.account
+            account = fixture
+            allAccounts = [fixture]
+            isLoggedIn = true
+            ActiveAccount.update(fixture)
+            return // No Keychain writes, token refresh, sign-in or production account reads.
+        }
+        #endif
         account = store.load()
         allAccounts = store.all()
         isLoggedIn = account?.bduss.isEmpty == false

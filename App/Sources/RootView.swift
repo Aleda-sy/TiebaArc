@@ -111,18 +111,13 @@ struct RootView: View {
         }
         // 深链（Android tblite:// scheme 对齐）：tblite://thread/{tid}、tblite://forum/{kw}
         .onOpenURL { url in
+            if let destination = TiebaLinkParser.parse(url: url) {
+                open(destination.route)
+                return
+            }
             guard url.scheme == "tblite" else { return }
             let host = url.host ?? ""
-            let key = url.pathComponents.count > 1 ? url.pathComponents[1] : ""
             switch host {
-            case "thread":
-                if let tid = Int64(key) {
-                    open(.thread(id: tid, title: "", forumId: 0))
-                }
-            case "forum":
-                if !key.isEmpty {
-                    open(.forum(key))
-                }
             case "history":
                 open(.history)
             case "notifications":
@@ -130,6 +125,12 @@ struct RootView: View {
             default:
                 break
             }
+        }
+        .task(id: appState.account?.uid) {
+            let uid = appState.account?.uid ?? ""
+            async let warm: Void = TabSnapshotStore.shared.prewarm(uid: uid)
+            if appState.isLoggedIn { _ = try? await TabSnapshotStore.shared.refreshForums(uid: uid) }
+            await warm
         }
         .task(id: appState.account?.uid) {
             if scenePhase == .active { await NotifyScheduler.pollOnce() }

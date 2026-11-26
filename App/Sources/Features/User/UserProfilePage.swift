@@ -5,8 +5,10 @@ import SwiftUI
 @MainActor
 struct UserProfilePage: View {
     let uid: Int64
+    var preview: UserPreview? = nil
 
     @Environment(AppState.self) private var appState
+    @Environment(\.openTiebaRoute) private var openRoute
     @ObservedObject private var blocker = BlockManager.shared
     @Bindable private var prefs = AppPreferences.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -42,16 +44,30 @@ struct UserProfilePage: View {
 
     var body: some View {
         Group {
-            if isLoading && data == nil {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let err = errorText, data == nil {
-                UnavailableView(title: "加载失败", systemImage: "person.crop.circle.badge.exclamationmark",
-                                description: err, retry: { Task { await load() } })
-            } else if let data {
+            if let data {
                 content(data)
+            } else {
+                List {
+                    Section { identityHeader }
+                    Section {
+                        if let errorText {
+                            Label(errorText, systemImage: "exclamationmark.triangle")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        if isLoading {
+                            HStack(spacing: 10) { ProgressView(); Text("正在加载用户资料") }
+                                .font(.footnote).foregroundStyle(.secondary)
+                        } else {
+                            Button(errorText == nil ? "加载用户资料" : "重试") { Task { await load() } }
+                        }
+                    }
+                }
+                .listStyle(.insetGrouped)
+                .scrollContentBackground(.hidden)
+                .refreshable { await load() }
             }
         }
-        .navigationTitle(data.map(displayName) ?? "用户主页")
+        .navigationTitle(identity.name)
         .navigationBarTitleDisplayMode(.inline)
         .background(CommunityDesign.background)
         .toast($toast)
@@ -61,8 +77,28 @@ struct UserProfilePage: View {
         } message: {
             Text("禁止 TA 关注 / 互动 / 私信（perm_list 将提交到 setUserBlack）")
         }
-        .task(id: appState.account?.uid) { await load() }
-        .task(id: "\(appState.account?.uid ?? "")-\(upTab.rawValue)") { await loadUpTab(upTab) }
+        .task(id: "\(uid)-\(appState.account?.uid ?? "")") { await load() }
+        .task(id: "\(uid)-\(appState.account?.uid ?? "")-\(upTab.rawValue)") { await loadUpTab(upTab) }
+    }
+
+    private var identity: UserProfileIdentity {
+        UserProfileIdentity(uid: uid, preview: preview, account: appState.account,
+                            user: data?.user, showBoth: prefs.showBothUsernameAndNickname)
+    }
+
+    private var identityHeader: some View {
+        HStack(spacing: 14) {
+            AvatarView(url: Tieba_ThreadInfo.portraitURL(identity.portrait), size: 64)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(identity.name).font(.headline)
+                if let intro = data?.user.intro, !intro.isEmpty {
+                    EmoticonText(text: intro, font: .footnote, pointSize: 13,
+                                 color: .secondary, lineLimit: 3)
+                }
+                Text("UID：\(identity.uid)").font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 8)
     }
 
     @ViewBuilder
@@ -84,32 +120,20 @@ struct UserProfilePage: View {
     private func profileList(_ data: Tieba_Profile_ProfileResponseData, tab: UpTab) -> some View {
         List {
             Section {
-                HStack(spacing: 14) {
-                    AvatarView(url: Tieba_ThreadInfo.portraitURL(data.user.portrait), size: 64)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(displayName(data))
-                            .font(.headline)
-                        if !data.user.intro.isEmpty {
-                            EmoticonText(text: data.user.intro, font: .footnote, pointSize: 13,
-                                         color: .secondary, lineLimit: 3)
-                        }
-                        Text("ID: \(data.user.id)").font(.caption2).foregroundStyle(.secondary)
-                    }
-                }
-                .padding(.vertical, 8)
+                identityHeader
 
                 HStack(spacing: 0) {
-                    NavigationLink(value: AppRoute.following(uid: uid, isFollow: true)) {
+                    Button { openRoute(.following(uid: uid, isFollow: true)) } label: {
                         stat("关注", data.user.concernNum)
                     }
                     .frame(maxWidth: .infinity)
                     Divider().frame(height: 28)
-                    NavigationLink(value: AppRoute.following(uid: uid, isFollow: false)) {
+                    Button { openRoute(.following(uid: uid, isFollow: false)) } label: {
                         stat("粉丝", data.user.fansNum)
                     }
                     .frame(maxWidth: .infinity)
                     Divider().frame(height: 28)
-                    NavigationLink(value: AppRoute.userPosts(uid: uid, name: displayName(data), isThread: true)) {
+                    Button { openRoute(.userPosts(uid: uid, name: displayName(data), isThread: true)) } label: {
                         stat("发帖", data.user.postNum)
                     }
                     .frame(maxWidth: .infinity)
@@ -117,6 +141,13 @@ struct UserProfilePage: View {
                 .buttonStyle(.plain)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
+            }
+
+            if let errorText {
+                Section {
+                    Text(errorText).font(.footnote).foregroundStyle(.secondary)
+                    Button("重新加载资料") { Task { await load() } }
+                }
             }
 
             // 内容 tab（对齐 Android UserPage ScrollableTabRow：主题贴/回帖/关注的吧，
@@ -218,7 +249,7 @@ struct UserProfilePage: View {
     }
 
     private var selfUid: Int64 { Int64(appState.account?.uid ?? "") ?? 0 }
-    private var isSelfProfile: Bool { uid == selfUid }
+    private var isSelfProfile: Bool { uid > 0 && uid == selfUid }
 
     // MARK: 内容 tab 数据与行
 
@@ -388,9 +419,8 @@ struct UserProfilePage: View {
     }
 
     private func displayName(_ data: Tieba_Profile_ProfileResponseData) -> String {
-        let name = displayAccountName(username: data.user.name, nickname: data.user.nameShow,
-                                      showBoth: prefs.showBothUsernameAndNickname)
-        return name.isEmpty ? "贴吧用户" : name
+        UserProfileIdentity(uid: uid, preview: preview, account: appState.account,
+                            user: data.user, showBoth: prefs.showBothUsernameAndNickname).name
     }
 
     private func toggleFollow(_ data: Tieba_Profile_ProfileResponseData) async {
@@ -435,16 +465,27 @@ struct UserProfilePage: View {
         guard !Task.isCancelled else { return }
         let generation = requestGeneration.begin()
         let account = appState.account
+        guard uid > 0 else {
+            isLoading = false
+            errorText = "用户 UID 无效，无法加载资料"
+            return
+        }
         isLoading = true
         errorText = nil
         defer {
-            if requestGeneration.isCurrent(generation) { isLoading = false }
+            if requestGeneration.isCurrent(generation) {
+                isLoading = false
+                if Task.isCancelled, data == nil, errorText == nil {
+                    errorText = "加载已中断，请重试"
+                }
+            }
         }
         let selfUid = account.flatMap { Int64($0.uid) } ?? 0
         do {
             let response = try await TiebaEndpoints.userProfile(
                 client: .shared, uid: uid, selfUid: selfUid, isSelf: uid == selfUid)
             guard !Task.isCancelled, requestGeneration.isCurrent(generation), appState.account == account else { return }
+            try UserProfileIdentity.validate(response, targetUID: uid)
             data = response
         } catch {
             guard !Task.isCancelled, requestGeneration.isCurrent(generation), appState.account == account else { return }
