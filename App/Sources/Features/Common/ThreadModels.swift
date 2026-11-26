@@ -3,18 +3,67 @@ import Foundation
 extension Array where Element == Tieba_PbContent {
     /// Inline counterpart of PbContentView, retaining server-provided name/ID aliases.
     var previewText: String {
-        map { content in
+        PbContentPreviewCache.shared.text(for: self)
+    }
+}
+
+/// Keeps complete protobuf keys only within a small, explicitly estimated memory budget.
+final class PbContentPreviewCache: @unchecked Sendable {
+    static let shared = PbContentPreviewCache()
+    private let cache: BoundedRenderCache<[Tieba_PbContent], String>
+    private static let maximumContentCount = 128
+    private static let maximumPayloadBytes = 16 * 1024
+    private static let stringFields: [KeyPath<Tieba_PbContent, String>] = [
+        \.text, \.link, \.src, \.bsize, \.bigSrc, \.bigSize, \.cdnSrc, \.bigCdnSrc,
+        \.imgType, \.c, \.voiceMd5, \.dynamic, \.static, \.originSrc, \.mediaSubtitle, \.cdnSrcActive
+    ]
+
+    init(maximumCount: Int = 512, maximumCost: Int = 2 * 1024 * 1024) {
+        cache = BoundedRenderCache(maximumCount: maximumCount, maximumCost: maximumCost)
+    }
+
+    var count: Int { cache.count }
+    var totalCost: Int { cache.totalCost }
+
+    func text(for contents: [Tieba_PbContent]) -> String {
+        if contents.count <= Self.maximumContentCount, let cached = cache.value(for: contents) {
+            return cached
+        }
+        var result = ""
+        for content in contents {
             switch Int(content.type) {
             case 2:
                 EmoticonManager.shared.register(id: content.text, name: content.c)
-                return TiebaTextParser.emoticonToken(id: content.text, name: content.c)
-            case 4: return content.text.hasPrefix("@") ? content.text : "@" + content.text
-            case 3, 20: return "[图片]"
-            case 5: return "[视频]"
-            case 10: return "[语音]"
-            default: return content.text
+                result += TiebaTextParser.emoticonToken(id: content.text, name: content.c)
+            case 4: result += content.text.hasPrefix("@") ? content.text : "@" + content.text
+            case 3, 20: result += "[图片]"
+            case 5: result += "[视频]"
+            case 10: result += "[语音]"
+            default: result += content.text
             }
-        }.joined()
+        }
+        if let keyCost = Self.retainedKeyCost(contents), result.utf8.count <= Self.maximumPayloadBytes {
+            // Registration completes before insertion. Emoticon mappings only grow, so hits
+            // retain the alias side effect without repeating work; changed aliases change the key.
+            cache.insert(result, for: contents, cost: keyCost + result.utf8.count * 2 + 128)
+        }
+        return result
+    }
+
+    private static func retainedKeyCost(_ contents: [Tieba_PbContent]) -> Int? {
+        guard contents.count <= maximumContentCount, contents.capacity <= maximumContentCount else { return nil }
+        var bytes = 0
+        for content in contents {
+            // Avoid retaining opaque or nested payloads that this estimate cannot bound.
+            guard !content.hasMemeInfo, content.unknownFields.data.isEmpty else { return nil }
+            for field in stringFields {
+                let length = content[keyPath: field].utf8.count
+                guard length <= maximumPayloadBytes - bytes else { return nil }
+                bytes += length
+            }
+        }
+        // Include protobuf storage and strings from the key, not just the rendered value.
+        return 128 + contents.count * 512 + contents.capacity * MemoryLayout<Tieba_PbContent>.stride + bytes * 2
     }
 }
 
@@ -117,7 +166,7 @@ enum AuthorResolver {
         let name = displayAccountName(
             username: author.name.trimmingCharacters(in: .whitespacesAndNewlines),
             nickname: author.nameShow.trimmingCharacters(in: .whitespacesAndNewlines),
-            showBoth: UserDefaults.standard.bool(forKey: "show_both_username_and_nickname"))
+            showBoth: DisplayNamePolicy.shared.showBothUsernameAndNickname)
         if !name.isEmpty { return name }
         let uid = author.id != 0 ? author.id : fallbackID
         return uid != 0 ? "用户 \(uid)" : "贴吧用户"

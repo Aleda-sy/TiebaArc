@@ -6,16 +6,15 @@ import SwiftUI
 struct UserProfilePage: View {
     let uid: Int64
 
-    @EnvironmentObject private var appState: AppState
+    @Environment(AppState.self) private var appState
     @ObservedObject private var blocker = BlockManager.shared
-    @ObservedObject private var prefs = AppPreferences.shared
+    @Bindable private var prefs = AppPreferences.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var data: Tieba_Profile_ProfileResponseData?
     @State private var isLoading = false
     @State private var errorText: String?
     @State private var toast: String?
     @State private var showReplyDisabled = false
-    @State private var statDestination: StatDestination?
     @State private var followBusy = false
     @State private var requestGeneration = RequestGeneration()
 
@@ -25,7 +24,6 @@ struct UserProfilePage: View {
         case replies = "回帖"
         case forums = "关注的吧"
     }
-    private enum StatDestination: Hashable { case following, fans, posts }
     @State private var upTab: UpTab = .threads
     @State private var upPosts: [Tieba_PostInfoList] = []
     @State private var upReplies: [UserReplyItem] = []
@@ -55,7 +53,6 @@ struct UserProfilePage: View {
         }
         .navigationTitle(data.map(displayName) ?? "用户主页")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
         .background(CommunityDesign.background)
         .toast($toast)
         .alert("拉黑范围", isPresented: $showBlackDialog) {
@@ -63,16 +60,6 @@ struct UserProfilePage: View {
             Button("取消", role: .cancel) { }
         } message: {
             Text("禁止 TA 关注 / 互动 / 私信（perm_list 将提交到 setUserBlack）")
-        }
-        .navigationDestination(item: $statDestination) { destination in
-            Group {
-                switch destination {
-                case .following: FollowListView(isFollow: true, uid: uid)
-                case .fans: FollowListView(isFollow: false, uid: uid)
-                case .posts: UserPostListPage(uid: uid, name: data.map(displayName) ?? "", isThread: true)
-                }
-            }
-            .toolbar(.hidden, for: .tabBar)
         }
         .task(id: appState.account?.uid) { await load() }
         .task(id: "\(appState.account?.uid ?? "")-\(upTab.rawValue)") { await loadUpTab(upTab) }
@@ -112,14 +99,20 @@ struct UserProfilePage: View {
                 .padding(.vertical, 8)
 
                 HStack(spacing: 0) {
-                    Button { statDestination = .following } label: { stat("关注", data.user.concernNum) }
-                        .frame(maxWidth: .infinity)
+                    NavigationLink(value: AppRoute.following(uid: uid, isFollow: true)) {
+                        stat("关注", data.user.concernNum)
+                    }
+                    .frame(maxWidth: .infinity)
                     Divider().frame(height: 28)
-                    Button { statDestination = .fans } label: { stat("粉丝", data.user.fansNum) }
-                        .frame(maxWidth: .infinity)
+                    NavigationLink(value: AppRoute.following(uid: uid, isFollow: false)) {
+                        stat("粉丝", data.user.fansNum)
+                    }
+                    .frame(maxWidth: .infinity)
                     Divider().frame(height: 28)
-                    Button { statDestination = .posts } label: { stat("发帖", data.user.postNum) }
-                        .frame(maxWidth: .infinity)
+                    NavigationLink(value: AppRoute.userPosts(uid: uid, name: displayName(data), isThread: true)) {
+                        stat("发帖", data.user.postNum)
+                    }
+                    .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.plain)
                 .frame(maxWidth: .infinity)
@@ -137,35 +130,23 @@ struct UserProfilePage: View {
             // 操作区（对齐 Android：TA的帖子、互动分析、拉黑；自己时列表已在 tab 内不再重复）
             Section {
                 if !isSelfProfile {
-                    NavigationLink {
-                        UserPostListPage(uid: uid, name: displayName(data), isThread: true)
-                    } label: {
+                    NavigationLink(value: AppRoute.userPosts(uid: uid, name: displayName(data), isThread: true)) {
                         CommunityIconLabel(title: "TA 的主题贴", systemImage: "doc.text")
                     }
-                    NavigationLink {
-                        UserPostListPage(uid: uid, name: displayName(data), isThread: false)
-                    } label: {
+                    NavigationLink(value: AppRoute.userPosts(uid: uid, name: displayName(data), isThread: false)) {
                         CommunityIconLabel(title: "TA 的回复", systemImage: "bubble.right")
                     }
-                    NavigationLink {
-                        FollowListView(isFollow: true, uid: uid)
-                    } label: {
+                    NavigationLink(value: AppRoute.following(uid: uid, isFollow: true)) {
                         CommunityIconLabel(title: "关注 \(shortNum(Int64(data.user.concernNum)))", systemImage: "person.badge.plus")
                     }
-                    NavigationLink {
-                        FollowListView(isFollow: false, uid: uid)
-                    } label: {
+                    NavigationLink(value: AppRoute.following(uid: uid, isFollow: false)) {
                         CommunityIconLabel(title: "粉丝 \(shortNum(Int64(data.user.fansNum)))", systemImage: "person.2")
                     }
-                    NavigationLink {
-                        UserLikeForumListPage(uid: uid)
-                    } label: {
+                    NavigationLink(value: AppRoute.userForums(uid: uid)) {
                         CommunityIconLabel(title: "TA 关注的吧", systemImage: "square.grid.2x2")
                     }
                 }
-                NavigationLink {
-                    PostAnalysisPage(uid: uid, name: displayName(data))
-                } label: {
+                NavigationLink(value: AppRoute.analysis(uid: uid, name: displayName(data))) {
                     CommunityIconLabel(title: "发言分析", systemImage: "chart.bar", tint: .teal)
                 }
                 if !isSelfProfile {
@@ -188,11 +169,9 @@ struct UserProfilePage: View {
             if !isSelfProfile, !data.postList.isEmpty {
                 Section("最近发帖") {
                     ForEach(Array(data.postList.enumerated()), id: \.offset) { _, post in
-                        NavigationLink {
-                            ThreadPage(threadID: Int64(bitPattern: post.threadID),
-                                       title: post.title,
-                                       forumId: Int64(bitPattern: post.forumID))
-                        } label: {
+                        NavigationLink(value: AppRoute.thread(id: Int64(bitPattern: post.threadID),
+                                                             title: post.title,
+                                                             forumId: Int64(bitPattern: post.forumID))) {
                             VStack(alignment: .leading, spacing: 4) {
                                 EmoticonText(text: post.title, font: .headline, pointSize: 17, lineLimit: 2)
                                 if !post.contentThread.isEmpty {
@@ -316,11 +295,9 @@ struct UserProfilePage: View {
                         .frame(maxWidth: .infinity).padding(.vertical, 8)
                 }
                 ForEach(Array(upPosts.prefix(20).enumerated()), id: \.offset) { _, post in
-                    NavigationLink {
-                        RouteView(route: .thread(id: Int64(bitPattern: post.threadID),
-                                                 title: post.title,
-                                                 forumId: Int64(bitPattern: post.forumID)))
-                    } label: {
+                    NavigationLink(value: AppRoute.thread(id: Int64(bitPattern: post.threadID),
+                                                         title: post.title,
+                                                         forumId: Int64(bitPattern: post.forumID))) {
                         VStack(alignment: .leading, spacing: 4) {
                             EmoticonText(text: post.title.isEmpty ? post.contentThread : post.title,
                                          font: .headline, pointSize: 17, lineLimit: 2)
@@ -345,11 +322,9 @@ struct UserProfilePage: View {
                         .frame(maxWidth: .infinity).padding(.vertical, 8)
                 }
                 ForEach(Array(upReplies.prefix(20).enumerated()), id: \.offset) { _, reply in
-                    NavigationLink {
-                        RouteView(route: .thread(id: Int64(reply.threadId ?? "") ?? 0,
-                                                 title: reply.title ?? "",
-                                                 forumId: reply.forumId ?? 0))
-                    } label: {
+                    NavigationLink(value: AppRoute.thread(id: Int64(reply.threadId ?? "") ?? 0,
+                                                         title: reply.title ?? "",
+                                                         forumId: reply.forumId ?? 0)) {
                         VStack(alignment: .leading, spacing: 4) {
                             EmoticonText(text: reply.content ?? "", font: .body, pointSize: 17, lineLimit: 3)
                             HStack(spacing: 8) {
@@ -369,9 +344,7 @@ struct UserProfilePage: View {
                         .frame(maxWidth: .infinity).padding(.vertical, 8)
                 }
                 ForEach(upForums) { f in
-                    NavigationLink {
-                        RouteView(route: .forum(f.name))
-                    } label: {
+                    NavigationLink(value: AppRoute.forum(f.name)) {
                         HStack(spacing: 10) {
                             AvatarView(url: tiebaImageURL(f.avatar), size: 32)
                             Text(f.name).font(.subheadline)

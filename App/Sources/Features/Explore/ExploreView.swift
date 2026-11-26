@@ -65,9 +65,7 @@ struct ExploreView: View {
                     .tint(.primary)
                 }
             }
-            .navigationDestination(for: AppRoute.self) { route in
-                RouteView(route: route)
-            }
+            .tiebaNavigationDestinations()
         }
     }
 }
@@ -96,9 +94,9 @@ final class RecommendFeedState {
 @MainActor
 private struct RecommendFeedView: View {
     @State var state = RecommendFeedState()
-    @EnvironmentObject private var appState: AppState
+    @Environment(AppState.self) private var appState
     /// 不感兴趣理由（tid → dislikeResource，Android ThreadPersonalized 1:1）
-    @ObservedObject private var prefs = AppPreferences.shared
+    @Bindable private var prefs = AppPreferences.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -271,7 +269,7 @@ final class ConcernFeedState {
 @MainActor
 struct ConcernFeedView: View {
     @State var state = ConcernFeedState()
-    @EnvironmentObject private var appState: AppState
+    @Environment(AppState.self) private var appState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var uid: String? { appState.isLoggedIn ? appState.account?.uid : nil }
@@ -387,9 +385,9 @@ struct RouteView: View {
         switch route {
         case .forum(let name):
             ForumPage(forumName: name)
-        case .thread(let id, let title, let forumId, let onlyLz, let desc):
+        case .thread(let id, let title, let forumId, let onlyLz, let desc, let preview):
             ThreadPage(threadID: id, title: title, forumId: forumId,
-                       initialOnlyLz: onlyLz, initialSortDesc: desc)
+                       initialOnlyLz: onlyLz, initialSortDesc: desc, preview: preview)
         case .user(let uid):
             UserProfilePage(uid: uid)
         case .hot:
@@ -418,8 +416,27 @@ struct RouteView: View {
             SearchPage()
         case .forumSearch(let name):
             ForumSearchPostPage(forumName: name)
+        case .settings:
+            SettingsView()
+        case .following(let uid, let isFollow):
+            FollowListView(isFollow: isFollow, uid: uid)
+        case .userForums(let uid):
+            UserLikeForumListPage(uid: uid)
+        case .myForums:
+            MyForumsView()
+        case .editProfile:
+            EditProfilePage()
+        case .service:
+            WebViewPage(url: URL(string: "https://tieba.baidu.com/mo/q/service/pages/index")!)
+        case .forumRule(let id):
+            ForumRulePage(forumId: id)
+        case .forumTab(let id, let name, let tab):
+            GeneralTabListPage(forumId: id, forumName: name, tab: tab)
+        case .floor(let threadId, let postId, let forumId, let name, let floor):
+            FloorDetailPage(threadId: threadId, postId: postId, forumId: forumId,
+                            forumName: name, title: "\(floor)楼的回复")
         }
         }
-        .toolbar(.hidden, for: .tabBar)
+        .pushedNavigationChrome()
     }
 }

@@ -6,7 +6,7 @@ import SwiftUI
 struct ForumDetailPage: View {
     let forumId: Int64
     let forumName: String
-    @ObservedObject private var prefs = AppPreferences.shared
+    @Bindable private var prefs = AppPreferences.shared
 
     @State private var info: Tieba_RecommendForumInfo?
     @State private var isLoading = false
@@ -47,9 +47,7 @@ struct ForumDetailPage: View {
                         }
                     }
                     Section {
-                        NavigationLink {
-                            ForumRulePage(forumId: forumId)
-                        } label: {
+                        NavigationLink(value: AppRoute.forumRule(id: forumId)) {
                             Label("吧规", systemImage: "doc.text")
                         }
                     }
@@ -59,7 +57,6 @@ struct ForumDetailPage: View {
         }
         .navigationTitle(forumName.isEmpty ? "吧详情" : forumName)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
         .task { await load() }
     }
 
@@ -132,7 +129,6 @@ struct ForumRulePage: View {
         }
         .navigationTitle("吧规")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
         .task { await load() }
     }
 
@@ -176,7 +172,6 @@ struct TopicListPage: View {
                 }
             }
             .navigationTitle("热议话题")
-            .toolbar(.hidden, for: .tabBar)
             .task { if topics.isEmpty { await load() } }
         }
     }
@@ -292,7 +287,6 @@ struct TopicDetailPage: View {
             }
             .navigationTitle(topicName)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar(.hidden, for: .tabBar)
             .task { if cursor.page == 0 { await load(refresh: true) } }
         }
     }
@@ -412,7 +406,7 @@ struct FollowListView: View {
     @State private var cursor = SequentialPageCursor()
     @State private var requests = RequestGeneration()
     @State private var hasMore = false
-    @ObservedObject private var prefs = AppPreferences.shared
+    @Bindable private var prefs = AppPreferences.shared
 
     struct FollowUser: Decodable {
         let id: FlexibleInt?
@@ -460,7 +454,6 @@ struct FollowListView: View {
             }
             .navigationTitle(isFollow ? "关注" : "粉丝")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar(.hidden, for: .tabBar)
             .task { if cursor.page == 0 { await load(refresh: true) } }
         }
     }
@@ -585,7 +578,6 @@ struct UserLikeForumListPage: View {
             }
             .navigationTitle("关注的吧")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar(.hidden, for: .tabBar)
             .task { if forums.isEmpty { await load() } }
         }
     }

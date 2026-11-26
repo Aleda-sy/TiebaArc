@@ -1,16 +1,18 @@
 import Foundation
-import Combine
+import Observation
 
 /// 全局登录/账号状态（对应 Android `AccountUtil`）。
 /// 多账号：Keychain 保存账号数组 + UserDefaults 保存当前 uid。
 @MainActor
-final class AppState: ObservableObject {
-    @Published var isLoggedIn: Bool = false
-    @Published private(set) var account: Account? {
+@Observable
+final class AppState {
+    var isLoggedIn: Bool = false
+    private(set) var account: Account? {
         didSet { ActiveAccount.update(account) }
     }
-    @Published var allAccounts: [Account] = []
+    var allAccounts: [Account] = []
 
+    // 持久化设施不是视图状态；不可变引用不参与 Observation。
     private let store = AccountStore()
 
     init() {
@@ -72,7 +74,8 @@ final class AppState: ObservableObject {
 
     /// 自动签到补执行（Android OKSignService 的应用内替代：
     /// 启动/回前台时若已到设定时间且当天未签，则静默执行一轮一键签到）
-    private var autoSignRunning = false
+    @ObservationIgnored private var autoSignRunning = false
+    // 仅供任务读取；设置自身按被读取的属性独立观察，无需观察此引用。
     private let prefs = AppPreferences.shared
 
     func runAutoSignIfDue() async {

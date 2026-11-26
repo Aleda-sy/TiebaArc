@@ -3,10 +3,10 @@ import SwiftUI
 @MainActor
 struct NotificationsView: View {
     @Binding var path: NavigationPath
-    @EnvironmentObject private var appState: AppState
+    @Environment(AppState.self) private var appState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var blocker = BlockManager.shared
-    @ObservedObject private var prefs = AppPreferences.shared
+    @Bindable private var prefs = AppPreferences.shared
     @StateObject private var inbox = NotificationInbox()
     @State private var tab: MessageTab = .reply
 
@@ -67,7 +67,7 @@ struct NotificationsView: View {
                     .accessibilityLabel("搜索")
                 }
             }
-            .navigationDestination(for: AppRoute.self) { RouteView(route: $0) }
+            .tiebaNavigationDestinations()
             .task(id: Query(uid: uid, category: tab)) {
                 await inbox.loadIfNeeded(category: tab, uid: uid)
             }

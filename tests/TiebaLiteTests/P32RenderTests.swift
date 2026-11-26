@@ -11,10 +11,12 @@ final class P32RenderTests: XCTestCase {
         let context = FeedNavigationContext(currentForumName: "当前吧")
 
         XCTAssertEqual(context.threadRoute(for: thread),
-                       .thread(id: 321, title: "帖子标题", forumId: 654))
+                       .thread(id: 321, title: "帖子标题", forumId: 654,
+                               preview: ThreadPreview(authorName: "贴吧用户", forumName: "当前吧")))
         thread.id = 0
         XCTAssertEqual(context.threadRoute(for: thread),
-                       .thread(id: 999, title: "帖子标题", forumId: 654))
+                       .thread(id: 999, title: "帖子标题", forumId: 654,
+                               preview: ThreadPreview(authorName: "贴吧用户", forumName: "当前吧")))
     }
 
     func testForumContextSuppressesAllCardForumNavigation() {

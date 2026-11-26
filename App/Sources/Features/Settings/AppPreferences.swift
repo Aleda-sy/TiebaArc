@@ -1,58 +1,65 @@
 import SwiftUI
-import Combine
+import Observation
 
 /// 应用设置（对应 Android `AppPreferencesUtils` 的 iOS 版）。
 /// UserDefaults 持久化；键名尽量与 Android 对齐，便于对照。
 @MainActor
-final class AppPreferences: ObservableObject {
+@Observable
+final class AppPreferences {
     static let shared = AppPreferences()
 
+    // 持久化设施不是视图状态；不可变引用不参与 Observation。
     private let d = UserDefaults.standard
 
     // MARK: - 主题
-    @Published var theme: String { didSet { d.set(theme, forKey: "theme") } }
-    @Published var darkTheme: String { didSet { d.set(darkTheme, forKey: "dark_theme") } }
-    @Published var followSystemNight: Bool { didSet { d.set(followSystemNight, forKey: "follow_system_night") } }
-    @Published var customPrimaryColor: String { didSet { d.set(customPrimaryColor, forKey: "custom_primary_color") } }
+    var theme: String { didSet { d.set(theme, forKey: "theme") } }
+    var darkTheme: String { didSet { d.set(darkTheme, forKey: "dark_theme") } }
+    var followSystemNight: Bool { didSet { d.set(followSystemNight, forKey: "follow_system_night") } }
+    var customPrimaryColor: String { didSet { d.set(customPrimaryColor, forKey: "custom_primary_color") } }
 
     // MARK: - 外观/阅读
-    @Published var fontScale: Double { didSet { d.set(fontScale, forKey: "fontScale") } }
-    @Published var hideMedia: Bool { didSet { d.set(hideMedia, forKey: "hideMedia") } }
-    @Published var imageDarkenWhenNightMode: Bool { didSet { d.set(imageDarkenWhenNightMode, forKey: "imageDarkenWhenNightMode") } }
-    @Published var listSingle: Bool { didSet { d.set(listSingle, forKey: "listSingle") } }
+    var fontScale: Double { didSet { d.set(fontScale, forKey: "fontScale") } }
+    var hideMedia: Bool { didSet { d.set(hideMedia, forKey: "hideMedia") } }
+    var imageDarkenWhenNightMode: Bool { didSet { d.set(imageDarkenWhenNightMode, forKey: "imageDarkenWhenNightMode") } }
+    var listSingle: Bool { didSet { d.set(listSingle, forKey: "listSingle") } }
 
     // MARK: - 行为
-    @Published var safeMode: Bool { didSet { d.set(safeMode, forKey: "safeMode") } }
-    @Published var incognitoMode: Bool { didSet { d.set(incognitoMode, forKey: "incognitoMode") } }
-    @Published var hideBlockedContent: Bool { didSet { d.set(hideBlockedContent, forKey: "hideBlockedContent") } }
-    @Published var blockVideo: Bool { didSet { d.set(blockVideo, forKey: "blockVideo") } }
-    @Published var hideExplore: Bool { didSet { d.set(hideExplore, forKey: "hideExplore") } }
-    @Published var hideForumIntroAndStat: Bool { didSet { d.set(hideForumIntroAndStat, forKey: "hideForumIntroAndStat") } }
-    @Published var forumFabFunction: ForumFabFunction { didSet { d.set(forumFabFunction.rawValue, forKey: "forumFabFunction") } }
-    @Published var showBothUsernameAndNickname: Bool { didSet { d.set(showBothUsernameAndNickname, forKey: "show_both_username_and_nickname") } }
-    @Published var showExperimentalFeatures: Bool { didSet { d.set(showExperimentalFeatures, forKey: "showExperimentalFeatures") } }
-    @Published var littleTail: String { didSet { d.set(littleTail, forKey: "little_tail") } }
+    var safeMode: Bool { didSet { d.set(safeMode, forKey: "safeMode") } }
+    var incognitoMode: Bool { didSet { d.set(incognitoMode, forKey: "incognitoMode") } }
+    var hideBlockedContent: Bool { didSet { d.set(hideBlockedContent, forKey: "hideBlockedContent") } }
+    var blockVideo: Bool { didSet { d.set(blockVideo, forKey: "blockVideo") } }
+    var hideExplore: Bool { didSet { d.set(hideExplore, forKey: "hideExplore") } }
+    var hideForumIntroAndStat: Bool { didSet { d.set(hideForumIntroAndStat, forKey: "hideForumIntroAndStat") } }
+    var forumFabFunction: ForumFabFunction { didSet { d.set(forumFabFunction.rawValue, forKey: "forumFabFunction") } }
+    var showBothUsernameAndNickname: Bool {
+        didSet {
+            d.set(showBothUsernameAndNickname, forKey: "show_both_username_and_nickname")
+            DisplayNamePolicy.shared.update(showBothUsernameAndNickname: showBothUsernameAndNickname)
+        }
+    }
+    var showExperimentalFeatures: Bool { didSet { d.set(showExperimentalFeatures, forKey: "showExperimentalFeatures") } }
+    var littleTail: String { didSet { d.set(littleTail, forKey: "little_tail") } }
 
     // MARK: - 一键签到
-    @Published var autoSign: Bool { didSet { d.set(autoSign, forKey: "auto_sign") } }
-    @Published var autoSignTime: String { didSet { d.set(autoSignTime, forKey: "auto_sign_time") } }
-    @Published var oksignSlowMode: Bool { didSet { d.set(oksignSlowMode, forKey: "oksign_slow_mode") } }
-    @Published var oksignUseOfficialOksign: Bool { didSet { d.set(oksignUseOfficialOksign, forKey: "oksign_use_official_oksign") } }
-    @Published var oksignFailAutoStop: Bool { didSet { d.set(oksignFailAutoStop, forKey: "oksign_fail_auto_stop") } }
-    @Published var signDay: Int { didSet { d.set(signDay, forKey: "sign_day") } }
+    var autoSign: Bool { didSet { d.set(autoSign, forKey: "auto_sign") } }
+    var autoSignTime: String { didSet { d.set(autoSignTime, forKey: "auto_sign_time") } }
+    var oksignSlowMode: Bool { didSet { d.set(oksignSlowMode, forKey: "oksign_slow_mode") } }
+    var oksignUseOfficialOksign: Bool { didSet { d.set(oksignUseOfficialOksign, forKey: "oksign_use_official_oksign") } }
+    var oksignFailAutoStop: Bool { didSet { d.set(oksignFailAutoStop, forKey: "oksign_fail_auto_stop") } }
+    var signDay: Int { didSet { d.set(signDay, forKey: "sign_day") } }
 
     // MARK: - 使用习惯（对齐 Android HabitSettingsPage）
     /// 图片加载：0 智能加载 / 1 全部原图 / 2 全部不加载
-    @Published var imageLoadMode: Int { didSet { d.set(imageLoadMode, forKey: "image_load_mode") } }
+    var imageLoadMode: Int { didSet { d.set(imageLoadMode, forKey: "image_load_mode") } }
     /// 图片水印：0 无 / 1 用户名 / 2 吧名
-    @Published var watermarkType: Int { didSet { d.set(watermarkType, forKey: "watermark_type") } }
+    var watermarkType: Int { didSet { d.set(watermarkType, forKey: "watermark_type") } }
     /// 进吧页吧列表排序：0 热度 / 1 发帖时间 / 2 等级 / 3 名称
-    @Published var homeForumSort: Int { didSet { d.set(homeForumSort, forKey: "home_forum_sort") } }
-    @Published var showRecentForums: Bool { didSet { d.set(showRecentForums, forKey: "show_recent_forums") } }
+    var homeForumSort: Int { didSet { d.set(homeForumSort, forKey: "home_forum_sort") } }
+    var showRecentForums: Bool { didSet { d.set(showRecentForums, forKey: "show_recent_forums") } }
     /// 进吧页吧列表两列显示（用户要求：给个开关做成两列）
-    @Published var forumTwoColumn: Bool { didSet { d.set(forumTwoColumn, forKey: "forum_two_column") } }
-    /// 进吧页自定义置顶吧（有序：最新置顶在最前；Published 保证置顶后列表即时重排）
-    @Published var pinnedForums: [String] { didSet { d.set(pinnedForums, forKey: "tieba.pinnedForums") } }
+    var forumTwoColumn: Bool { didSet { d.set(forumTwoColumn, forKey: "forum_two_column") } }
+    /// 进吧页自定义置顶吧（有序：最新置顶在最前；Observation 保证置顶后列表即时重排）
+    var pinnedForums: [String] { didSet { d.set(pinnedForums, forKey: "tieba.pinnedForums") } }
 
     func isPinnedForum(_ name: String) -> Bool { pinnedForums.contains(name) }
     func togglePinnedForum(_ name: String) {
@@ -65,10 +72,10 @@ final class AppPreferences: ObservableObject {
         pinnedForums = list
     }
     /// 启动首选页：0 发现 / 1 进吧 / 2 通知
-    @Published var startPage: Int { didSet { d.set(startPage, forKey: "start_page") } }
-    @Published var storeAutoLz: Bool { didSet { d.set(storeAutoLz, forKey: "store_auto_lz") } }
-    @Published var storeAutoDesc: Bool { didSet { d.set(storeAutoDesc, forKey: "store_auto_desc") } }
-    @Published var showFollowedOnly: Bool { didSet { d.set(showFollowedOnly, forKey: "showFollowedOnly") } }
+    var startPage: Int { didSet { d.set(startPage, forKey: "start_page") } }
+    var storeAutoLz: Bool { didSet { d.set(storeAutoLz, forKey: "store_auto_lz") } }
+    var storeAutoDesc: Bool { didSet { d.set(storeAutoDesc, forKey: "store_auto_desc") } }
+    var showFollowedOnly: Bool { didSet { d.set(showFollowedOnly, forKey: "showFollowedOnly") } }
 
     private init() {
         theme = d.string(forKey: "theme") ?? "tieba"
@@ -106,6 +113,7 @@ final class AppPreferences: ObservableObject {
         storeAutoDesc = d.object(forKey: "store_auto_desc") as? Bool ?? false
         showFollowedOnly = d.object(forKey: "showFollowedOnly") as? Bool
             ?? d.bool(forKey: "only_recommend_followed")
+        DisplayNamePolicy.shared.update(showBothUsernameAndNickname: showBothUsernameAndNickname)
     }
 }
 

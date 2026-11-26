@@ -64,7 +64,6 @@ struct HotPage: View {
                 }
             }
             .navigationTitle("热榜")
-            .toolbar(.hidden, for: .tabBar)
             .background(Color(.systemGroupedBackground))
             .task { if threads.isEmpty { await load() } }
         }
@@ -89,7 +88,6 @@ struct ConcernPage: View {
     var body: some View {
         ConcernFeedView()
             .navigationTitle("关注动态")
-            .toolbar(.hidden, for: .tabBar)
     }
 }
 
@@ -99,19 +97,18 @@ struct ConcernPage: View {
 struct HomeFeedPage: View {
     @Binding var path: NavigationPath
     var ownsNavigationStack: Bool
-    @EnvironmentObject private var appState: AppState
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(AppState.self) private var appState
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var likeForums: [Tieba_ForumRecommend_LikeForum] = []
+    @State private var sortedForums: [Tieba_ForumRecommend_LikeForum] = []
     @State private var historyForums: [Tieba_HistoryForumInfo] = []
     @State private var isLoading = false
     @State private var errorText: String?
     @State private var toast: String?
-    @State private var selectedForum: String?
     @State private var showSignSettings = false
     @State private var loadedUID: String?
     @State private var requests = RequestGeneration()
-    @ObservedObject private var prefs = AppPreferences.shared
+    @Bindable private var prefs = AppPreferences.shared
 
     init(path: Binding<NavigationPath> = .constant(NavigationPath()), ownsNavigationStack: Bool = true) {
         _path = path
@@ -119,8 +116,8 @@ struct HomeFeedPage: View {
     }
 
     /// Android HomePage 排序：0 热度 / 1 发帖时间(按吧ID代理) / 2 等级 / 3 名称；
-    /// 自定义置顶优先且保持置顶先后顺序（Published 驱动即时重排）
-    private var sortedForums: [Tieba_ForumRecommend_LikeForum] {
+    /// 自定义置顶优先；输入变化时更新缓存，避免页面重绘时重复排序。
+    private func updateSortedForums() {
         var list = likeForums
         switch prefs.homeForumSort {
         case 1: list.sort { ($0.forumID, $1.forumName) > ($1.forumID, $0.forumName) }
@@ -128,17 +125,19 @@ struct HomeFeedPage: View {
         case 3: list.sort { $0.forumName < $1.forumName }
         default: break // 热度：保持服务端序
         }
-        let pinned = prefs.pinnedForums
+        var pinnedRanks: [String: Int] = [:]
+        for (rank, name) in prefs.pinnedForums.enumerated() where pinnedRanks[name] == nil {
+            pinnedRanks[name] = rank
+        }
         var pinnedList: [Tieba_ForumRecommend_LikeForum] = []
         var rest: [Tieba_ForumRecommend_LikeForum] = []
         for f in list {
-            if pinned.contains(f.forumName) { pinnedList.append(f) } else { rest.append(f) }
+            if pinnedRanks[f.forumName] != nil { pinnedList.append(f) } else { rest.append(f) }
         }
         pinnedList.sort {
-            (pinned.firstIndex(of: $0.forumName) ?? .max)
-                < (pinned.firstIndex(of: $1.forumName) ?? .max)
+            (pinnedRanks[$0.forumName] ?? .max) < (pinnedRanks[$1.forumName] ?? .max)
         }
-        return pinnedList + rest
+        sortedForums = pinnedList + rest
     }
 
     private var usesForumGrid: Bool {
@@ -158,7 +157,7 @@ struct HomeFeedPage: View {
             NavigationStack(path: $path) {
                 content
                     .modifier(NativeRootTabVisibility(isRoot: path.isEmpty))
-                    .navigationDestination(for: AppRoute.self) { RouteView(route: $0) }
+                    .tiebaNavigationDestinations()
             }
         } else {
             content
@@ -184,6 +183,7 @@ struct HomeFeedPage: View {
                                                     RemoteImage(url: tiebaImageURL(f.avatar), allowsRetry: false)
                                                         .frame(width: 48, height: 48)
                                                         .clipShape(RoundedRectangle(cornerRadius: 12))
+                                                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.primary.opacity(0.10), lineWidth: 0.5))
                                                     Text(f.forumName)
                                                         .font(.caption2)
                                                         .lineLimit(1)
@@ -271,8 +271,14 @@ struct HomeFeedPage: View {
                 }
                 if likeForums.isEmpty { await load() }
             }
-            .navigationDestination(item: $selectedForum) {
-                ForumPage(forumName: $0).toolbar(.hidden, for: .tabBar)
+            .onChange(of: likeForums, initial: true) { _, _ in
+                updateSortedForums()
+            }
+            .onChange(of: prefs.homeForumSort) { _, _ in
+                updateSortedForums()
+            }
+            .onChange(of: prefs.pinnedForums) { _, _ in
+                updateSortedForums()
             }
     }
 
@@ -282,6 +288,7 @@ struct HomeFeedPage: View {
         var body: some View {
             NavigationStack {
                 OKSignSettingsView()
+                    .tiebaNavigationDestinations()
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button { dismiss() } label: {
@@ -331,12 +338,7 @@ struct HomeFeedPage: View {
 
     /// 吧卡片（两列）：紧凑版——头像 + 吧名 + 等级（用户反馈：砍掉热帖行/箭头，优化空间）
     private func forumCard(_ f: Tieba_ForumRecommend_LikeForum) -> some View {
-        Button {
-            withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) {
-                if ownsNavigationStack { path.append(AppRoute.forum(f.forumName)) }
-                else { selectedForum = f.forumName }
-            }
-        } label: {
+        NavigationLink(value: AppRoute.forum(f.forumName)) {
             HStack(spacing: 10) {
                 forumAvatar(f, side: 42, radius: 11)
                 VStack(alignment: .leading, spacing: 6) {
@@ -383,6 +385,7 @@ struct HomeFeedPage: View {
         RemoteImage(url: tiebaImageURL(f.avatar), allowsRetry: false)
             .frame(width: side, height: side)
             .clipShape(RoundedRectangle(cornerRadius: radius))
+            .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(.primary.opacity(0.10), lineWidth: 0.5))
             .overlay {
                 Image(systemName: "b.circle.fill")
                     .foregroundStyle(.blue)
@@ -439,6 +442,9 @@ struct HomeFeedPage: View {
         if let hist = try? await TiebaExtraEndpoints.historyForum(client: .shared) {
             guard !Task.isCancelled, requests.isCurrent(generation), appState.account?.uid == uid else { return }
             historyForums = hist.historyForum
+            for forum in historyForums {
+                ForumAvatarCache.shared.remember(name: forum.forumName, avatar: forum.avatar)
+            }
         }
         guard !Task.isCancelled, requests.isCurrent(generation), appState.account?.uid == uid else { return }
         // 关注吧（签名通道）
@@ -446,6 +452,9 @@ struct HomeFeedPage: View {
             let data = try await TiebaExtraEndpoints.forumRecommend(client: .shared)
             guard !Task.isCancelled, requests.isCurrent(generation), appState.account?.uid == uid else { return }
             likeForums = data.likeForum
+            for forum in likeForums {
+                ForumAvatarCache.shared.remember(name: forum.forumName, avatar: forum.avatar)
+            }
             errorText = likeForums.isEmpty && historyForums.isEmpty
                 ? "登录后可查看关注的吧（当前未登录）" : nil
         } catch {
@@ -462,8 +471,8 @@ struct ThreadStorePage: View {
         let info: ThreadStoreResponse.StoreInfo
     }
 
-    @EnvironmentObject private var appState: AppState
-    @ObservedObject private var prefs = AppPreferences.shared
+    @Environment(AppState.self) private var appState
+    @Bindable private var prefs = AppPreferences.shared
     @State private var items: [StoredThread] = []
     @State private var isLoading = false
     @State private var deleting = false
@@ -488,7 +497,6 @@ struct ThreadStorePage: View {
                 }
             }
             .navigationTitle("我的收藏")
-            .toolbar(.hidden, for: .tabBar)
             .task(id: appState.account?.uid) {
                 items = []
                 offset = 0
@@ -656,7 +664,6 @@ struct HistoryPageView: View {
         }
         .background(Color(.systemBackground).ignoresSafeArea())
         .navigationTitle("浏览历史")
-        .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("清空", role: .destructive) {
@@ -775,7 +782,6 @@ struct UserPostListPage: View {
             }
             .navigationTitle(isThread ? "\(name)的主题贴" : "\(name)的回复")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar(.hidden, for: .tabBar)
             .task { if cursor.page == 0 { await load(refresh: true) } }
         }
     }

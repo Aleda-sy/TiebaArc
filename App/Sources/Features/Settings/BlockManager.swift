@@ -7,7 +7,7 @@ import Combine
 final class BlockManager: ObservableObject {
     static let shared = BlockManager()
 
-    struct Block: Codable, Identifiable {
+    struct Block: Codable, Identifiable, Equatable {
         var id: Int
         var category: Int       // 10=黑名单 11=白名单（对齐 Android Block）
         var type: Int           // 0=关键词 1=用户 2=本 Fork 本地贴吧屏蔽
@@ -23,11 +23,18 @@ final class BlockManager: ObservableObject {
     static let typeUser = 1
     static let typeForum = 2
 
-    @Published private(set) var blocks: [Block] = []
+    @Published private(set) var blocks: [Block] = [] {
+        didSet { rebuildIndexes() }
+    }
     private let key = "tieba.blocklist"
 
-    var blackList: [Block] { blocks.filter { $0.category == Self.categoryBlackList } }
-    var whiteList: [Block] { blocks.filter { $0.category == Self.categoryWhiteList } }
+    private(set) var blackList: [Block] = []
+    private(set) var whiteList: [Block] = []
+    private var blockedUserIDs = Set<String>()
+    private var blockedUsernames = Set<String>()
+    private var blockedForumNames = Set<String>()
+    private var keywords: [String] = []
+    private var expressions: [NSRegularExpression] = []
 
     private let defaults: UserDefaults
 
@@ -45,6 +52,40 @@ final class BlockManager: ObservableObject {
     private func save() {
         if let data = try? JSONEncoder().encode(blocks) {
             defaults.set(data, forKey: key)
+        }
+    }
+
+    private func rebuildIndexes() {
+        blackList = []
+        whiteList = []
+        blockedUserIDs = []
+        blockedUsernames = []
+        blockedForumNames = []
+        keywords = []
+        expressions = []
+        for block in blocks {
+            if block.category == Self.categoryWhiteList { whiteList.append(block) }
+            guard block.category == Self.categoryBlackList else { continue }
+            blackList.append(block)
+            switch block.type {
+            case Self.typeUser where !block.isRegex:
+                if let uid = block.uid { blockedUserIDs.insert(uid) }
+                if let username = block.username { blockedUsernames.insert(username) }
+            case Self.typeForum:
+                blockedForumNames.formUnion(block.keywords ?? [])
+            case Self.typeKeyword:
+                for keyword in block.keywords ?? [] where !keyword.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    if block.isRegex {
+                        if let expression = try? NSRegularExpression(pattern: keyword) {
+                            expressions.append(expression)
+                        }
+                    } else {
+                        keywords.append(keyword)
+                    }
+                }
+            default:
+                break
+            }
         }
     }
 
@@ -95,23 +136,40 @@ final class BlockManager: ObservableObject {
     func shouldBlock(forumName: String) -> Bool {
         let name = forumName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return false }
-        return blackList.contains { $0.type == Self.typeForum && $0.keywords?.contains(name) == true }
+        return blockedForumNames.contains(name)
     }
 
     /// 关键词匹配仅用于评论及通知。
     func shouldBlock(content: String) -> Bool {
-        guard !blocks.isEmpty, !content.isEmpty else { return false }
-        for b in blackList where b.type == Self.typeKeyword {
-            for kw in b.keywords ?? [] where matches(kw, content: content, isRegex: b.isRegex) {
-                return true
-            }
-        }
-        return false
+        guard !content.isEmpty else { return false }
+        if keywords.contains(where: { content.contains($0) }) { return true }
+        let range = NSRange(content.startIndex..<content.endIndex, in: content)
+        return expressions.contains { $0.firstMatch(in: content, range: range) != nil }
     }
 
     /// 用户屏蔽按 UID 或非空用户名匹配。
     func shouldBlock(userId: Int64, userName: String?) -> Bool {
-        blackList.contains { matchesUser($0, id: userId, name: userName) }
+        if userId != 0, blockedUserIDs.contains(String(userId)) { return true }
+        guard let userName, !userName.isEmpty else { return false }
+        return blockedUsernames.contains(userName)
+    }
+
+    struct ThreadProjection: Identifiable {
+        let thread: Tieba_ThreadInfo
+        let blocked: Bool
+        var id: Int64 { thread.tid }
+    }
+
+    /// Feed keywords remain comment-only; feed rows use forum and author rules.
+    func projectThreads(_ threads: [Tieba_ThreadInfo], blockVideo: Bool, hideBlockedContent: Bool) -> [ThreadProjection] {
+        threads.compactMap { thread in
+            guard !blockVideo || !thread.isVideo else { return nil }
+            let blocked = shouldBlock(forumName: thread.forumName) ||
+                shouldBlock(userId: thread.authorID != 0 ? thread.authorID : thread.author.id,
+                            userName: thread.author.name.isEmpty ? thread.author.nameShow : thread.author.name)
+            guard !hideBlockedContent || !blocked else { return nil }
+            return ThreadProjection(thread: thread, blocked: blocked)
+        }
     }
 
     enum Visibility: Equatable { case visible, blocked, hidden }
@@ -133,13 +191,5 @@ final class BlockManager: ObservableObject {
     private func matchesUser(_ block: Block, id: Int64, name: String?) -> Bool {
         guard block.type == Self.typeUser, !block.isRegex else { return false }
         return (id != 0 && block.uid == String(id)) || (name?.isEmpty == false && block.username == name)
-    }
-
-    private func matches(_ kw: String, content: String, isRegex: Bool) -> Bool {
-        guard !kw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
-        if isRegex {
-            return content.range(of: kw, options: .regularExpression) != nil
-        }
-        return content.contains(kw)
     }
 }

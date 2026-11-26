@@ -3,18 +3,12 @@ import SwiftUI
 @MainActor
 struct ProfileView: View {
     @Binding var path: NavigationPath
-    @EnvironmentObject var appState: AppState
+    @Environment(AppState.self) private var appState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showLogin = false
-    @State private var showSettings = false
     @State private var profile: Tieba_Profile_ProfileResponseData?
     @State private var profileUID: String?
     @State private var requestGeneration = RequestGeneration()
-
-    private enum Destination: Hashable {
-        case following(uid: Int64, isFollow: Bool)
-        case forums, edit, service, about
-    }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -45,30 +39,30 @@ struct ProfileView: View {
                         }
                     }
                     Section("关注与资料") {
-                        NavigationLink(value: Destination.forums) {
+                        NavigationLink(value: AppRoute.myForums) {
                             rowLabel("我的关注吧", icon: "square.grid.2x2", color: .indigo)
                         }
-                        NavigationLink(value: Destination.following(uid: uid, isFollow: true)) {
+                        NavigationLink(value: AppRoute.following(uid: uid, isFollow: true)) {
                             rowLabel("关注列表", icon: "person.2", color: .blue)
                         }
-                        NavigationLink(value: Destination.following(uid: uid, isFollow: false)) {
+                        NavigationLink(value: AppRoute.following(uid: uid, isFollow: false)) {
                             rowLabel("粉丝列表", icon: "person.2.wave.2", color: .pink)
                         }
-                        NavigationLink(value: Destination.edit) {
+                        NavigationLink(value: AppRoute.editProfile) {
                             rowLabel("修改资料", icon: "pencil.line", color: .teal)
                         }
                     }
                 }
 
                 Section {
-                    Button { showSettings = true } label: {
+                    NavigationLink(value: AppRoute.settings) {
                         rowLabel("设置", icon: "gearshape", color: .secondary)
                     }
                     .tint(.primary)
-                    NavigationLink(value: Destination.service) {
+                    NavigationLink(value: AppRoute.service) {
                         rowLabel("服务中心", icon: "headphones", color: .green)
                     }
-                    NavigationLink(value: Destination.about) {
+                    NavigationLink(value: SettingsRoute.about) {
                         rowLabel("关于", icon: "info.circle", color: .secondary)
                     }
                 }
@@ -88,13 +82,8 @@ struct ProfileView: View {
             .navigationTitle("我的")
             .navigationBarTitleDisplayMode(.large)
             .modifier(NativeRootTabVisibility(isRoot: path.isEmpty))
-            .navigationDestination(for: AppRoute.self) { RouteView(route: $0) }
-            .navigationDestination(for: Destination.self) { destination in
-                destinationView(destination)
-                    .toolbar(.hidden, for: .tabBar)
-            }
+            .tiebaNavigationDestinations()
             .sheet(isPresented: $showLogin) { LoginView() }
-            .sheet(isPresented: $showSettings) { ProfileSettingsSheet() }
             .refreshable { await loadProfile() }
             .task(id: appState.account?.uid) { await loadProfile() }
             .onChange(of: appState.account?.uid) { _, _ in path = NavigationPath() }
@@ -133,12 +122,12 @@ struct ProfileView: View {
 
             HStack(spacing: 0) {
                 Button {
-                    path.append(Destination.following(uid: uid, isFollow: true))
+                    path.append(AppRoute.following(uid: uid, isFollow: true))
                 } label: { statItem("关注", user?.concernNum) }
                 .frame(maxWidth: .infinity)
                 Divider().frame(height: 28)
                 Button {
-                    path.append(Destination.following(uid: uid, isFollow: false))
+                    path.append(AppRoute.following(uid: uid, isFollow: false))
                 } label: { statItem("粉丝", user?.fansNum) }
                 .frame(maxWidth: .infinity)
                 Divider().frame(height: 28)
@@ -193,18 +182,6 @@ struct ProfileView: View {
         .accessibilityElement(children: .combine)
     }
 
-    @ViewBuilder
-    private func destinationView(_ destination: Destination) -> some View {
-        switch destination {
-        case let .following(uid, isFollow): FollowListView(isFollow: isFollow, uid: uid)
-        case .forums: MyForumsView()
-        case .edit: EditProfilePage()
-        case .service:
-            WebViewPage(url: URL(string: "https://tieba.baidu.com/mo/q/service/pages/index")!)
-        case .about: AboutView()
-        }
-    }
-
     private func loadProfile() async {
         let generation = requestGeneration.begin()
         guard let account = appState.account, let uid = Int64(account.uid), uid != 0 else {
@@ -251,9 +228,7 @@ struct MyForumsView: View {
                 UnavailableView(title: "暂无关注的吧", systemImage: "square.grid.2x2")
             } else {
                 List(forums) { f in
-                    NavigationLink {
-                        ForumPage(forumName: f.name)
-                    } label: {
+                    NavigationLink(value: AppRoute.forum(f.name)) {
                         HStack(spacing: 10) {
                             AvatarView(url: tiebaImageURL(f.avatar), size: 36)
                             VStack(alignment: .leading, spacing: 2) {
@@ -268,7 +243,6 @@ struct MyForumsView: View {
             }
         }
         .navigationTitle("我的关注吧")
-        .toolbar(.hidden, for: .tabBar)
         .task { if forums.isEmpty { await load() } }
     }
 
@@ -349,25 +323,5 @@ struct MyForumsView: View {
                                   avatar: f.avatar ?? ""))
         }
         return list
-    }
-}
-
-private struct ProfileSettingsSheet: View {
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            SettingsView()
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button { dismiss() } label: {
-                            Image(systemName: "xmark")
-                                .foregroundStyle(.primary)
-                        }
-                        .tint(.primary)
-                        .accessibilityLabel("关闭设置")
-                    }
-                }
-        }
     }
 }

@@ -3,11 +3,11 @@ import SwiftUI
 /// Each native tab owns an independent navigation history. Details inherit that stack.
 @MainActor
 struct RootView: View {
-    @EnvironmentObject var appState: AppState
-    @ObservedObject private var prefs = AppPreferences.shared
+    @Environment(AppState.self) var appState
+    @Bindable private var prefs = AppPreferences.shared
     @Environment(\.colorScheme) private var systemColorScheme
     @Environment(\.scenePhase) private var scenePhase
-    @ObservedObject private var notifyBadge = NotifyBadge.shared
+    private let notifyBadge = NotifyBadge.shared
     @State private var selectedTab = 0
     @State private var explorePath = NavigationPath()
     @State private var forumsPath = NavigationPath()
@@ -99,6 +99,7 @@ struct RootView: View {
         .fullScreenCover(item: $photoRoute) { item in
             NavigationStack {
                 RouteView(route: item.route)
+                    .tiebaNavigationDestinations()
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button("关闭") { photoRoute = nil }

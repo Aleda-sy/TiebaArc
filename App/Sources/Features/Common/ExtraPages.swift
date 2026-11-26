@@ -14,7 +14,6 @@ struct WebViewPage: View {
         WebView(url: url, title: $title, reloadToken: reloadToken)
             .ignoresSafeArea(edges: .bottom)
             .navigationTitle(title.isEmpty ? url.host ?? "网页" : title)
-            .toolbar(.hidden, for: .tabBar)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -132,7 +131,7 @@ struct WebView: UIViewRepresentable {
 
 @MainActor
 struct EditProfilePage: View {
-    @EnvironmentObject private var appState: AppState
+    @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
     @State private var nickName = ""
     @State private var intro = ""
@@ -179,7 +178,6 @@ struct EditProfilePage: View {
                 }
             }
             .navigationTitle("修改资料")
-            .toolbar(.hidden, for: .tabBar)
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 if let user = appState.account {
@@ -251,7 +249,6 @@ struct GeneralTabListPage: View {
             }
             .navigationTitle(tab.name.isEmpty ? forumName : tab.name)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar(.hidden, for: .tabBar)
             .task { if threads.isEmpty { await load() } }
         }
     }

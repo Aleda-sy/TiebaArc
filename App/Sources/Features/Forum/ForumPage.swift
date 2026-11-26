@@ -7,9 +7,9 @@ import Observation
 struct ForumPage: View {
     let forumName: String
 
-    @EnvironmentObject private var appState: AppState
+    @Environment(AppState.self) private var appState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ObservedObject private var prefs = AppPreferences.shared
+    @Bindable private var prefs = AppPreferences.shared
     @State private var forum: Tieba_FrsPage_ForumInfo?
     @State private var tab: ForumTab = .latest
     @State private var latestSort = 0          // 0=回复时间 1=发帖时间（Android ForumSortType）
@@ -26,8 +26,6 @@ struct ForumPage: View {
     @State private var goodFeed = ForumFeedState()
     @State private var toast: String?
     @State private var showNewPost = false
-    @State private var forumDetailRoute = false
-    @State private var generalTabRoute: GeneralTabListPage.TabInfo?
     @State private var generalTabs: [Tieba_FrsTabInfo] = []
     @State private var avatarFailed = false
 
@@ -48,7 +46,6 @@ struct ForumPage: View {
         .background(Color(.systemBackground))
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Text(forumName)
@@ -82,20 +79,16 @@ struct ForumPage: View {
                         }
                     }
                     if forum != nil {
-                        Button {
-                            forumDetailRoute = true
-                        } label: {
+                        NavigationLink(value: AppRoute.forumDetail(id: forum?.id ?? 0, name: forumName)) {
                             Label("吧详情", systemImage: "info.circle")
                         }
                     }
                     if !generalTabs.isEmpty {
                         Menu {
                             ForEach(generalTabs, id: \.tabID) { t in
-                                Button {
-                                    generalTabRoute = GeneralTabListPage.TabInfo(id: t.tabID,
-                                                                                 name: t.tabName,
-                                                                                 type: t.tabType)
-                                } label: {
+                                NavigationLink(value: AppRoute.forumTab(
+                                    forumId: forum?.id ?? 0, forumName: forumName,
+                                    tab: GeneralTabListPage.TabInfo(id: t.tabID, name: t.tabName, type: t.tabType))) {
                                     Text(t.tabName)
                                 }
                             }
@@ -147,17 +140,6 @@ struct ForumPage: View {
         } message: {
             Text("确定不再关注 \(forumName) 吗？")
         }
-        .navigationDestination(isPresented: $forumDetailRoute) {
-            ForumDetailPage(forumId: forum?.id ?? 0, forumName: forumName)
-                .toolbar(.hidden, for: .tabBar)
-        }
-        .navigationDestination(isPresented: Binding(get: { generalTabRoute != nil },
-                                                    set: { if !$0 { generalTabRoute = nil } })) {
-            if let tab = generalTabRoute {
-                GeneralTabListPage(forumId: forum?.id ?? 0, forumName: forumName, tab: tab)
-                    .toolbar(.hidden, for: .tabBar)
-            }
-        }
         .sheet(isPresented: $showNewPost) {
             ReplySheet(threadId: 0, forumId: forum?.id ?? 0, forumName: forumName,
                        threadTitle: "")
@@ -176,6 +158,7 @@ struct ForumPage: View {
                         header: { forumHeader },
                         filters: { forumFilter }, onData: { data in
             forum = ForumMetadata.merging(data.forum, with: forum)
+            ForumAvatarCache.shared.remember(name: forumName, avatar: forum?.avatar ?? "")
             let tabs = data.navTabInfo.tab.filter { $0.isGeneralTab == 1 }
             if !tabs.isEmpty { generalTabs = tabs }
         }, onHeaderOffset: { offset in
@@ -192,7 +175,6 @@ struct ForumPage: View {
         .pickerStyle(.segmented)
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .background(.regularMaterial)
         .adaptiveReadingWidth()
     }
 
@@ -227,7 +209,7 @@ struct ForumPage: View {
     }
 
     private var forumAvatar: some View {
-        let url = forum.flatMap { tiebaImageURL($0.avatar) }
+        let url = forum.flatMap { tiebaImageURL($0.avatar) } ?? ForumAvatarCache.shared.url(for: forumName)
         return ZStack {
             RoundedRectangle(cornerRadius: 16).fill(Color.accentColor.opacity(0.12))
             Text(String(forumName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1)))
@@ -243,6 +225,7 @@ struct ForumPage: View {
         }
         .frame(width: 64, height: 64)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.primary.opacity(0.10), lineWidth: 0.5))
         .onChange(of: url) { _, _ in avatarFailed = false }
         .accessibilityHidden(true)
     }
@@ -419,7 +402,7 @@ private struct ForumThreadFeed<Header: View, Filters: View>: View {
     let onHeaderOffset: (CGFloat) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @EnvironmentObject private var appState: AppState
+    @Environment(AppState.self) private var appState
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {

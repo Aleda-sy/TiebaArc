@@ -5,7 +5,7 @@ import WebKit
 /// 登录完成后从 WKHTTPCookieStore 抓 BDUSS/STOKEN，再调 `/c/s/login` 换账号信息。
 @MainActor
 struct LoginView: View {
-    @EnvironmentObject var appState: AppState
+    @Environment(AppState.self) var appState
     @Environment(\.dismiss) private var dismiss
     @State private var statusText = ""
     @State private var isExchanging = false
@@ -39,6 +39,7 @@ struct LoginView: View {
                 .id(webViewToken) // token 变化时重建 WebView（清除 Cookie 后强制重新登录）
             }
             .navigationTitle("登录百度账号")
+            .tiebaNavigationDestinations()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

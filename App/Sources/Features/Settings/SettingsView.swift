@@ -4,13 +4,13 @@ import UserNotifications
 /// 设置中心（对应 Android `SettingsPage` 及其子页）。
 /// iOS 版合并为分组列表 + 子页面；写操作受安全模式约束（对齐 Android SafeModeInterceptor）。
 struct SettingsView: View {
-    @ObservedObject private var prefs = AppPreferences.shared
+    @Bindable private var prefs = AppPreferences.shared
 
     var body: some View {
         Form {
             Section {
-                NavigationLink { AccountManageView() } label: {
-                    Label("账号管理", systemImage: "person.crop.rectangle")
+                NavigationLink(value: SettingsRoute.account) {
+                    SettingsLabel("账号管理", systemImage: "person.crop.rectangle", tint: .blue)
                 }
             }
 
@@ -26,22 +26,22 @@ struct SettingsView: View {
             }
 
             Section("外观") {
-                NavigationLink { ThemeSettingsView() } label: {
-                    Label("主题设置", systemImage: "paintpalette")
+                NavigationLink(value: SettingsRoute.theme) {
+                    SettingsLabel("主题设置", systemImage: "paintpalette", tint: .purple)
                 }
-                NavigationLink { FontScaleView() } label: {
-                    Label("字体大小（\(FontScaleOption.label(for: prefs.fontScale))）",
-                          systemImage: "textformat.size")
+                NavigationLink(value: SettingsRoute.font) {
+                    SettingsLabel("字体大小（\(FontScaleOption.label(for: prefs.fontScale))）",
+                                  systemImage: "textformat.size", tint: .indigo)
                 }
                 // 注：Android「单列显示」为吧列表双列布局开关，iOS 列表恒为单列，无对应项
             }
 
             Section("屏蔽") {
-                NavigationLink { BlockListPage(kind: .users) } label: {
-                    Label("黑名单", systemImage: "person.crop.circle.badge.minus")
+                NavigationLink(value: SettingsRoute.blockedUsers) {
+                    SettingsLabel("黑名单", systemImage: "person.crop.circle.badge.minus", tint: .red)
                 }
-                NavigationLink { BlockListPage(kind: .keywords) } label: {
-                    Label("屏蔽词管理", systemImage: "text.badge.minus")
+                NavigationLink(value: SettingsRoute.blockedKeywords) {
+                    SettingsLabel("屏蔽词管理", systemImage: "text.badge.minus", tint: .orange)
                 }
                 Toggle("隐藏被屏蔽内容", isOn: $prefs.hideBlockedContent)
                 Toggle("屏蔽视频帖", isOn: $prefs.blockVideo)
@@ -49,8 +49,8 @@ struct SettingsView: View {
 
             if !prefs.safeMode {
                 Section("签到") {
-                    NavigationLink { OKSignSettingsView() } label: {
-                        Label("一键签到", systemImage: "checkmark.seal")
+                    NavigationLink(value: SettingsRoute.sign) {
+                        SettingsLabel("一键签到", systemImage: "checkmark.seal", tint: .green)
                     }
                 }
             }
@@ -89,14 +89,40 @@ struct SettingsView: View {
                 Toggle("隐藏媒体（图片/视频）", isOn: $prefs.hideMedia)
                 NotificationPermissionButton()
                 ClearCacheButton()
-                NavigationLink { AboutView() } label: {
-                    Label("关于", systemImage: "info.circle")
+                NavigationLink(value: SettingsRoute.about) {
+                    SettingsLabel("关于", systemImage: "info.circle", tint: .gray)
                 }
             }
         }
         .navigationTitle("设置")
-        .toolbar(.hidden, for: .tabBar)
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct SettingsLabel: View {
+    let title: String
+    let systemImage: String
+    let tint: Color
+
+    init(_ title: String, systemImage: String, tint: Color) {
+        self.title = title
+        self.systemImage = systemImage
+        self.tint = tint
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: systemImage)
+                .font(.system(size: 16, weight: .semibold))
+                .symbolRenderingMode(.monochrome)
+                .foregroundStyle(.white)
+                .frame(width: 30, height: 30)
+                .background(tint, in: RoundedRectangle(cornerRadius: 7))
+                .accessibilityHidden(true)
+            Text(title)
+                .foregroundStyle(.primary)
+        }
+        .padding(.vertical, 2)
     }
 }
 
@@ -122,7 +148,7 @@ private struct NotificationPermissionButton: View {
             }
         } label: {
             HStack {
-                Text("系统通知").foregroundStyle(.primary)
+                SettingsLabel("系统通知", systemImage: "bell.badge", tint: .red)
                 Spacer()
                 Text(statusLabel).foregroundStyle(.secondary)
             }
@@ -185,7 +211,7 @@ struct ClearCacheButton: View {
             }
         } label: {
             HStack {
-                Text("清除图片缓存").foregroundStyle(.primary)
+                SettingsLabel("清除图片缓存", systemImage: "trash", tint: .orange)
                 Spacer()
                 if clearing {
                     ProgressView()
@@ -208,7 +234,7 @@ struct ClearCacheButton: View {
 // MARK: - 主题设置（对应 Android AppThemePage 的 iOS 精简版）
 
 struct ThemeSettingsView: View {
-    @ObservedObject private var prefs = AppPreferences.shared
+    @Bindable private var prefs = AppPreferences.shared
     @State private var customHex = ""
 
     var body: some View {
@@ -263,7 +289,7 @@ struct ThemeSettingsView: View {
 // MARK: - 字体大小（对应 Android AppFontSizeActivity 六档）
 
 struct FontScaleView: View {
-    @ObservedObject private var prefs = AppPreferences.shared
+    @Bindable private var prefs = AppPreferences.shared
 
     var body: some View {
         Form {
@@ -296,8 +322,8 @@ struct FontScaleView: View {
 // MARK: - 一键签到设置（对应 Android OKSignSettingsPage）
 
 struct OKSignSettingsView: View {
-    @EnvironmentObject private var appState: AppState
-    @ObservedObject private var prefs = AppPreferences.shared
+    @Environment(AppState.self) private var appState
+    @Bindable private var prefs = AppPreferences.shared
     @State private var running = false
     @State private var progressText = ""
     @State private var resultText: String?
@@ -471,10 +497,10 @@ struct BlockListPage: View {
 // MARK: - 账号管理（对应 Android AccountManagePage：多账号切换/新增/退出/复制BDUSS/小尾巴）
 
 struct AccountManageView: View {
-    @EnvironmentObject private var appState: AppState
+    @Environment(AppState.self) private var appState
     @State private var showLogin = false
     @State private var showTailEditor = false
-    @ObservedObject private var prefs = AppPreferences.shared
+    @Bindable private var prefs = AppPreferences.shared
 
     var body: some View {
         Form {
@@ -508,10 +534,7 @@ struct AccountManageView: View {
                         UIPasteboard.general.string = account.bduss
                     }
                     // 修改用户名（Android AccountManagePage：跳百度网页）
-                    NavigationLink {
-                        WebViewPage(url: URL(string:
-                            "https://wappass.baidu.com/static/manage-chunk/change-username.html#/showUsername")!)
-                    } label: {
+                    NavigationLink(value: SettingsRoute.changeUsername) {
                         Text("修改用户名")
                     }
                 }
@@ -539,7 +562,7 @@ struct AccountManageView: View {
                 Button {
                     showLogin = true
                 } label: {
-                    Label("添加账号", systemImage: "person.crop.circle.badge.plus")
+                    SettingsLabel("添加账号", systemImage: "person.crop.circle.badge.plus", tint: .green)
                 }
             }
         }
@@ -559,7 +582,7 @@ struct AccountManageView: View {
 // MARK: - 关于（对应 Android AboutPage + 7 连击彩蛋）
 
 struct AboutView: View {
-    @ObservedObject private var prefs = AppPreferences.shared
+    @Bindable private var prefs = AppPreferences.shared
     @State private var tapCount = 0
     @State private var lastTapTime: Date = .distantPast
     @State private var eggToast = ""
@@ -608,7 +631,6 @@ struct AboutView: View {
             }
         }
         .navigationTitle("关于")
-        .toolbar(.hidden, for: .tabBar)
         .navigationBarTitleDisplayMode(.inline)
     }
 }

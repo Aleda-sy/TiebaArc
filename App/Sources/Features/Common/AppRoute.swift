@@ -2,12 +2,12 @@ import SwiftUI
 
 /// 全局导航路由：所有 push 目标都通过 `NavigationLink(value:)` + 本枚举路由。
 ///
-/// 说明：iOS 16 没有 `navigationDestination(item:)`（那是 iOS 17+ API），
-/// 因此统一用 `navigationDestination(for:)`。
+/// 每个独立栈的稳定根部均通过 tiebaNavigationDestinations() 注册值路由。
 enum AppRoute: Hashable {
     case forum(String)
     case thread(id: Int64, title: String, forumId: Int64,
-                onlyLz: Bool = false, desc: Bool = false) // onlyLz/desc：收藏页自动只看楼主/倒序
+                onlyLz: Bool = false, desc: Bool = false,
+                preview: ThreadPreview? = nil)
     case user(uid: Int64)
     case hot          // 热榜（HotPage）
     case concern      // 关注动态（ConcernPage）
@@ -22,4 +22,28 @@ enum AppRoute: Hashable {
     case photoView(items: [PicViewItem], index: Int)         // 图片查看器
     case search                                              // 全局搜索（发现页 toolbar 进入）
     case forumSearch(name: String)                           // 吧内搜索（ForumSearchPostPage）
+    case settings
+    case following(uid: Int64, isFollow: Bool)
+    case userForums(uid: Int64)
+    case myForums, editProfile, service
+    case forumRule(id: Int64)
+    case forumTab(forumId: Int64, forumName: String, tab: GeneralTabListPage.TabInfo)
+    case floor(threadId: Int64, postId: Int64, forumId: Int64, forumName: String, floor: Int)
+}
+
+/// Immutable metadata already present in a list; loading a thread never starts with an empty screen.
+struct ThreadPreview: Hashable {
+    var authorName = ""
+    var authorAvatar = ""
+    var forumName = ""
+    var forumAvatar = ""
+}
+
+struct ThreadNavigationContext {
+    let forumName: String
+
+    var forumRoute: AppRoute? {
+        let name = forumName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? nil : .forum(name)
+    }
 }

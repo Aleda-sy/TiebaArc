@@ -8,7 +8,7 @@ import ImageIO
 /// type 0/9/27/35/40=文字、1=链接、2=表情、3/20=图片、4=@用户、5=视频、10=语音
 @MainActor
 struct PbContentView: View {
-    @ObservedObject private var preferences = AppPreferences.shared
+    @Bindable private var preferences = AppPreferences.shared
     let contents: [Tieba_PbContent]
     var fontSize: Font = .body
     /// 沉浸阅读：不渲染图片/视频段
@@ -16,6 +16,9 @@ struct PbContentView: View {
     /// 点击图片回调（对齐 Android PbContentRender：点击进 PhotoViewActivity）
     /// 参数 = 本段全部图片条目（picId/展示/原图）+ 被点图片下标
     var onImageTap: (([PicViewItem], Int) -> Void)? = nil
+    var photoPostID: UInt64 = 0
+    var photoNamespace: Namespace.ID? = nil
+    var photoTransition: PhotoTransitionState? = nil
 
     private enum Item {
         case text(String)
@@ -146,8 +149,13 @@ struct PbContentView: View {
             .frame(maxWidth: .infinity)
             .aspectRatio(aspect, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.primary.opacity(0.10), lineWidth: 0.5))
         if let onImageTap, let ordinal, url != nil {
-            Button { onImageTap(photos, ordinal) } label: { img.contentShape(Rectangle()) }
+            Button { onImageTap(photos, ordinal) } label: {
+                img.contentShape(Rectangle())
+                    .photoTransitionSource(PhotoSourceID(postID: photoPostID, index: ordinal),
+                                           photoID: photos[ordinal].id, namespace: photoNamespace, state: photoTransition)
+            }
                 .buttonStyle(.plain)
                 .accessibilityLabel("查看图片 \(ordinal + 1)")
         } else {
@@ -227,10 +235,11 @@ struct ThreadPage: View {
     /// 初始只看楼主/倒序（收藏页「自动只看楼主/倒序」设置传入）
     var initialOnlyLz = false
     var initialSortDesc = false
+    var preview: ThreadPreview? = nil
 
-    @EnvironmentObject private var appState: AppState
+    @Environment(AppState.self) private var appState
     @ObservedObject private var blocker = BlockManager.shared
-    @ObservedObject private var prefs = AppPreferences.shared
+    @Bindable private var prefs = AppPreferences.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var posts: [Tieba_Post] = []
     @State private var resolvedTitle = ""
@@ -255,6 +264,8 @@ struct ThreadPage: View {
     @State private var toast: String?
     @State private var showReply = false
     @State private var photoPresentation: PhotoPresentation?
+    @Namespace private var photoNamespace
+    @State private var photoTransition = PhotoTransitionState()
     @State private var showReport = false
     @State private var reportURL: URL?
     @State private var sortDesc = false
@@ -273,12 +284,6 @@ struct ThreadPage: View {
     /// 仅当本次打开的回复 sheet 真的发送成功才刷新+滚动（关闭取消不该动列表）
     @State private var replyPosted = false
 
-    /// 楼中楼导航目标
-    struct FloorSelection: Hashable {
-        let postId: Int64
-        let floor: Int
-    }
-
     private struct Filter: Equatable {
         let onlyAuthor: Bool
         let descending: Bool
@@ -287,20 +292,18 @@ struct ThreadPage: View {
     private var filter: Filter { Filter(onlyAuthor: seeLz, descending: sortDesc) }
 
     var body: some View {
-        content
+        ZStack { content }
+            .background(Color(.systemBackground))
             .navigationTitle(forumName.isEmpty ? "帖子" : forumName)
             .navigationBarTitleDisplayMode(.inline)
             // 导航栏中央吧名：点击进对应贴吧（Android 顶栏吧名可点对齐）
             .toolbar {
-                if !forumName.isEmpty {
+                if let route = ThreadNavigationContext(forumName: displayForumName).forumRoute {
                     ToolbarItem(placement: .principal) {
-                        NavigationLink {
-                            ForumPage(forumName: forumName)
-                                .toolbar(.hidden, for: .tabBar)
-                        } label: {
+                        NavigationLink(value: route) {
                             HStack(spacing: 6) {
                                 forumToolbarAvatar
-                                Text(forumName)
+                                Text(displayForumName)
                                     .font(.subheadline.weight(.semibold))
                                     .lineLimit(1)
                                 Image(systemName: "chevron.right")
@@ -309,10 +312,10 @@ struct ThreadPage: View {
                             .foregroundStyle(.primary)
                         }
                         .tint(.primary)
+                        .accessibilityIdentifier("thread.openForum")
                     }
                 }
             }
-            .toolbar(.hidden, for: .tabBar)
             // iOS 26 lets the system own toolbar glass, sizing and scroll-edge treatment.
             .toolbar {
                 if #available(iOS 26, *), showsReplyControls {
@@ -404,19 +407,16 @@ struct ThreadPage: View {
                     .tint(.primary)
                 }
             }
-            .navigationDestination(for: FloorSelection.self) { sel in
-                FloorDetailPage(threadId: threadID, postId: sel.postId,
-                                forumId: resolvedForumId, forumName: forumName,
-                                title: "\(sel.floor)楼的回复")
-                    .toolbar(.hidden, for: .tabBar)
-            }
-            .fullScreenCover(item: $photoPresentation) { presentation in
+            .fullScreenCover(item: $photoPresentation, onDismiss: { photoTransition.end() }) { presentation in
                 NativePhotoViewer(initialItems: presentation.gallery.items,
-                                  initialIndex: presentation.gallery.index, context: presentation.context)
+                                  initialIndex: presentation.gallery.index, context: presentation.context,
+                                  nativeZoom: photoTransition.sourceID != nil,
+                                  onSelection: { photoTransition.select(photoID: $0) })
+                    .photoZoomTransition(source: photoTransition.sourceID, namespace: photoNamespace)
             }
             .sheet(isPresented: $showReport) {
                 if let reportURL {
-                    NavigationStack { WebViewPage(url: reportURL) }
+                    NavigationStack { WebViewPage(url: reportURL).tiebaNavigationDestinations() }
                 }
             }
             .alert("跳页", isPresented: $showJumpPage) {
@@ -470,7 +470,8 @@ struct ThreadPage: View {
 
     private var forumToolbarAvatar: some View {
         Group {
-            if let url = tiebaImageURL(forumAvatar) {
+            if let url = tiebaImageURL(forumAvatar) ?? tiebaImageURL(preview?.forumAvatar ?? "")
+                ?? ForumAvatarCache.shared.url(for: displayForumName) {
                 RemoteImage(url: url)
             } else {
                 Image(systemName: "text.bubble.fill")
@@ -482,6 +483,7 @@ struct ThreadPage: View {
         }
         .frame(width: 22, height: 22)
         .clipShape(RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.primary.opacity(0.10), lineWidth: 0.5))
         .accessibilityHidden(true)
     }
 
@@ -574,6 +576,13 @@ struct ThreadPage: View {
                                                                      seeLz: seeLz, objType: "pb"))
     }
 
+    private var displayForumName: String { forumName.isEmpty ? (preview?.forumName ?? "") : forumName }
+
+    private func floorRoute(_ post: Tieba_Post, floor: Int) -> AppRoute {
+        .floor(threadId: threadID, postId: Int64(bitPattern: post.id), forumId: resolvedForumId,
+               forumName: displayForumName, floor: floor)
+    }
+
     /// 举报主题贴（用首楼 pid）
     private func reportThread() async {
         guard let first = posts.first else { return }
@@ -595,10 +604,41 @@ struct ThreadPage: View {
         }
     }
 
+    private var loadingPreview: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                if !displayTitle.isEmpty {
+                    EmoticonText(text: displayTitle, font: .title2.weight(.bold),
+                                 pointSize: 22, parseHTML: false)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                HStack(spacing: 10) {
+                    AvatarView(url: tiebaImageURL(preview?.authorAvatar ?? ""), size: 38, allowsRetry: false)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(preview.flatMap { $0.authorName.isEmpty ? nil : $0.authorName } ?? "正在加载作者")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(preview?.authorName.isEmpty == false ? .primary : .secondary)
+                        if !displayForumName.isEmpty {
+                            Text(displayForumName).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                }
+                ProgressView("正在加载正文…")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity).padding(.vertical, 24)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .adaptiveReadingWidth()
+        }
+        .floatingScrollEdge(.vertical)
+    }
+
     @ViewBuilder
     private var content: some View {
         if (loadedFilter != filter && errorText == nil) || (posts.isEmpty && isLoading) {
-            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            loadingPreview
         } else if let err = errorText, posts.isEmpty || loadedFilter != filter {
             UnavailableView(title: "加载失败", systemImage: "wifi.exclamationmark",
                                 description: err, retry: { Task { await reload() } })
@@ -786,8 +826,9 @@ struct ThreadPage: View {
             }
             posts.resolveAuthors(AuthorResolver.map(data.userList + [data.thread.author]))
             loadedFilter = requestedFilter
-            forumName = data.forum.name
-            forumAvatar = data.forum.avatar
+            if !data.forum.name.isEmpty { forumName = data.forum.name }
+            if !data.forum.avatar.isEmpty { forumAvatar = data.forum.avatar }
+            ForumAvatarCache.shared.remember(name: displayForumName, avatar: forumAvatar)
             threadAgree = data.thread.agree
             resolvedTitle = data.thread.title
             threadAuthorID = data.thread.author.id != 0 ? data.thread.author.id : data.thread.authorID
@@ -913,8 +954,9 @@ struct ThreadPage: View {
             PbContentView(contents: post.content, hideImages: immersive,
                           onImageTap: { urls, index in
                               guard !immersive else { return }
+                              photoTransition.begin(at: PhotoSourceID(postID: post.id, index: index))
                               openPhoto(urls, index)
-                          })
+                          }, photoPostID: post.id, photoNamespace: photoNamespace, photoTransition: photoTransition)
             if !immersive {
                 // 楼中楼预览（对齐 Android ThreadPage.kt:2305：sub_post_number>0 时楼层内直接渲染子回复）
                 let subs = post.subPostList.subPostList.map { sub in
@@ -927,8 +969,7 @@ struct ThreadPage: View {
                             if visibility == .blocked {
                                 BlockedContentRow()
                             } else {
-                            NavigationLink(value: FloorSelection(postId: Int64(bitPattern: post.id),
-                                                                 floor: floor)) {
+                            NavigationLink(value: floorRoute(post, floor: floor)) {
                                 EmoticonText(text: sub.content.previewText,
                                              font: .footnote, pointSize: 13,
                                              color: .primary, lineLimit: 2,
@@ -939,8 +980,7 @@ struct ThreadPage: View {
                             }
                         }
                         if post.subPostNumber > 3 {
-                            NavigationLink(value: FloorSelection(postId: Int64(bitPattern: post.id),
-                                                                 floor: floor)) {
+                            NavigationLink(value: floorRoute(post, floor: floor)) {
                                 Label("查看全部 \(post.subPostNumber) 条回复", systemImage: "chevron.right")
                                     .font(.footnote.weight(.medium)).foregroundStyle(Color.accentColor)
                             }
@@ -957,12 +997,12 @@ struct ThreadPage: View {
                                isLiked: post.agree.hasAgree_p == 1,
                                count: post.agree.agreeNum)
                     if post.subPostNumber > 0 {
-                        NavigationLink(value: FloorSelection(postId: Int64(bitPattern: post.id), floor: floor)) {
+                        NavigationLink(value: floorRoute(post, floor: floor)) {
                             Label("\(post.subPostNumber) 条回复", systemImage: "bubble.right")
                                 .font(.caption)
                         }
                     } else {
-                        NavigationLink(value: FloorSelection(postId: Int64(bitPattern: post.id), floor: floor)) {
+                        NavigationLink(value: floorRoute(post, floor: floor)) {
                             Label("回复", systemImage: "bubble.right")
                                 .font(.caption)
                         }
@@ -1051,9 +1091,11 @@ struct FloorDetailPage: View {
     @State private var subReportURL: URL?
     /// 楼中楼图片查看器（对齐 Android 楼中楼看图）
     @State private var photoPresentation: PhotoPresentation?
-    @EnvironmentObject private var appState: AppState
+    @Namespace private var photoNamespace
+    @State private var photoTransition = PhotoTransitionState()
+    @Environment(AppState.self) private var appState
     @ObservedObject private var blocker = BlockManager.shared
-    @ObservedObject private var prefs = AppPreferences.shared
+    @Bindable private var prefs = AppPreferences.shared
 
     /// 楼中楼回复目标
     struct ReplyTarget: Identifiable, Hashable {
@@ -1064,7 +1106,7 @@ struct FloorDetailPage: View {
     }
 
     var body: some View {
-        Group {
+        ZStack {
             if isLoading && subPosts.isEmpty {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let err = errorText, subPosts.isEmpty {
@@ -1094,8 +1136,10 @@ struct FloorDetailPage: View {
                                 }
                                 PbContentView(contents: hostPost.content, fontSize: .footnote,
                                               onImageTap: { items, index in
+                                                  photoTransition.begin(at: PhotoSourceID(postID: hostPost.id, index: index))
                                                   openPhoto(items, index)
-                                              })
+                                              }, photoPostID: hostPost.id, photoNamespace: photoNamespace,
+                                              photoTransition: photoTransition)
                             }
                             .padding(.vertical, 4)
                             .adaptiveReadingWidth()
@@ -1143,10 +1187,6 @@ struct FloorDetailPage: View {
                         .tint(.primary)
                     }
                 }
-                .fullScreenCover(item: $photoPresentation) { presentation in
-                    NativePhotoViewer(initialItems: presentation.gallery.items,
-                                      initialIndex: presentation.gallery.index, context: presentation.context)
-                }
                 .sheet(item: $replyTarget) { target in
                     ReplySheet(threadId: threadId, forumId: forumId,
                                forumName: forumNameOfHost,
@@ -1157,11 +1197,17 @@ struct FloorDetailPage: View {
             }
         }
         .navigationTitle(title)
+        .fullScreenCover(item: $photoPresentation, onDismiss: { photoTransition.end() }) { presentation in
+            NativePhotoViewer(initialItems: presentation.gallery.items,
+                              initialIndex: presentation.gallery.index, context: presentation.context,
+                              nativeZoom: photoTransition.sourceID != nil,
+                              onSelection: { photoTransition.select(photoID: $0) })
+                .photoZoomTransition(source: photoTransition.sourceID, namespace: photoNamespace)
+        }
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
         .sheet(isPresented: $showSubReport) {
             if let subReportURL {
-                NavigationStack { WebViewPage(url: subReportURL) }
+                NavigationStack { WebViewPage(url: subReportURL).tiebaNavigationDestinations() }
             }
         }
         .task { if subPosts.isEmpty { await reload() } }
@@ -1190,8 +1236,9 @@ struct FloorDetailPage: View {
             }
             PbContentView(contents: sub.content, fontSize: .body,
                           onImageTap: { items, index in
+                              photoTransition.begin(at: PhotoSourceID(postID: sub.id, index: index))
                               openPhoto(items, index)
-                          })
+                          }, photoPostID: sub.id, photoNamespace: photoNamespace, photoTransition: photoTransition)
             HStack(spacing: 12) {
                 // 楼中楼点赞（对齐 Android SubPostItem 点赞可点）
                 LikeButton(threadId: threadId, postId: Int64(bitPattern: sub.id),
@@ -1329,8 +1376,8 @@ struct ReplySheet: View {
     /// 发送成功回调（调用方据此刷新列表；取消关闭不触发）
     var onReplied: (() -> Void)? = nil
 
-    @EnvironmentObject private var appState: AppState
-    @ObservedObject private var prefs = AppPreferences.shared
+    @Environment(AppState.self) private var appState
+    @Bindable private var prefs = AppPreferences.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var editorFocused: Bool
@@ -1429,6 +1476,7 @@ struct ReplySheet: View {
             }
             .disabled(busy)
             .navigationTitle(threadId == 0 ? "发帖" : "回复")
+            .tiebaNavigationDestinations()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -1620,7 +1668,7 @@ struct LikeButton: View {
     let floating: Bool
     let toolbar: Bool
 
-    @EnvironmentObject private var appState: AppState
+    @Environment(AppState.self) private var appState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var liked: Bool
     @State private var num: Int64

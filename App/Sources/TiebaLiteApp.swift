@@ -16,7 +16,7 @@ enum UIScreenCompat {
 
 @main
 struct TiebaLiteApp: App {
-    @StateObject private var appState = AppState()
+    @State private var appState = AppState()
 
     init() {
         UIScreenCompat.capture(UIScreen.main.nativeBounds.size)
@@ -29,7 +29,7 @@ struct TiebaLiteApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
-                .environmentObject(appState)
+                .environment(appState)
         }
     }
 }

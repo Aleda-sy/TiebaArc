@@ -75,15 +75,19 @@ struct AvatarView: View {
         RemoteImage(url: url, allowsRetry: allowsRetry)
             .frame(width: size, height: size)
             .clipShape(Circle())
-            .overlay(Circle().strokeBorder(CommunityDesign.separator.opacity(0.25), lineWidth: 0.5))
+            .overlay(Circle().strokeBorder(.primary.opacity(0.10), lineWidth: 0.5))
     }
 }
 
 struct FeedNavigationContext {
     var currentForumName: String? = nil
 
-    func threadRoute(for thread: Tieba_ThreadInfo) -> AppRoute {
-        .thread(id: thread.tid, title: thread.title, forumId: thread.forumID)
+    func threadRoute(for thread: Tieba_ThreadInfo, forumAvatar: String = "") -> AppRoute {
+        .thread(id: thread.tid, title: thread.title, forumId: thread.forumID,
+                preview: ThreadPreview(authorName: thread.displayAuthorName,
+                                       authorAvatar: thread.authorAvatarURL?.absoluteString ?? "",
+                                       forumName: thread.forumName.isEmpty ? (currentForumName ?? "") : thread.forumName,
+                                       forumAvatar: forumAvatar))
     }
 
     func forumRoute(for thread: Tieba_ThreadInfo) -> AppRoute? {
@@ -99,7 +103,7 @@ struct FeedCard: View {
     /// 推荐流提供的后端不感兴趣理由。
     var dislikeReasons: [Tieba_DislikeReason] = []
     var onDislike: (() -> Void)?
-    @ObservedObject private var prefs = AppPreferences.shared
+    @Bindable private var prefs = AppPreferences.shared
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dislikeClickTime: Int64 = 0
@@ -111,7 +115,8 @@ struct FeedCard: View {
         let summary = TiebaTextParser.feedSummary(thread.richAbstract.previewText, showingMedia: showsCover)
         VStack(alignment: .leading, spacing: 12) {
             header
-            NavigationLink(value: navigationContext.threadRoute(for: thread)) {
+            NavigationLink(value: navigationContext.threadRoute(
+                for: thread, forumAvatar: ForumAvatarCache.shared.url(for: thread.forumName)?.absoluteString ?? "")) {
                 VStack(alignment: .leading, spacing: 12) {
                     content(summary: summary)
                     if showsCover { coverImage(urls: urls, videoThumbnail: videoThumbnail) }
@@ -161,43 +166,47 @@ struct FeedCard: View {
             }
             Spacer()
             Menu {
-                Section("屏蔽") {
-                    if !thread.forumName.isEmpty {
-                        Button {
-                            _ = BlockManager.shared.addForum(name: thread.forumName)
-                        } label: {
-                            Label("屏蔽「\(thread.forumName)吧」", systemImage: "eye.slash")
-                        }
+                ControlGroup {
+                    ShareLink(item: threadURL) {
+                        Label("分享", systemImage: "square.and.arrow.up")
                     }
-                    if authorID != 0 || !authorName.isEmpty {
-                        Button {
-                            _ = BlockManager.shared.addUser(category: BlockManager.categoryBlackList,
-                                                            username: authorName, uid: String(authorID))
-                        } label: {
-                            Label("屏蔽作者「\(displayAuthorName)」", systemImage: "person.slash")
-                        }
-                    }
-                }
-                if !dislikeReasons.isEmpty {
-                    Section("不感兴趣") {
-                        ForEach(dislikeReasons, id: \.dislikeID) { reason in
-                            Button {
-                                Task { await submitDislike(reason) }
-                            } label: {
-                                Label(reason.dislikeReason.isEmpty ? "不感兴趣" : reason.dislikeReason,
-                                      systemImage: "hand.thumbsdown")
-                            }
-                        }
-                    }
-                }
-                Section {
                     Button {
                         UIPasteboard.general.string = threadURL.absoluteString
                     } label: {
                         Label("复制链接", systemImage: "link")
                     }
-                    ShareLink(item: threadURL) {
-                        Label("分享", systemImage: "square.and.arrow.up")
+                }
+                let feedbackItems = FeedFeedbackMenu.recommendationItems(
+                    from: dislikeReasons, id: \.dislikeID, title: \.dislikeReason,
+                    forumName: thread.forumName, authorNames: [thread.author.name, thread.author.nameShow])
+                if !feedbackItems.isEmpty {
+                    Menu {
+                        ForEach(feedbackItems) { item in
+                            Button {
+                                Task { await submitDislike(dislikeReasons[item.sourceIndex]) }
+                            } label: {
+                                Text(item.title)
+                            }
+                        }
+                    } label: {
+                        Label("减少推荐…", systemImage: "hand.thumbsdown")
+                    }
+                }
+                Section {
+                    if !thread.forumName.isEmpty {
+                        Button(role: .destructive) {
+                            _ = BlockManager.shared.addForum(name: thread.forumName)
+                        } label: {
+                            Label("屏蔽此吧", systemImage: "eye.slash")
+                        }
+                    }
+                    if authorID != 0 || !authorName.isEmpty {
+                        Button(role: .destructive) {
+                            _ = BlockManager.shared.addUser(category: BlockManager.categoryBlackList,
+                                                            username: authorName, uid: String(authorID))
+                        } label: {
+                            Label("屏蔽该作者", systemImage: "person.slash")
+                        }
                     }
                 }
             } label: {
@@ -293,6 +302,8 @@ struct FeedCard: View {
                         .aspectRatio(1, contentMode: .fit)
                         .overlay(Color.black.opacity(dim ? 0.35 : 0))
                         .clipShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
+                        .overlay(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius)
+                            .strokeBorder(.primary.opacity(0.10), lineWidth: 0.5))
                 }
             }
         } else if let first = urls.first {
@@ -301,12 +312,16 @@ struct FeedCard: View {
                 .frame(maxHeight: 220)
                 .overlay(Color.black.opacity(dim ? 0.35 : 0))
                 .clipShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
+                .overlay(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius)
+                    .strokeBorder(.primary.opacity(0.10), lineWidth: 0.5))
         } else if let vThumb = videoThumbnail {
             RemoteImage(url: vThumb, contentMode: .fill, allowsRetry: false)
                 .aspectRatio(16.0 / 9, contentMode: .fit)
                 .frame(maxHeight: 220)
                 .overlay(Color.black.opacity(dim ? 0.35 : 0))
                 .clipShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
+                .overlay(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius)
+                    .strokeBorder(.primary.opacity(0.10), lineWidth: 0.5))
                 .overlay {
                     Image(systemName: "play.circle.fill")
                         .font(.title2)
@@ -344,39 +359,41 @@ struct ThreadListView: View {
     /// 不感兴趣：tid → 理由列表（推荐流传入，其他页缺省）
     var dislikeProvider: ((Int64) -> [Tieba_DislikeReason])?
     var onDislike: ((Tieba_ThreadInfo) -> Void)?
-    @ObservedObject private var prefs = AppPreferences.shared
+    @Bindable private var prefs = AppPreferences.shared
     @ObservedObject private var blocker = BlockManager.shared
+    @State private var visibleRows: [BlockManager.ThreadProjection]?
 
-    private func isBlocked(_ thread: Tieba_ThreadInfo) -> Bool {
-        blocker.shouldBlock(forumName: thread.forumName) ||
-            blocker.shouldBlock(userId: thread.authorID != 0 ? thread.authorID : thread.author.id,
-                                userName: thread.author.name.isEmpty ? thread.author.nameShow : thread.author.name)
-    }
-
-    private var visibleThreads: [Tieba_ThreadInfo] {
-        threads.filter { thread in
-            !(prefs.blockVideo && thread.isVideo) && !(prefs.hideBlockedContent && isBlocked(thread))
-        }
+    private struct ProjectionInputs: Equatable {
+        let threads: [Tieba_ThreadInfo]
+        let blocks: [BlockManager.Block]
+        let blockVideo: Bool
+        let hideBlockedContent: Bool
     }
 
     var body: some View {
         LazyVStack(spacing: 0) {
-            ForEach(visibleThreads, id: \.tid) { t in
-                if isBlocked(t) {
+            ForEach(visibleRows ?? []) { row in
+                if row.blocked {
                     BlockedContentRow()
                 } else {
-                    FeedCard(thread: t,
+                    FeedCard(thread: row.thread,
                              currentForumName: currentForumName,
-                             dislikeReasons: dislikeProvider?(t.tid) ?? [],
-                             onDislike: onDislike != nil ? { onDislike?(t) } : nil)
+                             dislikeReasons: dislikeProvider?(row.id) ?? [],
+                             onDislike: onDislike != nil ? { onDislike?(row.thread) } : nil)
                 }
                 CommunityDesign.separator.frame(height: 0.5)
             }
-            if let onLoadMore {
+            if visibleRows != nil, let onLoadMore {
                 LoadMoreFooter(action: onLoadMore)
             }
         }
         .adaptiveReadingWidth()
+        .onChange(of: ProjectionInputs(threads: threads, blocks: blocker.blocks,
+                                       blockVideo: prefs.blockVideo,
+                                       hideBlockedContent: prefs.hideBlockedContent), initial: true) { _, input in
+            visibleRows = blocker.projectThreads(input.threads, blockVideo: input.blockVideo,
+                                                  hideBlockedContent: input.hideBlockedContent)
+        }
     }
 }
 

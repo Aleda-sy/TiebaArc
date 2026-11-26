@@ -16,10 +16,17 @@ struct NativePhotoViewer: View {
     @State private var share: PhotoShareItem?
     @State private var message: String?
     private let context: PicPageContext?
+    private let nativeZoom: Bool
+    private let onSelection: (String) -> Void
+    @State private var interactionActive = false
 
-    init(initialItems: [PicViewItem], initialIndex: Int, context: PicPageContext? = nil) {
+    init(initialItems: [PicViewItem], initialIndex: Int, context: PicPageContext? = nil,
+         nativeZoom: Bool = false, onSelection: @escaping (String) -> Void = { _ in }) {
         _gallery = State(initialValue: PhotoGallerySnapshot(items: initialItems, index: initialIndex))
         self.context = context
+        if #available(iOS 18, *) { self.nativeZoom = nativeZoom }
+        else { self.nativeZoom = false }
+        self.onSelection = onSelection
     }
 
     var body: some View {
@@ -27,12 +34,14 @@ struct NativePhotoViewer: View {
             Color.black.opacity(1 - dragProgress * 0.8).ignoresSafeArea()
             if !gallery.items.isEmpty {
                 NativePhotoPager(items: gallery.items, index: gallery.index, reduceMotion: reduceMotion,
+                                 nativeZoom: nativeZoom,
                                  onSelect: { gallery = gallery.selecting($0) },
                                  onTap: {
                                      withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
                                          controlsVisible.toggle()
                                      }
-                                 }, onDrag: { dragProgress = $0 }, onDismiss: { dismiss() })
+                                 }, onDrag: { dragProgress = $0 },
+                                 onInteraction: { interactionActive = $0 }, onDismiss: { dismiss() })
                     .ignoresSafeArea()
                     .accessibilityIdentifier("photo.gallery")
             } else {
@@ -42,6 +51,8 @@ struct NativePhotoViewer: View {
                 controls
                     .padding(.horizontal, 16).padding(.top, 8)
                     .opacity(1 - dragProgress)
+                    .opacity(interactionActive ? 0 : 1)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: interactionActive)
                     .transition(.opacity)
             }
         }
@@ -49,6 +60,10 @@ struct NativePhotoViewer: View {
         .statusBarHidden()
         .toolbar(.hidden, for: .navigationBar)
         .presentationBackground(.clear)
+        .background(PhotoTransitionObserver(onInteraction: { interactionActive = $0 }))
+        .onChange(of: gallery.selected?.id) { _, id in
+            if let id { onSelection(id) }
+        }
         .task {
             let fallback = gallery
             let server = await Self.fetchGallery(fallback: fallback, context: context)
@@ -149,14 +164,44 @@ struct NativePhotoViewer: View {
     }
 }
 
+/// Observes native interactive dismissal without adding a competing gesture recognizer.
+private struct PhotoTransitionObserver: UIViewControllerRepresentable {
+    var onInteraction: (Bool) -> Void
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        controller.onInteraction = onInteraction
+    }
+    final class Controller: UIViewController {
+        var onInteraction: (Bool) -> Void = { _ in }
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            view.isUserInteractionEnabled = false
+            view.backgroundColor = .clear
+        }
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            onInteraction(true)
+            transitionCoordinator?.notifyWhenInteractionChanges { [weak self] context in
+                if context.isCancelled { self?.onInteraction(false) }
+            }
+        }
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            onInteraction(false)
+        }
+    }
+}
+
 @MainActor
 private struct NativePhotoPager: UIViewControllerRepresentable {
     let items: [PicViewItem]
     let index: Int
     let reduceMotion: Bool
+    let nativeZoom: Bool
     let onSelect: (Int) -> Void
     let onTap: () -> Void
     let onDrag: (CGFloat) -> Void
+    let onInteraction: (Bool) -> Void
     let onDismiss: () -> Void
 
     func makeUIViewController(context: Context) -> PhotoPagerController {
@@ -171,6 +216,8 @@ private struct NativePhotoPager: UIViewControllerRepresentable {
         controller.onDrag = onDrag
         controller.onDismiss = onDismiss
         controller.reduceMotion = reduceMotion
+        controller.nativeZoom = nativeZoom
+        controller.onInteraction = onInteraction
         controller.update(items: items, index: index)
     }
 }
@@ -183,6 +230,10 @@ private final class PhotoPagerController: UIPageViewController, UIPageViewContro
     var onDrag: (CGFloat) -> Void = { _ in }
     var onDismiss: () -> Void = {}
     var reduceMotion = false
+    var nativeZoom = false {
+        didSet { if isViewLoaded { dismissPan.isEnabled = !nativeZoom } }
+    }
+    var onInteraction: (Bool) -> Void = { _ in }
     private var items: [PicViewItem] = []
     private var selectedIndex = 0
     private var pages: [Int: ZoomPhotoController] = [:]
@@ -197,6 +248,7 @@ private final class PhotoPagerController: UIPageViewController, UIPageViewContro
         delegate = self
         dismissPan.delegate = self
         view.addGestureRecognizer(dismissPan)
+        dismissPan.isEnabled = !nativeZoom
         if !items.isEmpty { setViewControllers([page(at: selectedIndex)], direction: .forward, animated: false) }
     }
 
@@ -217,8 +269,9 @@ private final class PhotoPagerController: UIPageViewController, UIPageViewContro
         if let cached = pages[index] { return cached }
         let page = ZoomPhotoController(item: items[index], index: index)
         page.onTap = { [weak self] in self?.onTap() }
+        page.onInteraction = { [weak self] active in self?.onInteraction(active) }
         page.loadViewIfNeeded()
-        page.scrollView.panGestureRecognizer.require(toFail: dismissPan)
+        if !nativeZoom { page.scrollView.panGestureRecognizer.require(toFail: dismissPan) }
         pages[index] = page
         return page
     }
@@ -240,11 +293,15 @@ private final class PhotoPagerController: UIPageViewController, UIPageViewContro
     }
 
     func pageViewController(_ pageViewController: UIPageViewController,
-                            willTransitionTo pendingViewControllers: [UIViewController]) { transitioning = true }
+                            willTransitionTo pendingViewControllers: [UIViewController]) {
+        transitioning = true
+        onInteraction(true)
+    }
 
     func pageViewController(_ pageViewController: UIPageViewController, didFinishAnimating finished: Bool,
                             previousViewControllers: [UIViewController], transitionCompleted completed: Bool) {
         transitioning = false
+        onInteraction(false)
         if let visible = viewControllers?.first as? ZoomPhotoController {
             selectedIndex = visible.index
             if completed { onSelect(selectedIndex) }
@@ -293,6 +350,7 @@ private final class ZoomPhotoController: UIViewController, UIScrollViewDelegate 
     let index: Int
     let scrollView = UIScrollView()
     var onTap: () -> Void = {}
+    var onInteraction: (Bool) -> Void = { _ in }
     private let item: PicViewItem
     private let imageView = AnimatedImageView()
     private let spinner = UIActivityIndicatorView(style: .large)
@@ -311,6 +369,20 @@ private final class ZoomPhotoController: UIViewController, UIScrollViewDelegate 
     var canDismiss: Bool {
         !scrollView.isZooming && scrollView.zoomScale <= scrollView.minimumZoomScale + 0.001 &&
         scrollView.contentOffset.y <= -scrollView.adjustedContentInset.top + 1
+    }
+
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { onInteraction(true) }
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        if !decelerate { reportInteraction() }
+    }
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { reportInteraction() }
+    func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) { onInteraction(true) }
+    func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
+        reportInteraction()
+    }
+
+    private func reportInteraction() {
+        onInteraction(scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating || scrollView.isZooming)
     }
 
     override func viewDidLoad() {

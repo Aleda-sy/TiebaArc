@@ -25,7 +25,11 @@ struct NativeRootTabVisibility: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         if UIDevice.current.userInterfaceIdiom == .phone {
-            content.toolbar(isRoot ? .visible : .hidden, for: .tabBar)
+            if #available(iOS 18, *) {
+                content.toolbarVisibility(isRoot ? .visible : .hidden, for: .tabBar)
+            } else {
+                content.toolbar(isRoot ? .visible : .hidden, for: .tabBar)
+            }
         } else {
             content
         }

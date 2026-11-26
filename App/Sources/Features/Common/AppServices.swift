@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import SwiftUI
 import UserNotifications
 import UIKit
@@ -432,9 +433,10 @@ struct EmoticonPanel: View {
 
 /// 通知未读数状态（Android MainPage 底栏 badge=messageCount 对齐）
 @MainActor
-final class NotifyBadge: ObservableObject {
+@Observable
+final class NotifyBadge {
     static let shared = NotifyBadge()
-    @Published var count: Int = 0
+    var count: Int = 0
 }
 
 /// iOS 无常驻 JobService；用 BGTask 不可靠，改为「前台/切后台时拉一次未读数，
