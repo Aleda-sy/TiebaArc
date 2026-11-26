@@ -52,18 +52,22 @@ struct PhotoGallerySnapshot: Equatable {
 struct PhotoZoomLayout {
     let minimumScale: CGFloat
     let maximumScale: CGFloat
+    let doubleTapScale: CGFloat
 
     init(image: CGSize, viewport: CGSize) {
         guard image.width.isFinite, image.height.isFinite, viewport.width.isFinite, viewport.height.isFinite,
               image.width > 0, image.height > 0, viewport.width > 0, viewport.height > 0 else {
             minimumScale = 1
             maximumScale = 4
+            doubleTapScale = 2.5
             return
         }
         let widthFit = viewport.width / image.width
         let heightFit = viewport.height / image.height
-        let isLong = image.height / image.width > 2.5 && image.height * widthFit > viewport.height
-        minimumScale = max(0.0001, isLong ? widthFit : min(widthFit, heightFit))
-        maximumScale = max(minimumScale * 5, 1)
+        minimumScale = min(widthFit, heightFit)
+        maximumScale = max(max(minimumScale * 5, 1), widthFit)
+        // Portraits open in full overview; a double tap makes narrow/long text readable.
+        doubleTapScale = image.height > image.width && heightFit < widthFit
+            ? widthFit : min(maximumScale, minimumScale * 2.5)
     }
 }

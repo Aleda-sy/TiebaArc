@@ -10,6 +10,7 @@ struct ForumPage: View {
 
     @Environment(AppState.self) private var appState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Bindable private var prefs = AppPreferences.shared
     @State private var forum: Tieba_FrsPage_ForumInfo?
     @State private var tab: ForumTab = .latest
@@ -65,13 +66,13 @@ struct ForumPage: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .principal) {
+            ToolbarItem(placement: horizontalSizeClass == .regular ? .topBarLeading : .principal) {
                 Text(forumName)
                     .font(.headline)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
-                    .opacity(titleOpacity)
-                    .accessibilityHidden(titleOpacity < 0.5)
+                    .opacity(horizontalSizeClass == .regular ? 1 : titleOpacity)
+                    .accessibilityHidden(horizontalSizeClass != .regular && titleOpacity < 0.5)
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 // 吧内搜索（Android ForumSearchPostPage）

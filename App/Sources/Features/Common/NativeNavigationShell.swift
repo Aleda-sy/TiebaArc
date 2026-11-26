@@ -38,6 +38,10 @@ enum NativeNavigationPolicy {
     static func hidesBottomBar(isRoot: Bool, regularWidth: Bool) -> Bool {
         !isRoot && !regularWidth
     }
+
+    static func usesLegacyHiding(isRoot: Bool, regularWidth: Bool, supportsVisibilityAPI: Bool) -> Bool {
+        !supportsVisibilityAPI && hidesBottomBar(isRoot: isRoot, regularWidth: regularWidth)
+    }
 }
 
 @MainActor
@@ -139,6 +143,12 @@ final class TiebaTabController: UITabBarController, UITabBarControllerDelegate {
     }
 
     func tabBarController(_ tabBarController: UITabBarController,
+                          animationControllerForTransitionFrom fromVC: UIViewController,
+                          to toVC: UIViewController) -> UIViewControllerAnimatedTransitioning? {
+        fromVC === toVC ? nil : NativeTabCrossfade()
+    }
+
+    func tabBarController(_ tabBarController: UITabBarController,
                           shouldSelect viewController: UIViewController) -> Bool {
         guard let navigation = viewController as? UINavigationController else { return true }
         if TabReselectionPolicy.shouldDispatch(
@@ -153,17 +163,16 @@ final class TiebaTabController: UITabBarController, UITabBarControllerDelegate {
     }
 
     func open(_ route: AppRoute, animated: Bool = true) {
-        guard let navigation = selectedViewController as? UINavigationController else { return }
+        guard let navigation = selectedViewController as? TiebaNavigationController else { return }
         push(route, on: navigation, animated: animated)
     }
 
-    private func push(_ route: AppRoute, on navigation: UINavigationController, animated: Bool = true) {
+    private func push(_ route: AppRoute, on navigation: TiebaNavigationController, animated: Bool = true) {
         // Ignore a second activation while UIKit is already transitioning. No gesture delegate override.
         guard navigation.transitionCoordinator == nil else { return }
         let target = makeHost(AnyView(RouteView(route: route)), navigation: navigation)
         target.route = route
-        target.hidesBottomBarWhenPushed = NativeNavigationPolicy.hidesBottomBar(
-            isRoot: false, regularWidth: traitCollection.horizontalSizeClass == .regular)
+        target.hidesBottomBarWhenPushed = navigation.legacyHidesBottomBar(isRoot: false)
         navigation.pushViewController(target, animated: animated && !UIAccessibility.isReduceMotionEnabled)
     }
 
@@ -174,24 +183,21 @@ final class TiebaTabController: UITabBarController, UITabBarControllerDelegate {
         }
     }
 
-    private func makeHost(_ content: AnyView, navigation: UINavigationController) -> TiebaHostingController {
-        let bottomTransition = PageBottomBarTransition()
+    private func makeHost(_ content: AnyView, navigation: TiebaNavigationController) -> TiebaHostingController {
         let root = HostedTiebaPage(content: content)
             .environment(appState)
-            .environment(\.pageBottomBarTransition, bottomTransition)
             .environment(\.openTiebaRoute, { [weak self, weak navigation] route in
                 guard let self, let navigation else { return }
                 self.push(route, on: navigation)
             })
         let host = TiebaHostingController(rootView: AnyView(root))
-        host.bottomBarTransition = bottomTransition
         return host
     }
 }
 
 @MainActor
 final class TiebaNavigationController: UINavigationController, UINavigationControllerDelegate {
-    private let bottomBarFade = NativeTabBarFadeCoordinator()
+    private let bottomBarTransition = NativeTabBarTransitionCoordinator()
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -202,27 +208,34 @@ final class TiebaNavigationController: UINavigationController, UINavigationContr
     }
 
     private func updateBottomBarPolicy() {
-        let regular = traitCollection.horizontalSizeClass == .regular
         for (index, controller) in viewControllers.enumerated() {
-            controller.hidesBottomBarWhenPushed = NativeNavigationPolicy.hidesBottomBar(
-                isRoot: index == 0, regularWidth: regular)
+            controller.hidesBottomBarWhenPushed = legacyHidesBottomBar(isRoot: index == 0)
         }
-        bottomBarFade.settle(in: self)
+        bottomBarTransition.settle(in: self)
+        (topViewController as? TiebaHostingController)?.applyNavigationChrome()
+    }
+
+    func legacyHidesBottomBar(isRoot: Bool) -> Bool {
+        let supportsVisibilityAPI: Bool
+        if #available(iOS 18, *) { supportsVisibilityAPI = true } else { supportsVisibilityAPI = false }
+        return NativeNavigationPolicy.usesLegacyHiding(isRoot: isRoot,
+            regularWidth: traitCollection.horizontalSizeClass == .regular,
+            supportsVisibilityAPI: supportsVisibilityAPI)
     }
 
     override var childForStatusBarStyle: UIViewController? { topViewController }
 
-    func syncBottomBarVisibility() { bottomBarFade.settle(in: self) }
+    func syncBottomBarVisibility() { bottomBarTransition.settle(in: self) }
 
     func navigationController(_ navigationController: UINavigationController,
                               willShow viewController: UIViewController, animated: Bool) {
         (viewController as? TiebaHostingController)?.applyNavigationChrome()
-        bottomBarFade.prepare(in: self, showing: viewController, animated: animated)
+        bottomBarTransition.prepare(in: self, showing: viewController, animated: animated)
     }
 
     func navigationController(_ navigationController: UINavigationController,
                               didShow viewController: UIViewController, animated: Bool) {
-        bottomBarFade.settle(in: self)
+        bottomBarTransition.settle(in: self)
         (viewController as? TiebaHostingController)?.applyNavigationChrome()
     }
 }
@@ -230,12 +243,22 @@ final class TiebaNavigationController: UINavigationController, UINavigationContr
 @MainActor
 final class TiebaHostingController: UIHostingController<AnyView> {
     var route: AppRoute?
-    var bottomBarTransition = PageBottomBarTransition()
 
     func applyNavigationChrome() {
         guard let navigationController, navigationController.topViewController === self else { return }
         navigationController.navigationBar.tintColor = .label
+        applyTitleLayout()
         setNeedsStatusBarAppearanceUpdate()
+    }
+
+    private func applyTitleLayout() {
+        let regular = traitCollection.horizontalSizeClass == .regular
+        // Editor layout keeps titles on the leading edge and leaves the center for iPad tabs.
+        let style: UINavigationItem.ItemStyle = regular ? .editor : .navigator
+        if navigationItem.style != style { navigationItem.style = style }
+        if navigationItem.leftItemsSupplementBackButton != regular {
+            navigationItem.leftItemsSupplementBackButton = regular
+        }
     }
 
     override func viewDidLoad() {
@@ -243,6 +266,12 @@ final class TiebaHostingController: UIHostingController<AnyView> {
         view.backgroundColor = .systemBackground
         navigationItem.largeTitleDisplayMode = .never
         navigationItem.backButtonDisplayMode = .minimal
+        applyTitleLayout()
+    }
+
+    override func viewWillLayoutSubviews() {
+        super.viewWillLayoutSubviews()
+        applyTitleLayout()
     }
 }
 

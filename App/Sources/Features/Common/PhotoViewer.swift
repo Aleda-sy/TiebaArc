@@ -466,10 +466,10 @@ final class ZoomPhotoController: UIViewController, UIScrollViewDelegate {
     @objc private func tapped() { onTap() }
     @objc private func retry() { loadImage() }
     @objc private func doubleTapped(_ gesture: UITapGestureRecognizer) {
-        if scrollView.zoomScale > scrollView.minimumZoomScale + 0.001 {
+        if !canDismiss {
             scrollView.setZoomScale(scrollView.minimumZoomScale, animated: !UIAccessibility.isReduceMotionEnabled)
         } else {
-            let target = min(scrollView.maximumZoomScale, scrollView.minimumZoomScale * 2.5)
+            let target = PhotoZoomLayout(image: imageSize, viewport: scrollView.bounds.size).doubleTapScale
             let point = gesture.location(in: imageView)
             let size = CGSize(width: scrollView.bounds.width / target, height: scrollView.bounds.height / target)
             scrollView.zoom(to: CGRect(x: point.x - size.width / 2, y: point.y - size.height / 2, width: size.width, height: size.height), animated: !UIAccessibility.isReduceMotionEnabled)

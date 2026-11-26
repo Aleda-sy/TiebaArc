@@ -37,20 +37,19 @@ enum TiebaWriteEndpoints {
     /// - Returns: 签到结果（经验/连续天数/排名，对齐 Android SignResultBean 弹窗字段）
     static func forumSign(forumName: String, forumId: Int64 = 0,
                           fromWidget: String = "0", tbs: String? = nil) async throws -> ForumSignResponse {
+        try await MainActor.run {
+            guard !AppPreferences.shared.safeMode else {
+                throw OKSigner.SignError.message("安全模式已开启，请在设置中关闭后再签到")
+            }
+        }
         guard let account = TiebaJSONClient.shared.accountProvider(),
               !account.uid.isEmpty else { throw TiebaAPIError.notLoggedIn }
-        let params: [String: String] = [
-            "kw": forumName,
-            "fid": "\(forumId)",
-            "tbs": tbs ?? account.tbs,
-            "from_widget": fromWidget,
-            "_client_version": ClientVersion.v12.rawValue,
-            "stoken": account.stoken,
-        ]
-        let data = try await TiebaJSONClient.shared.post(path: "/c/c/forum/sign",
-                                                        params: params, channel: .official,
-                                                        forceLogin: true)
-        let resp = try TiebaJSONClient.decode(ForumSignResponse.self, from: data)
+        let request = OKSignRequest.single(name: forumName, id: forumId, tbs: tbs ?? account.tbs,
+                                           account: account, fromWidget: fromWidget)
+        let data = try await TiebaJSONClient.shared.post(path: request.path,
+                                                        params: request.parameters, channel: .official,
+                                                        forceLogin: true, headers: request.headers)
+        let resp = try OKSignRequest.decode(ForumSignResponse.self, from: data)
         if let code = resp.error_code?.value, code != "0" {
             throw TiebaAPIError.apiError(code: Int(code) ?? -1, message: resp.error_msg ?? "签到失败")
         }
@@ -60,20 +59,18 @@ enum TiebaWriteEndpoints {
     /// 一键签到 `/c/c/forum/msign`（official 通道）
     /// - Returns: 签到结果（含成功/失败的吧名列表）
     static func multiSign(forumIds: [Int64]) async throws -> MultiSignResponse {
+        try await MainActor.run {
+            guard !AppPreferences.shared.safeMode else {
+                throw OKSigner.SignError.message("安全模式已开启，请在设置中关闭后再签到")
+            }
+        }
         guard let account = TiebaJSONClient.shared.accountProvider(),
               !account.uid.isEmpty else { throw TiebaAPIError.notLoggedIn }
-        let params: [String: String] = [
-            "forum_ids": forumIds.map(String.init).joined(separator: ","),
-            "tbs": account.tbs,
-            "authsid": "null",
-            "stoken": account.stoken,
-            "user_id": account.uid,
-            "_client_version": ClientVersion.v12.rawValue,
-        ]
-        let data = try await TiebaJSONClient.shared.post(path: "/c/c/forum/msign",
-                                                        params: params, channel: .official,
+        let request = OKSignRequest.batch(ids: forumIds, account: account)
+        let data = try await TiebaJSONClient.shared.post(path: request.path,
+                                                        params: request.parameters, channel: .official,
                                                         forceLogin: true)
-        return try TiebaJSONClient.decode(MultiSignResponse.self, from: data)
+        return try OKSignRequest.decode(MultiSignResponse.self, from: data)
     }
 
     /// 不感兴趣（对应 Android submitDislikeFlow：dislike = DislikeBean JSON 数组）

@@ -6,8 +6,12 @@ import os
 
 /// Opt-in, entirely offline data for exercising the production navigation and decoders.
 enum P34Scenario {
+    private static let signScenario = ProcessInfo.processInfo.arguments.contains("-p39SignScenario")
     static let account = Account(uid: "340034", name: "P34 预览用户",
-                                 portrait: imageURL("avatar"), bduss: "", stoken: "", tbs: "",
+                                 portrait: imageURL("avatar"),
+                                 bduss: signScenario ? "p39-fixture-bduss" : "",
+                                 stoken: signScenario ? "p39-fixture-stoken" : "",
+                                 tbs: signScenario ? "p39-fixture-tbs" : "",
                                  zid: "", cookie: "")
     static let forumNames = [
         "新百合", "minecraft", "植物大战僵尸", "我的世界基岩版大型建筑与生存交流",
@@ -142,14 +146,6 @@ enum P34Scenario {
                 media.postID = value.firstPostID
                 return media
             }
-        }
-        if ProcessInfo.processInfo.arguments.contains("-p38VideoScenario"),
-           let videoURL = Bundle.main.url(forResource: "P38Video", withExtension: "mp4") {
-            value.videoInfo.videoURL = videoURL.absoluteString
-            value.videoInfo.thumbnailURL = imageURL("post-1")
-            value.videoInfo.videoDuration = 30
-            value.videoInfo.videoWidth = 640
-            value.videoInfo.videoHeight = 360
         }
         return P34ScenarioURLProtocol.remember(value)
     }
@@ -300,7 +296,29 @@ final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
                 return forum
             }
             return try proto(response)
+        case "/c/f/forum/getforumlist":
+            return try json(["error_code": "0", "can_use": "1", "level": "2", "msign_step_num": "10"])
+        case "/c/c/forum/msign":
+            let ids = (formParameters(body)["forum_ids"] ?? "").split(separator: ",").map(String.init)
+            return try json(["error_code": "0", "info": ids.enumerated().map { index, id in
+                ["forum_id": id, "signed": index == 0 ? "1" : "0"]
+            }])
+        case "/c/c/forum/sign":
+            if ProcessInfo.processInfo.arguments.contains("-p39SignFail") {
+                return try json(["error_code": "1", "error_msg": "离线场景：签到服务暂时不可用，请重试"])
+            }
+            return try json(["error_code": "0", "user_info": ["is_sign_in": "1", "sign_bonus_point": "8"]])
         case "/c/f/forum/forumGuide":
+            if request.value(forHTTPHeaderField: "Content-Type")?.contains("application/x-www-form-urlencoded") == true {
+                let page = Int(formParameters(body)["page_no"] ?? "1") ?? 1
+                let indices = page == 1 ? [0, 1] : [2]
+                let forums: [[String: Any]] = indices.map { index in
+                    ["forum_id": P34Scenario.primaryForumID + Int64(index),
+                     "forum_name": P34Scenario.forumNames[index], "level_id": index + 1, "is_sign": 0]
+                }
+                return try json(["error_code": "0", "is_login": 1,
+                                 "like_forum_has_more": page == 1, "like_forum": forums])
+            }
             var response = Tieba_ForumGuide_ForumGuideResponse()
             response.data.isLogin = 1
             response.data.likeForum = P34Scenario.forumNames.enumerated().map { index, name in
@@ -506,18 +524,6 @@ final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
                 ? "三张明确不同的验收图片：横图、竖图、方图。可点图、缩放、左右滑动，关闭后返回同一楼层。"
                 : "第\(index + 1)楼\(index == 4 ? "（楼主回复）" : "")：本楼初始 \(counts[index]) 赞，可切换正序、倒序、热门和只看楼主。")]
             if index == 0 { post.content += (1...3).map(P34Scenario.picture) }
-            if index == 1, ProcessInfo.processInfo.arguments.contains("-p38VideoScenario"),
-               let url = Bundle.main.url(forResource: "P38Video", withExtension: "mp4") {
-                var video = Tieba_PbContent()
-                video.type = 5
-                video.link = url.absoluteString
-                video.src = P34Scenario.imageURL("post-2")
-                video.text = "https://tieba.baidu.com/p/\(id)"
-                video.width = 640
-                video.height = 360
-                video.duringTime = 30
-                post.content += [P34Scenario.text("P38 完整影音夹具（内联 type 5）：30 秒移动测试图与音轨，非线上视频。"), video]
-            }
             return post
         }
         // Descending/hot deliberately omit the main post from postList. The real

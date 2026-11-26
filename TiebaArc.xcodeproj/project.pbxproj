@@ -56,101 +56,101 @@
 		TB000000000000105F /* FeedCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000105E /* FeedCard.swift */; };
 		TB0000000000001061 /* FeedFeedbackMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001060 /* FeedFeedbackMenu.swift */; };
 		TB0000000000001063 /* FeedPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001062 /* FeedPresentation.swift */; };
-		TB0000000000001065 /* ForumAvatarCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001064 /* ForumAvatarCache.swift */; };
-		TB0000000000001067 /* GlassSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001066 /* GlassSurface.swift */; };
-		TB0000000000001069 /* HistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001068 /* HistoryStore.swift */; };
-		TB000000000000106B /* NativeNavigationShell.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000106A /* NativeNavigationShell.swift */; };
-		TB000000000000106D /* NativeTabBarFade.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000106C /* NativeTabBarFade.swift */; };
-		TB000000000000106F /* NativeVideoPlayback.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000106E /* NativeVideoPlayback.swift */; };
-		TB0000000000001071 /* OpenLinkSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001070 /* OpenLinkSheet.swift */; };
-		TB0000000000001073 /* PhotoGallery.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001072 /* PhotoGallery.swift */; };
-		TB0000000000001075 /* PhotoHeroPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001074 /* PhotoHeroPresentation.swift */; };
-		TB0000000000001077 /* PhotoTransition.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001076 /* PhotoTransition.swift */; };
-		TB0000000000001079 /* PhotoViewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001078 /* PhotoViewer.swift */; };
-		TB000000000000107B /* SettingsIconBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000107A /* SettingsIconBadge.swift */; };
-		TB000000000000107D /* TabReselection.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000107C /* TabReselection.swift */; };
-		TB000000000000107F /* ThreadModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000107E /* ThreadModels.swift */; };
-		TB0000000000001081 /* TiebaLinkParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001080 /* TiebaLinkParser.swift */; };
-		TB0000000000001083 /* TiebaNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001082 /* TiebaNavigation.swift */; };
-		TB0000000000001085 /* TiebaTextParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001084 /* TiebaTextParser.swift */; };
-		TB0000000000001087 /* TiebaVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001086 /* TiebaVideo.swift */; };
-		TB0000000000001089 /* UnavailableView.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001088 /* UnavailableView.swift */; };
-		TB000000000000108B /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000108A /* ProfileView.swift */; };
-		TB000000000000108D /* ThreadPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000108C /* ThreadPage.swift */; };
-		TB000000000000108F /* NotificationsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000108E /* NotificationsView.swift */; };
-		TB0000000000001091 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001090 /* LoginView.swift */; };
-		TB0000000000001093 /* CacheSerializer.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001092 /* CacheSerializer.swift */; };
-		TB0000000000001095 /* DiskStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001094 /* DiskStorage.swift */; };
-		TB0000000000001097 /* FormatIndicatedCacheSerializer.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001096 /* FormatIndicatedCacheSerializer.swift */; };
-		TB0000000000001099 /* ImageCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001098 /* ImageCache.swift */; };
-		TB000000000000109B /* MemoryStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000109A /* MemoryStorage.swift */; };
-		TB000000000000109D /* Storage.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000109C /* Storage.swift */; };
-		TB000000000000109F /* KF.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000109E /* KF.swift */; };
-		TB00000000000010A1 /* KFOptionsSetter.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010A0 /* KFOptionsSetter.swift */; };
-		TB00000000000010A3 /* Kingfisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010A2 /* Kingfisher.swift */; };
-		TB00000000000010A5 /* KingfisherError.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010A4 /* KingfisherError.swift */; };
-		TB00000000000010A7 /* KingfisherManager+LivePhoto.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010A6 /* KingfisherManager+LivePhoto.swift */; };
-		TB00000000000010A9 /* KingfisherManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010A8 /* KingfisherManager.swift */; };
-		TB00000000000010AB /* KingfisherOptionsInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010AA /* KingfisherOptionsInfo.swift */; };
-		TB00000000000010AD /* AVAssetImageDataProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010AC /* AVAssetImageDataProvider.swift */; };
-		TB00000000000010AF /* ImageDataProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010AE /* ImageDataProvider.swift */; };
-		TB00000000000010B1 /* LivePhotoSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010B0 /* LivePhotoSource.swift */; };
-		TB00000000000010B3 /* PHPickerResultImageDataProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010B2 /* PHPickerResultImageDataProvider.swift */; };
-		TB00000000000010B5 /* PhotosPickerItemImageDataProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010B4 /* PhotosPickerItemImageDataProvider.swift */; };
-		TB00000000000010B7 /* Resource.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010B6 /* Resource.swift */; };
-		TB00000000000010B9 /* Source.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010B8 /* Source.swift */; };
-		TB00000000000010BB /* AuthenticationChallengeResponsable.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010BA /* AuthenticationChallengeResponsable.swift */; };
-		TB00000000000010BD /* ImageDataProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010BC /* ImageDataProcessor.swift */; };
-		TB00000000000010BF /* ImageDownloader+LivePhoto.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010BE /* ImageDownloader+LivePhoto.swift */; };
-		TB00000000000010C1 /* ImageDownloader.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010C0 /* ImageDownloader.swift */; };
-		TB00000000000010C3 /* ImageDownloaderDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010C2 /* ImageDownloaderDelegate.swift */; };
-		TB00000000000010C5 /* ImageModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010C4 /* ImageModifier.swift */; };
-		TB00000000000010C7 /* ImagePrefetcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010C6 /* ImagePrefetcher.swift */; };
-		TB00000000000010C9 /* NetworkMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010C8 /* NetworkMetrics.swift */; };
-		TB00000000000010CB /* NetworkMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010CA /* NetworkMonitor.swift */; };
-		TB00000000000010CD /* RedirectHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010CC /* RedirectHandler.swift */; };
-		TB00000000000010CF /* RequestModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010CE /* RequestModifier.swift */; };
-		TB00000000000010D1 /* ResponseCacheControlPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010D0 /* ResponseCacheControlPolicy.swift */; };
-		TB00000000000010D3 /* RetryStrategy.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010D2 /* RetryStrategy.swift */; };
-		TB00000000000010D5 /* SessionDataTask.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010D4 /* SessionDataTask.swift */; };
-		TB00000000000010D7 /* SessionDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010D6 /* SessionDelegate.swift */; };
-		TB00000000000010D9 /* Filter.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010D8 /* Filter.swift */; };
-		TB00000000000010DB /* GIFAnimatedImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010DA /* GIFAnimatedImage.swift */; };
-		TB00000000000010DD /* GraphicsContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010DC /* GraphicsContext.swift */; };
-		TB00000000000010DF /* Image.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010DE /* Image.swift */; };
-		TB00000000000010E1 /* ImageDrawing.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010E0 /* ImageDrawing.swift */; };
-		TB00000000000010E3 /* ImageFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010E2 /* ImageFormat.swift */; };
-		TB00000000000010E5 /* ImageProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010E4 /* ImageProcessor.swift */; };
-		TB00000000000010E7 /* ImageProgressive.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010E6 /* ImageProgressive.swift */; };
-		TB00000000000010E9 /* ImageTransition.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010E8 /* ImageTransition.swift */; };
-		TB00000000000010EB /* Placeholder.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010EA /* Placeholder.swift */; };
-		TB00000000000010ED /* CPListItem+Kingfisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010EC /* CPListItem+Kingfisher.swift */; };
-		TB00000000000010EF /* HasImageComponent+Kingfisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010EE /* HasImageComponent+Kingfisher.swift */; };
-		TB00000000000010F1 /* ImageView+Kingfisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010F0 /* ImageView+Kingfisher.swift */; };
-		TB00000000000010F3 /* NSButton+Kingfisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010F2 /* NSButton+Kingfisher.swift */; };
-		TB00000000000010F5 /* NSTextAttachment+Kingfisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010F4 /* NSTextAttachment+Kingfisher.swift */; };
-		TB00000000000010F7 /* PHLivePhotoView+Kingfisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010F6 /* PHLivePhotoView+Kingfisher.swift */; };
-		TB00000000000010F9 /* UIButton+Kingfisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010F8 /* UIButton+Kingfisher.swift */; };
-		TB00000000000010FB /* AnimatedImageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010FA /* AnimatedImageView.swift */; };
-		TB00000000000010FD /* Indicator.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010FC /* Indicator.swift */; };
-		TB00000000000010FF /* ImageBinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010FE /* ImageBinder.swift */; };
-		TB0000000000001101 /* ImageContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001100 /* ImageContext.swift */; };
-		TB0000000000001103 /* KFAnimatedImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001102 /* KFAnimatedImage.swift */; };
-		TB0000000000001105 /* KFImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001104 /* KFImage.swift */; };
-		TB0000000000001107 /* KFImageOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001106 /* KFImageOptions.swift */; };
-		TB0000000000001109 /* KFImageProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001108 /* KFImageProtocol.swift */; };
-		TB000000000000110B /* KFImageRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000110A /* KFImageRenderer.swift */; };
-		TB000000000000110D /* Box.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000110C /* Box.swift */; };
-		TB000000000000110F /* CallbackQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000110E /* CallbackQueue.swift */; };
-		TB0000000000001111 /* CancellationToken.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001110 /* CancellationToken.swift */; };
-		TB0000000000001113 /* Delegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001112 /* Delegate.swift */; };
-		TB0000000000001115 /* DisplayLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001114 /* DisplayLink.swift */; };
-		TB0000000000001117 /* ExtensionHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001116 /* ExtensionHelpers.swift */; };
-		TB0000000000001119 /* Result.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001118 /* Result.swift */; };
-		TB000000000000111B /* Runtime.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000111A /* Runtime.swift */; };
-		TB000000000000111D /* SizeExtensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000111C /* SizeExtensions.swift */; };
-		TB000000000000111F /* String+SHA256.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000111E /* String+SHA256.swift */; };
-		TB0000000000001121 /* P38Video.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = TB0000000000001120 /* P38Video.mp4 */; };
+		TB0000000000001065 /* FeedWaterfallLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001064 /* FeedWaterfallLayout.swift */; };
+		TB0000000000001067 /* ForumAvatarCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001066 /* ForumAvatarCache.swift */; };
+		TB0000000000001069 /* GlassSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001068 /* GlassSurface.swift */; };
+		TB000000000000106B /* HistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000106A /* HistoryStore.swift */; };
+		TB000000000000106D /* NativeNavigationShell.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000106C /* NativeNavigationShell.swift */; };
+		TB000000000000106F /* NativeTabBarTransition.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000106E /* NativeTabBarTransition.swift */; };
+		TB0000000000001071 /* NativeVideoPlayback.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001070 /* NativeVideoPlayback.swift */; };
+		TB0000000000001073 /* OpenLinkSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001072 /* OpenLinkSheet.swift */; };
+		TB0000000000001075 /* PhotoGallery.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001074 /* PhotoGallery.swift */; };
+		TB0000000000001077 /* PhotoHeroPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001076 /* PhotoHeroPresentation.swift */; };
+		TB0000000000001079 /* PhotoTransition.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001078 /* PhotoTransition.swift */; };
+		TB000000000000107B /* PhotoViewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000107A /* PhotoViewer.swift */; };
+		TB000000000000107D /* SettingsIconBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000107C /* SettingsIconBadge.swift */; };
+		TB000000000000107F /* TabReselection.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000107E /* TabReselection.swift */; };
+		TB0000000000001081 /* ThreadModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001080 /* ThreadModels.swift */; };
+		TB0000000000001083 /* TiebaLinkParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001082 /* TiebaLinkParser.swift */; };
+		TB0000000000001085 /* TiebaNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001084 /* TiebaNavigation.swift */; };
+		TB0000000000001087 /* TiebaTextParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001086 /* TiebaTextParser.swift */; };
+		TB0000000000001089 /* TiebaVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001088 /* TiebaVideo.swift */; };
+		TB000000000000108B /* UnavailableView.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000108A /* UnavailableView.swift */; };
+		TB000000000000108D /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000108C /* ProfileView.swift */; };
+		TB000000000000108F /* ThreadPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000108E /* ThreadPage.swift */; };
+		TB0000000000001091 /* NotificationsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001090 /* NotificationsView.swift */; };
+		TB0000000000001093 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001092 /* LoginView.swift */; };
+		TB0000000000001095 /* CacheSerializer.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001094 /* CacheSerializer.swift */; };
+		TB0000000000001097 /* DiskStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001096 /* DiskStorage.swift */; };
+		TB0000000000001099 /* FormatIndicatedCacheSerializer.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001098 /* FormatIndicatedCacheSerializer.swift */; };
+		TB000000000000109B /* ImageCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000109A /* ImageCache.swift */; };
+		TB000000000000109D /* MemoryStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000109C /* MemoryStorage.swift */; };
+		TB000000000000109F /* Storage.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000109E /* Storage.swift */; };
+		TB00000000000010A1 /* KF.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010A0 /* KF.swift */; };
+		TB00000000000010A3 /* KFOptionsSetter.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010A2 /* KFOptionsSetter.swift */; };
+		TB00000000000010A5 /* Kingfisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010A4 /* Kingfisher.swift */; };
+		TB00000000000010A7 /* KingfisherError.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010A6 /* KingfisherError.swift */; };
+		TB00000000000010A9 /* KingfisherManager+LivePhoto.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010A8 /* KingfisherManager+LivePhoto.swift */; };
+		TB00000000000010AB /* KingfisherManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010AA /* KingfisherManager.swift */; };
+		TB00000000000010AD /* KingfisherOptionsInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010AC /* KingfisherOptionsInfo.swift */; };
+		TB00000000000010AF /* AVAssetImageDataProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010AE /* AVAssetImageDataProvider.swift */; };
+		TB00000000000010B1 /* ImageDataProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010B0 /* ImageDataProvider.swift */; };
+		TB00000000000010B3 /* LivePhotoSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010B2 /* LivePhotoSource.swift */; };
+		TB00000000000010B5 /* PHPickerResultImageDataProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010B4 /* PHPickerResultImageDataProvider.swift */; };
+		TB00000000000010B7 /* PhotosPickerItemImageDataProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010B6 /* PhotosPickerItemImageDataProvider.swift */; };
+		TB00000000000010B9 /* Resource.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010B8 /* Resource.swift */; };
+		TB00000000000010BB /* Source.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010BA /* Source.swift */; };
+		TB00000000000010BD /* AuthenticationChallengeResponsable.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010BC /* AuthenticationChallengeResponsable.swift */; };
+		TB00000000000010BF /* ImageDataProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010BE /* ImageDataProcessor.swift */; };
+		TB00000000000010C1 /* ImageDownloader+LivePhoto.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010C0 /* ImageDownloader+LivePhoto.swift */; };
+		TB00000000000010C3 /* ImageDownloader.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010C2 /* ImageDownloader.swift */; };
+		TB00000000000010C5 /* ImageDownloaderDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010C4 /* ImageDownloaderDelegate.swift */; };
+		TB00000000000010C7 /* ImageModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010C6 /* ImageModifier.swift */; };
+		TB00000000000010C9 /* ImagePrefetcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010C8 /* ImagePrefetcher.swift */; };
+		TB00000000000010CB /* NetworkMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010CA /* NetworkMetrics.swift */; };
+		TB00000000000010CD /* NetworkMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010CC /* NetworkMonitor.swift */; };
+		TB00000000000010CF /* RedirectHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010CE /* RedirectHandler.swift */; };
+		TB00000000000010D1 /* RequestModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010D0 /* RequestModifier.swift */; };
+		TB00000000000010D3 /* ResponseCacheControlPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010D2 /* ResponseCacheControlPolicy.swift */; };
+		TB00000000000010D5 /* RetryStrategy.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010D4 /* RetryStrategy.swift */; };
+		TB00000000000010D7 /* SessionDataTask.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010D6 /* SessionDataTask.swift */; };
+		TB00000000000010D9 /* SessionDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010D8 /* SessionDelegate.swift */; };
+		TB00000000000010DB /* Filter.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010DA /* Filter.swift */; };
+		TB00000000000010DD /* GIFAnimatedImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010DC /* GIFAnimatedImage.swift */; };
+		TB00000000000010DF /* GraphicsContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010DE /* GraphicsContext.swift */; };
+		TB00000000000010E1 /* Image.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010E0 /* Image.swift */; };
+		TB00000000000010E3 /* ImageDrawing.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010E2 /* ImageDrawing.swift */; };
+		TB00000000000010E5 /* ImageFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010E4 /* ImageFormat.swift */; };
+		TB00000000000010E7 /* ImageProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010E6 /* ImageProcessor.swift */; };
+		TB00000000000010E9 /* ImageProgressive.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010E8 /* ImageProgressive.swift */; };
+		TB00000000000010EB /* ImageTransition.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010EA /* ImageTransition.swift */; };
+		TB00000000000010ED /* Placeholder.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010EC /* Placeholder.swift */; };
+		TB00000000000010EF /* CPListItem+Kingfisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010EE /* CPListItem+Kingfisher.swift */; };
+		TB00000000000010F1 /* HasImageComponent+Kingfisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010F0 /* HasImageComponent+Kingfisher.swift */; };
+		TB00000000000010F3 /* ImageView+Kingfisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010F2 /* ImageView+Kingfisher.swift */; };
+		TB00000000000010F5 /* NSButton+Kingfisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010F4 /* NSButton+Kingfisher.swift */; };
+		TB00000000000010F7 /* NSTextAttachment+Kingfisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010F6 /* NSTextAttachment+Kingfisher.swift */; };
+		TB00000000000010F9 /* PHLivePhotoView+Kingfisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010F8 /* PHLivePhotoView+Kingfisher.swift */; };
+		TB00000000000010FB /* UIButton+Kingfisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010FA /* UIButton+Kingfisher.swift */; };
+		TB00000000000010FD /* AnimatedImageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010FC /* AnimatedImageView.swift */; };
+		TB00000000000010FF /* Indicator.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000010FE /* Indicator.swift */; };
+		TB0000000000001101 /* ImageBinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001100 /* ImageBinder.swift */; };
+		TB0000000000001103 /* ImageContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001102 /* ImageContext.swift */; };
+		TB0000000000001105 /* KFAnimatedImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001104 /* KFAnimatedImage.swift */; };
+		TB0000000000001107 /* KFImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001106 /* KFImage.swift */; };
+		TB0000000000001109 /* KFImageOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001108 /* KFImageOptions.swift */; };
+		TB000000000000110B /* KFImageProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000110A /* KFImageProtocol.swift */; };
+		TB000000000000110D /* KFImageRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000110C /* KFImageRenderer.swift */; };
+		TB000000000000110F /* Box.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000110E /* Box.swift */; };
+		TB0000000000001111 /* CallbackQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001110 /* CallbackQueue.swift */; };
+		TB0000000000001113 /* CancellationToken.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001112 /* CancellationToken.swift */; };
+		TB0000000000001115 /* Delegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001114 /* Delegate.swift */; };
+		TB0000000000001117 /* DisplayLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001116 /* DisplayLink.swift */; };
+		TB0000000000001119 /* ExtensionHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001118 /* ExtensionHelpers.swift */; };
+		TB000000000000111B /* Result.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000111A /* Result.swift */; };
+		TB000000000000111D /* Runtime.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000111C /* Runtime.swift */; };
+		TB000000000000111F /* SizeExtensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000111E /* SizeExtensions.swift */; };
+		TB0000000000001121 /* String+SHA256.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001120 /* String+SHA256.swift */; };
 		TB0000000000001123 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = TB0000000000001122 /* Assets.xcassets */; };
 		TB0000000000001125 /* Emoticons.bundle in Resources */ = {isa = PBXBuildFile; fileRef = TB0000000000001124 /* Emoticons.bundle */; };
 		TB0000000000001127 /* Abstract.pb.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001126 /* Abstract.pb.swift */; };
@@ -593,11 +593,15 @@
 		TB0000000000001491 /* P36NavigationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001490 /* P36NavigationTests.swift */; };
 		TB0000000000001493 /* P36ThreadTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001492 /* P36ThreadTests.swift */; };
 		TB0000000000001495 /* P37ControlsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001494 /* P37ControlsTests.swift */; };
-		TB0000000000001497 /* P37NavigationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001496 /* P37NavigationTests.swift */; };
-		TB0000000000001499 /* P38ForumTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001498 /* P38ForumTests.swift */; };
-		TB000000000000149B /* P38MediaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000149A /* P38MediaTests.swift */; };
-		TB000000000000149D /* P38TabReselectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000149C /* P38TabReselectionTests.swift */; };
-		TB000000000000149F /* ProtocolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000149E /* ProtocolTests.swift */; };
+		TB0000000000001497 /* P38ForumTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001496 /* P38ForumTests.swift */; };
+		TB0000000000001499 /* P38MediaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB0000000000001498 /* P38MediaTests.swift */; };
+		TB000000000000149B /* P38TabReselectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000149A /* P38TabReselectionTests.swift */; };
+		TB000000000000149D /* P39GridTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000149C /* P39GridTests.swift */; };
+		TB000000000000149F /* P39NavigationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB000000000000149E /* P39NavigationTests.swift */; };
+		TB00000000000014A1 /* P39PhotoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000014A0 /* P39PhotoTests.swift */; };
+		TB00000000000014A3 /* P39SignTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000014A2 /* P39SignTests.swift */; };
+		TB00000000000014A5 /* ProtocolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000014A4 /* ProtocolTests.swift */; };
+		TB00000000000014A7 /* P38Video.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = TB00000000000014A6 /* P38Video.mp4 */; };
 		TB0000000000001001 /* libSwiftProtobufCore.a in Frameworks */ = {isa = PBXBuildFile; fileRef = AA1000000000000000000027 /* libSwiftProtobufCore.a */; };
 /* End PBXBuildFile section */
 
@@ -651,101 +655,101 @@
 		TB000000000000105E /* FeedCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "FeedCard.swift"; path = "App/Sources/Features/Common/FeedCard.swift"; sourceTree = "<group>"; };
 		TB0000000000001060 /* FeedFeedbackMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "FeedFeedbackMenu.swift"; path = "App/Sources/Features/Common/FeedFeedbackMenu.swift"; sourceTree = "<group>"; };
 		TB0000000000001062 /* FeedPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "FeedPresentation.swift"; path = "App/Sources/Features/Common/FeedPresentation.swift"; sourceTree = "<group>"; };
-		TB0000000000001064 /* ForumAvatarCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ForumAvatarCache.swift"; path = "App/Sources/Features/Common/ForumAvatarCache.swift"; sourceTree = "<group>"; };
-		TB0000000000001066 /* GlassSurface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "GlassSurface.swift"; path = "App/Sources/Features/Common/GlassSurface.swift"; sourceTree = "<group>"; };
-		TB0000000000001068 /* HistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "HistoryStore.swift"; path = "App/Sources/Features/Common/HistoryStore.swift"; sourceTree = "<group>"; };
-		TB000000000000106A /* NativeNavigationShell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NativeNavigationShell.swift"; path = "App/Sources/Features/Common/NativeNavigationShell.swift"; sourceTree = "<group>"; };
-		TB000000000000106C /* NativeTabBarFade.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NativeTabBarFade.swift"; path = "App/Sources/Features/Common/NativeTabBarFade.swift"; sourceTree = "<group>"; };
-		TB000000000000106E /* NativeVideoPlayback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NativeVideoPlayback.swift"; path = "App/Sources/Features/Common/NativeVideoPlayback.swift"; sourceTree = "<group>"; };
-		TB0000000000001070 /* OpenLinkSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "OpenLinkSheet.swift"; path = "App/Sources/Features/Common/OpenLinkSheet.swift"; sourceTree = "<group>"; };
-		TB0000000000001072 /* PhotoGallery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PhotoGallery.swift"; path = "App/Sources/Features/Common/PhotoGallery.swift"; sourceTree = "<group>"; };
-		TB0000000000001074 /* PhotoHeroPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PhotoHeroPresentation.swift"; path = "App/Sources/Features/Common/PhotoHeroPresentation.swift"; sourceTree = "<group>"; };
-		TB0000000000001076 /* PhotoTransition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PhotoTransition.swift"; path = "App/Sources/Features/Common/PhotoTransition.swift"; sourceTree = "<group>"; };
-		TB0000000000001078 /* PhotoViewer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PhotoViewer.swift"; path = "App/Sources/Features/Common/PhotoViewer.swift"; sourceTree = "<group>"; };
-		TB000000000000107A /* SettingsIconBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SettingsIconBadge.swift"; path = "App/Sources/Features/Common/SettingsIconBadge.swift"; sourceTree = "<group>"; };
-		TB000000000000107C /* TabReselection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TabReselection.swift"; path = "App/Sources/Features/Common/TabReselection.swift"; sourceTree = "<group>"; };
-		TB000000000000107E /* ThreadModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ThreadModels.swift"; path = "App/Sources/Features/Common/ThreadModels.swift"; sourceTree = "<group>"; };
-		TB0000000000001080 /* TiebaLinkParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TiebaLinkParser.swift"; path = "App/Sources/Features/Common/TiebaLinkParser.swift"; sourceTree = "<group>"; };
-		TB0000000000001082 /* TiebaNavigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TiebaNavigation.swift"; path = "App/Sources/Features/Common/TiebaNavigation.swift"; sourceTree = "<group>"; };
-		TB0000000000001084 /* TiebaTextParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TiebaTextParser.swift"; path = "App/Sources/Features/Common/TiebaTextParser.swift"; sourceTree = "<group>"; };
-		TB0000000000001086 /* TiebaVideo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TiebaVideo.swift"; path = "App/Sources/Features/Common/TiebaVideo.swift"; sourceTree = "<group>"; };
-		TB0000000000001088 /* UnavailableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "UnavailableView.swift"; path = "App/Sources/Features/Common/UnavailableView.swift"; sourceTree = "<group>"; };
-		TB000000000000108A /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ProfileView.swift"; path = "App/Sources/Features/Profile/ProfileView.swift"; sourceTree = "<group>"; };
-		TB000000000000108C /* ThreadPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ThreadPage.swift"; path = "App/Sources/Features/Thread/ThreadPage.swift"; sourceTree = "<group>"; };
-		TB000000000000108E /* NotificationsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NotificationsView.swift"; path = "App/Sources/Features/Notifications/NotificationsView.swift"; sourceTree = "<group>"; };
-		TB0000000000001090 /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LoginView.swift"; path = "App/Sources/Features/Login/LoginView.swift"; sourceTree = "<group>"; };
-		TB0000000000001092 /* CacheSerializer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CacheSerializer.swift"; path = "ThirdParty/Kingfisher/Sources/Cache/CacheSerializer.swift"; sourceTree = "<group>"; };
-		TB0000000000001094 /* DiskStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DiskStorage.swift"; path = "ThirdParty/Kingfisher/Sources/Cache/DiskStorage.swift"; sourceTree = "<group>"; };
-		TB0000000000001096 /* FormatIndicatedCacheSerializer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "FormatIndicatedCacheSerializer.swift"; path = "ThirdParty/Kingfisher/Sources/Cache/FormatIndicatedCacheSerializer.swift"; sourceTree = "<group>"; };
-		TB0000000000001098 /* ImageCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageCache.swift"; path = "ThirdParty/Kingfisher/Sources/Cache/ImageCache.swift"; sourceTree = "<group>"; };
-		TB000000000000109A /* MemoryStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "MemoryStorage.swift"; path = "ThirdParty/Kingfisher/Sources/Cache/MemoryStorage.swift"; sourceTree = "<group>"; };
-		TB000000000000109C /* Storage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Storage.swift"; path = "ThirdParty/Kingfisher/Sources/Cache/Storage.swift"; sourceTree = "<group>"; };
-		TB000000000000109E /* KF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KF.swift"; path = "ThirdParty/Kingfisher/Sources/General/KF.swift"; sourceTree = "<group>"; };
-		TB00000000000010A0 /* KFOptionsSetter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KFOptionsSetter.swift"; path = "ThirdParty/Kingfisher/Sources/General/KFOptionsSetter.swift"; sourceTree = "<group>"; };
-		TB00000000000010A2 /* Kingfisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Kingfisher.swift"; path = "ThirdParty/Kingfisher/Sources/General/Kingfisher.swift"; sourceTree = "<group>"; };
-		TB00000000000010A4 /* KingfisherError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KingfisherError.swift"; path = "ThirdParty/Kingfisher/Sources/General/KingfisherError.swift"; sourceTree = "<group>"; };
-		TB00000000000010A6 /* KingfisherManager+LivePhoto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KingfisherManager+LivePhoto.swift"; path = "ThirdParty/Kingfisher/Sources/General/KingfisherManager+LivePhoto.swift"; sourceTree = "<group>"; };
-		TB00000000000010A8 /* KingfisherManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KingfisherManager.swift"; path = "ThirdParty/Kingfisher/Sources/General/KingfisherManager.swift"; sourceTree = "<group>"; };
-		TB00000000000010AA /* KingfisherOptionsInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KingfisherOptionsInfo.swift"; path = "ThirdParty/Kingfisher/Sources/General/KingfisherOptionsInfo.swift"; sourceTree = "<group>"; };
-		TB00000000000010AC /* AVAssetImageDataProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AVAssetImageDataProvider.swift"; path = "ThirdParty/Kingfisher/Sources/General/ImageSource/AVAssetImageDataProvider.swift"; sourceTree = "<group>"; };
-		TB00000000000010AE /* ImageDataProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageDataProvider.swift"; path = "ThirdParty/Kingfisher/Sources/General/ImageSource/ImageDataProvider.swift"; sourceTree = "<group>"; };
-		TB00000000000010B0 /* LivePhotoSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LivePhotoSource.swift"; path = "ThirdParty/Kingfisher/Sources/General/ImageSource/LivePhotoSource.swift"; sourceTree = "<group>"; };
-		TB00000000000010B2 /* PHPickerResultImageDataProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PHPickerResultImageDataProvider.swift"; path = "ThirdParty/Kingfisher/Sources/General/ImageSource/PHPickerResultImageDataProvider.swift"; sourceTree = "<group>"; };
-		TB00000000000010B4 /* PhotosPickerItemImageDataProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PhotosPickerItemImageDataProvider.swift"; path = "ThirdParty/Kingfisher/Sources/General/ImageSource/PhotosPickerItemImageDataProvider.swift"; sourceTree = "<group>"; };
-		TB00000000000010B6 /* Resource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Resource.swift"; path = "ThirdParty/Kingfisher/Sources/General/ImageSource/Resource.swift"; sourceTree = "<group>"; };
-		TB00000000000010B8 /* Source.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Source.swift"; path = "ThirdParty/Kingfisher/Sources/General/ImageSource/Source.swift"; sourceTree = "<group>"; };
-		TB00000000000010BA /* AuthenticationChallengeResponsable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AuthenticationChallengeResponsable.swift"; path = "ThirdParty/Kingfisher/Sources/Networking/AuthenticationChallengeResponsable.swift"; sourceTree = "<group>"; };
-		TB00000000000010BC /* ImageDataProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageDataProcessor.swift"; path = "ThirdParty/Kingfisher/Sources/Networking/ImageDataProcessor.swift"; sourceTree = "<group>"; };
-		TB00000000000010BE /* ImageDownloader+LivePhoto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageDownloader+LivePhoto.swift"; path = "ThirdParty/Kingfisher/Sources/Networking/ImageDownloader+LivePhoto.swift"; sourceTree = "<group>"; };
-		TB00000000000010C0 /* ImageDownloader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageDownloader.swift"; path = "ThirdParty/Kingfisher/Sources/Networking/ImageDownloader.swift"; sourceTree = "<group>"; };
-		TB00000000000010C2 /* ImageDownloaderDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageDownloaderDelegate.swift"; path = "ThirdParty/Kingfisher/Sources/Networking/ImageDownloaderDelegate.swift"; sourceTree = "<group>"; };
-		TB00000000000010C4 /* ImageModifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageModifier.swift"; path = "ThirdParty/Kingfisher/Sources/Networking/ImageModifier.swift"; sourceTree = "<group>"; };
-		TB00000000000010C6 /* ImagePrefetcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImagePrefetcher.swift"; path = "ThirdParty/Kingfisher/Sources/Networking/ImagePrefetcher.swift"; sourceTree = "<group>"; };
-		TB00000000000010C8 /* NetworkMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NetworkMetrics.swift"; path = "ThirdParty/Kingfisher/Sources/Networking/NetworkMetrics.swift"; sourceTree = "<group>"; };
-		TB00000000000010CA /* NetworkMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NetworkMonitor.swift"; path = "ThirdParty/Kingfisher/Sources/Networking/NetworkMonitor.swift"; sourceTree = "<group>"; };
-		TB00000000000010CC /* RedirectHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "RedirectHandler.swift"; path = "ThirdParty/Kingfisher/Sources/Networking/RedirectHandler.swift"; sourceTree = "<group>"; };
-		TB00000000000010CE /* RequestModifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "RequestModifier.swift"; path = "ThirdParty/Kingfisher/Sources/Networking/RequestModifier.swift"; sourceTree = "<group>"; };
-		TB00000000000010D0 /* ResponseCacheControlPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ResponseCacheControlPolicy.swift"; path = "ThirdParty/Kingfisher/Sources/Networking/ResponseCacheControlPolicy.swift"; sourceTree = "<group>"; };
-		TB00000000000010D2 /* RetryStrategy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "RetryStrategy.swift"; path = "ThirdParty/Kingfisher/Sources/Networking/RetryStrategy.swift"; sourceTree = "<group>"; };
-		TB00000000000010D4 /* SessionDataTask.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SessionDataTask.swift"; path = "ThirdParty/Kingfisher/Sources/Networking/SessionDataTask.swift"; sourceTree = "<group>"; };
-		TB00000000000010D6 /* SessionDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SessionDelegate.swift"; path = "ThirdParty/Kingfisher/Sources/Networking/SessionDelegate.swift"; sourceTree = "<group>"; };
-		TB00000000000010D8 /* Filter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Filter.swift"; path = "ThirdParty/Kingfisher/Sources/Image/Filter.swift"; sourceTree = "<group>"; };
-		TB00000000000010DA /* GIFAnimatedImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "GIFAnimatedImage.swift"; path = "ThirdParty/Kingfisher/Sources/Image/GIFAnimatedImage.swift"; sourceTree = "<group>"; };
-		TB00000000000010DC /* GraphicsContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "GraphicsContext.swift"; path = "ThirdParty/Kingfisher/Sources/Image/GraphicsContext.swift"; sourceTree = "<group>"; };
-		TB00000000000010DE /* Image.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Image.swift"; path = "ThirdParty/Kingfisher/Sources/Image/Image.swift"; sourceTree = "<group>"; };
-		TB00000000000010E0 /* ImageDrawing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageDrawing.swift"; path = "ThirdParty/Kingfisher/Sources/Image/ImageDrawing.swift"; sourceTree = "<group>"; };
-		TB00000000000010E2 /* ImageFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageFormat.swift"; path = "ThirdParty/Kingfisher/Sources/Image/ImageFormat.swift"; sourceTree = "<group>"; };
-		TB00000000000010E4 /* ImageProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageProcessor.swift"; path = "ThirdParty/Kingfisher/Sources/Image/ImageProcessor.swift"; sourceTree = "<group>"; };
-		TB00000000000010E6 /* ImageProgressive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageProgressive.swift"; path = "ThirdParty/Kingfisher/Sources/Image/ImageProgressive.swift"; sourceTree = "<group>"; };
-		TB00000000000010E8 /* ImageTransition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageTransition.swift"; path = "ThirdParty/Kingfisher/Sources/Image/ImageTransition.swift"; sourceTree = "<group>"; };
-		TB00000000000010EA /* Placeholder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Placeholder.swift"; path = "ThirdParty/Kingfisher/Sources/Image/Placeholder.swift"; sourceTree = "<group>"; };
-		TB00000000000010EC /* CPListItem+Kingfisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CPListItem+Kingfisher.swift"; path = "ThirdParty/Kingfisher/Sources/Extensions/CPListItem+Kingfisher.swift"; sourceTree = "<group>"; };
-		TB00000000000010EE /* HasImageComponent+Kingfisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "HasImageComponent+Kingfisher.swift"; path = "ThirdParty/Kingfisher/Sources/Extensions/HasImageComponent+Kingfisher.swift"; sourceTree = "<group>"; };
-		TB00000000000010F0 /* ImageView+Kingfisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageView+Kingfisher.swift"; path = "ThirdParty/Kingfisher/Sources/Extensions/ImageView+Kingfisher.swift"; sourceTree = "<group>"; };
-		TB00000000000010F2 /* NSButton+Kingfisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NSButton+Kingfisher.swift"; path = "ThirdParty/Kingfisher/Sources/Extensions/NSButton+Kingfisher.swift"; sourceTree = "<group>"; };
-		TB00000000000010F4 /* NSTextAttachment+Kingfisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NSTextAttachment+Kingfisher.swift"; path = "ThirdParty/Kingfisher/Sources/Extensions/NSTextAttachment+Kingfisher.swift"; sourceTree = "<group>"; };
-		TB00000000000010F6 /* PHLivePhotoView+Kingfisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PHLivePhotoView+Kingfisher.swift"; path = "ThirdParty/Kingfisher/Sources/Extensions/PHLivePhotoView+Kingfisher.swift"; sourceTree = "<group>"; };
-		TB00000000000010F8 /* UIButton+Kingfisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "UIButton+Kingfisher.swift"; path = "ThirdParty/Kingfisher/Sources/Extensions/UIButton+Kingfisher.swift"; sourceTree = "<group>"; };
-		TB00000000000010FA /* AnimatedImageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AnimatedImageView.swift"; path = "ThirdParty/Kingfisher/Sources/Views/AnimatedImageView.swift"; sourceTree = "<group>"; };
-		TB00000000000010FC /* Indicator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Indicator.swift"; path = "ThirdParty/Kingfisher/Sources/Views/Indicator.swift"; sourceTree = "<group>"; };
-		TB00000000000010FE /* ImageBinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageBinder.swift"; path = "ThirdParty/Kingfisher/Sources/SwiftUI/ImageBinder.swift"; sourceTree = "<group>"; };
-		TB0000000000001100 /* ImageContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageContext.swift"; path = "ThirdParty/Kingfisher/Sources/SwiftUI/ImageContext.swift"; sourceTree = "<group>"; };
-		TB0000000000001102 /* KFAnimatedImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KFAnimatedImage.swift"; path = "ThirdParty/Kingfisher/Sources/SwiftUI/KFAnimatedImage.swift"; sourceTree = "<group>"; };
-		TB0000000000001104 /* KFImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KFImage.swift"; path = "ThirdParty/Kingfisher/Sources/SwiftUI/KFImage.swift"; sourceTree = "<group>"; };
-		TB0000000000001106 /* KFImageOptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KFImageOptions.swift"; path = "ThirdParty/Kingfisher/Sources/SwiftUI/KFImageOptions.swift"; sourceTree = "<group>"; };
-		TB0000000000001108 /* KFImageProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KFImageProtocol.swift"; path = "ThirdParty/Kingfisher/Sources/SwiftUI/KFImageProtocol.swift"; sourceTree = "<group>"; };
-		TB000000000000110A /* KFImageRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KFImageRenderer.swift"; path = "ThirdParty/Kingfisher/Sources/SwiftUI/KFImageRenderer.swift"; sourceTree = "<group>"; };
-		TB000000000000110C /* Box.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Box.swift"; path = "ThirdParty/Kingfisher/Sources/Utility/Box.swift"; sourceTree = "<group>"; };
-		TB000000000000110E /* CallbackQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CallbackQueue.swift"; path = "ThirdParty/Kingfisher/Sources/Utility/CallbackQueue.swift"; sourceTree = "<group>"; };
-		TB0000000000001110 /* CancellationToken.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CancellationToken.swift"; path = "ThirdParty/Kingfisher/Sources/Utility/CancellationToken.swift"; sourceTree = "<group>"; };
-		TB0000000000001112 /* Delegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Delegate.swift"; path = "ThirdParty/Kingfisher/Sources/Utility/Delegate.swift"; sourceTree = "<group>"; };
-		TB0000000000001114 /* DisplayLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DisplayLink.swift"; path = "ThirdParty/Kingfisher/Sources/Utility/DisplayLink.swift"; sourceTree = "<group>"; };
-		TB0000000000001116 /* ExtensionHelpers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ExtensionHelpers.swift"; path = "ThirdParty/Kingfisher/Sources/Utility/ExtensionHelpers.swift"; sourceTree = "<group>"; };
-		TB0000000000001118 /* Result.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Result.swift"; path = "ThirdParty/Kingfisher/Sources/Utility/Result.swift"; sourceTree = "<group>"; };
-		TB000000000000111A /* Runtime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Runtime.swift"; path = "ThirdParty/Kingfisher/Sources/Utility/Runtime.swift"; sourceTree = "<group>"; };
-		TB000000000000111C /* SizeExtensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SizeExtensions.swift"; path = "ThirdParty/Kingfisher/Sources/Utility/SizeExtensions.swift"; sourceTree = "<group>"; };
-		TB000000000000111E /* String+SHA256.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "String+SHA256.swift"; path = "ThirdParty/Kingfisher/Sources/Utility/String+SHA256.swift"; sourceTree = "<group>"; };
-		TB0000000000001120 /* P38Video.mp4 */ = {isa = PBXFileReference; lastKnownFileType = video.mpeg4; name = "P38Video.mp4"; path = "App/Resources/P38Video.mp4"; sourceTree = "<group>"; };
+		TB0000000000001064 /* FeedWaterfallLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "FeedWaterfallLayout.swift"; path = "App/Sources/Features/Common/FeedWaterfallLayout.swift"; sourceTree = "<group>"; };
+		TB0000000000001066 /* ForumAvatarCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ForumAvatarCache.swift"; path = "App/Sources/Features/Common/ForumAvatarCache.swift"; sourceTree = "<group>"; };
+		TB0000000000001068 /* GlassSurface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "GlassSurface.swift"; path = "App/Sources/Features/Common/GlassSurface.swift"; sourceTree = "<group>"; };
+		TB000000000000106A /* HistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "HistoryStore.swift"; path = "App/Sources/Features/Common/HistoryStore.swift"; sourceTree = "<group>"; };
+		TB000000000000106C /* NativeNavigationShell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NativeNavigationShell.swift"; path = "App/Sources/Features/Common/NativeNavigationShell.swift"; sourceTree = "<group>"; };
+		TB000000000000106E /* NativeTabBarTransition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NativeTabBarTransition.swift"; path = "App/Sources/Features/Common/NativeTabBarTransition.swift"; sourceTree = "<group>"; };
+		TB0000000000001070 /* NativeVideoPlayback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NativeVideoPlayback.swift"; path = "App/Sources/Features/Common/NativeVideoPlayback.swift"; sourceTree = "<group>"; };
+		TB0000000000001072 /* OpenLinkSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "OpenLinkSheet.swift"; path = "App/Sources/Features/Common/OpenLinkSheet.swift"; sourceTree = "<group>"; };
+		TB0000000000001074 /* PhotoGallery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PhotoGallery.swift"; path = "App/Sources/Features/Common/PhotoGallery.swift"; sourceTree = "<group>"; };
+		TB0000000000001076 /* PhotoHeroPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PhotoHeroPresentation.swift"; path = "App/Sources/Features/Common/PhotoHeroPresentation.swift"; sourceTree = "<group>"; };
+		TB0000000000001078 /* PhotoTransition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PhotoTransition.swift"; path = "App/Sources/Features/Common/PhotoTransition.swift"; sourceTree = "<group>"; };
+		TB000000000000107A /* PhotoViewer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PhotoViewer.swift"; path = "App/Sources/Features/Common/PhotoViewer.swift"; sourceTree = "<group>"; };
+		TB000000000000107C /* SettingsIconBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SettingsIconBadge.swift"; path = "App/Sources/Features/Common/SettingsIconBadge.swift"; sourceTree = "<group>"; };
+		TB000000000000107E /* TabReselection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TabReselection.swift"; path = "App/Sources/Features/Common/TabReselection.swift"; sourceTree = "<group>"; };
+		TB0000000000001080 /* ThreadModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ThreadModels.swift"; path = "App/Sources/Features/Common/ThreadModels.swift"; sourceTree = "<group>"; };
+		TB0000000000001082 /* TiebaLinkParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TiebaLinkParser.swift"; path = "App/Sources/Features/Common/TiebaLinkParser.swift"; sourceTree = "<group>"; };
+		TB0000000000001084 /* TiebaNavigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TiebaNavigation.swift"; path = "App/Sources/Features/Common/TiebaNavigation.swift"; sourceTree = "<group>"; };
+		TB0000000000001086 /* TiebaTextParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TiebaTextParser.swift"; path = "App/Sources/Features/Common/TiebaTextParser.swift"; sourceTree = "<group>"; };
+		TB0000000000001088 /* TiebaVideo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TiebaVideo.swift"; path = "App/Sources/Features/Common/TiebaVideo.swift"; sourceTree = "<group>"; };
+		TB000000000000108A /* UnavailableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "UnavailableView.swift"; path = "App/Sources/Features/Common/UnavailableView.swift"; sourceTree = "<group>"; };
+		TB000000000000108C /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ProfileView.swift"; path = "App/Sources/Features/Profile/ProfileView.swift"; sourceTree = "<group>"; };
+		TB000000000000108E /* ThreadPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ThreadPage.swift"; path = "App/Sources/Features/Thread/ThreadPage.swift"; sourceTree = "<group>"; };
+		TB0000000000001090 /* NotificationsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NotificationsView.swift"; path = "App/Sources/Features/Notifications/NotificationsView.swift"; sourceTree = "<group>"; };
+		TB0000000000001092 /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LoginView.swift"; path = "App/Sources/Features/Login/LoginView.swift"; sourceTree = "<group>"; };
+		TB0000000000001094 /* CacheSerializer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CacheSerializer.swift"; path = "ThirdParty/Kingfisher/Sources/Cache/CacheSerializer.swift"; sourceTree = "<group>"; };
+		TB0000000000001096 /* DiskStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DiskStorage.swift"; path = "ThirdParty/Kingfisher/Sources/Cache/DiskStorage.swift"; sourceTree = "<group>"; };
+		TB0000000000001098 /* FormatIndicatedCacheSerializer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "FormatIndicatedCacheSerializer.swift"; path = "ThirdParty/Kingfisher/Sources/Cache/FormatIndicatedCacheSerializer.swift"; sourceTree = "<group>"; };
+		TB000000000000109A /* ImageCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageCache.swift"; path = "ThirdParty/Kingfisher/Sources/Cache/ImageCache.swift"; sourceTree = "<group>"; };
+		TB000000000000109C /* MemoryStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "MemoryStorage.swift"; path = "ThirdParty/Kingfisher/Sources/Cache/MemoryStorage.swift"; sourceTree = "<group>"; };
+		TB000000000000109E /* Storage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Storage.swift"; path = "ThirdParty/Kingfisher/Sources/Cache/Storage.swift"; sourceTree = "<group>"; };
+		TB00000000000010A0 /* KF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KF.swift"; path = "ThirdParty/Kingfisher/Sources/General/KF.swift"; sourceTree = "<group>"; };
+		TB00000000000010A2 /* KFOptionsSetter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KFOptionsSetter.swift"; path = "ThirdParty/Kingfisher/Sources/General/KFOptionsSetter.swift"; sourceTree = "<group>"; };
+		TB00000000000010A4 /* Kingfisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Kingfisher.swift"; path = "ThirdParty/Kingfisher/Sources/General/Kingfisher.swift"; sourceTree = "<group>"; };
+		TB00000000000010A6 /* KingfisherError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KingfisherError.swift"; path = "ThirdParty/Kingfisher/Sources/General/KingfisherError.swift"; sourceTree = "<group>"; };
+		TB00000000000010A8 /* KingfisherManager+LivePhoto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KingfisherManager+LivePhoto.swift"; path = "ThirdParty/Kingfisher/Sources/General/KingfisherManager+LivePhoto.swift"; sourceTree = "<group>"; };
+		TB00000000000010AA /* KingfisherManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KingfisherManager.swift"; path = "ThirdParty/Kingfisher/Sources/General/KingfisherManager.swift"; sourceTree = "<group>"; };
+		TB00000000000010AC /* KingfisherOptionsInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KingfisherOptionsInfo.swift"; path = "ThirdParty/Kingfisher/Sources/General/KingfisherOptionsInfo.swift"; sourceTree = "<group>"; };
+		TB00000000000010AE /* AVAssetImageDataProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AVAssetImageDataProvider.swift"; path = "ThirdParty/Kingfisher/Sources/General/ImageSource/AVAssetImageDataProvider.swift"; sourceTree = "<group>"; };
+		TB00000000000010B0 /* ImageDataProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageDataProvider.swift"; path = "ThirdParty/Kingfisher/Sources/General/ImageSource/ImageDataProvider.swift"; sourceTree = "<group>"; };
+		TB00000000000010B2 /* LivePhotoSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LivePhotoSource.swift"; path = "ThirdParty/Kingfisher/Sources/General/ImageSource/LivePhotoSource.swift"; sourceTree = "<group>"; };
+		TB00000000000010B4 /* PHPickerResultImageDataProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PHPickerResultImageDataProvider.swift"; path = "ThirdParty/Kingfisher/Sources/General/ImageSource/PHPickerResultImageDataProvider.swift"; sourceTree = "<group>"; };
+		TB00000000000010B6 /* PhotosPickerItemImageDataProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PhotosPickerItemImageDataProvider.swift"; path = "ThirdParty/Kingfisher/Sources/General/ImageSource/PhotosPickerItemImageDataProvider.swift"; sourceTree = "<group>"; };
+		TB00000000000010B8 /* Resource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Resource.swift"; path = "ThirdParty/Kingfisher/Sources/General/ImageSource/Resource.swift"; sourceTree = "<group>"; };
+		TB00000000000010BA /* Source.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Source.swift"; path = "ThirdParty/Kingfisher/Sources/General/ImageSource/Source.swift"; sourceTree = "<group>"; };
+		TB00000000000010BC /* AuthenticationChallengeResponsable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AuthenticationChallengeResponsable.swift"; path = "ThirdParty/Kingfisher/Sources/Networking/AuthenticationChallengeResponsable.swift"; sourceTree = "<group>"; };
+		TB00000000000010BE /* ImageDataProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageDataProcessor.swift"; path = "ThirdParty/Kingfisher/Sources/Networking/ImageDataProcessor.swift"; sourceTree = "<group>"; };
+		TB00000000000010C0 /* ImageDownloader+LivePhoto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageDownloader+LivePhoto.swift"; path = "ThirdParty/Kingfisher/Sources/Networking/ImageDownloader+LivePhoto.swift"; sourceTree = "<group>"; };
+		TB00000000000010C2 /* ImageDownloader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageDownloader.swift"; path = "ThirdParty/Kingfisher/Sources/Networking/ImageDownloader.swift"; sourceTree = "<group>"; };
+		TB00000000000010C4 /* ImageDownloaderDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageDownloaderDelegate.swift"; path = "ThirdParty/Kingfisher/Sources/Networking/ImageDownloaderDelegate.swift"; sourceTree = "<group>"; };
+		TB00000000000010C6 /* ImageModifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageModifier.swift"; path = "ThirdParty/Kingfisher/Sources/Networking/ImageModifier.swift"; sourceTree = "<group>"; };
+		TB00000000000010C8 /* ImagePrefetcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImagePrefetcher.swift"; path = "ThirdParty/Kingfisher/Sources/Networking/ImagePrefetcher.swift"; sourceTree = "<group>"; };
+		TB00000000000010CA /* NetworkMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NetworkMetrics.swift"; path = "ThirdParty/Kingfisher/Sources/Networking/NetworkMetrics.swift"; sourceTree = "<group>"; };
+		TB00000000000010CC /* NetworkMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NetworkMonitor.swift"; path = "ThirdParty/Kingfisher/Sources/Networking/NetworkMonitor.swift"; sourceTree = "<group>"; };
+		TB00000000000010CE /* RedirectHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "RedirectHandler.swift"; path = "ThirdParty/Kingfisher/Sources/Networking/RedirectHandler.swift"; sourceTree = "<group>"; };
+		TB00000000000010D0 /* RequestModifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "RequestModifier.swift"; path = "ThirdParty/Kingfisher/Sources/Networking/RequestModifier.swift"; sourceTree = "<group>"; };
+		TB00000000000010D2 /* ResponseCacheControlPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ResponseCacheControlPolicy.swift"; path = "ThirdParty/Kingfisher/Sources/Networking/ResponseCacheControlPolicy.swift"; sourceTree = "<group>"; };
+		TB00000000000010D4 /* RetryStrategy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "RetryStrategy.swift"; path = "ThirdParty/Kingfisher/Sources/Networking/RetryStrategy.swift"; sourceTree = "<group>"; };
+		TB00000000000010D6 /* SessionDataTask.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SessionDataTask.swift"; path = "ThirdParty/Kingfisher/Sources/Networking/SessionDataTask.swift"; sourceTree = "<group>"; };
+		TB00000000000010D8 /* SessionDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SessionDelegate.swift"; path = "ThirdParty/Kingfisher/Sources/Networking/SessionDelegate.swift"; sourceTree = "<group>"; };
+		TB00000000000010DA /* Filter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Filter.swift"; path = "ThirdParty/Kingfisher/Sources/Image/Filter.swift"; sourceTree = "<group>"; };
+		TB00000000000010DC /* GIFAnimatedImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "GIFAnimatedImage.swift"; path = "ThirdParty/Kingfisher/Sources/Image/GIFAnimatedImage.swift"; sourceTree = "<group>"; };
+		TB00000000000010DE /* GraphicsContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "GraphicsContext.swift"; path = "ThirdParty/Kingfisher/Sources/Image/GraphicsContext.swift"; sourceTree = "<group>"; };
+		TB00000000000010E0 /* Image.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Image.swift"; path = "ThirdParty/Kingfisher/Sources/Image/Image.swift"; sourceTree = "<group>"; };
+		TB00000000000010E2 /* ImageDrawing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageDrawing.swift"; path = "ThirdParty/Kingfisher/Sources/Image/ImageDrawing.swift"; sourceTree = "<group>"; };
+		TB00000000000010E4 /* ImageFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageFormat.swift"; path = "ThirdParty/Kingfisher/Sources/Image/ImageFormat.swift"; sourceTree = "<group>"; };
+		TB00000000000010E6 /* ImageProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageProcessor.swift"; path = "ThirdParty/Kingfisher/Sources/Image/ImageProcessor.swift"; sourceTree = "<group>"; };
+		TB00000000000010E8 /* ImageProgressive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageProgressive.swift"; path = "ThirdParty/Kingfisher/Sources/Image/ImageProgressive.swift"; sourceTree = "<group>"; };
+		TB00000000000010EA /* ImageTransition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageTransition.swift"; path = "ThirdParty/Kingfisher/Sources/Image/ImageTransition.swift"; sourceTree = "<group>"; };
+		TB00000000000010EC /* Placeholder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Placeholder.swift"; path = "ThirdParty/Kingfisher/Sources/Image/Placeholder.swift"; sourceTree = "<group>"; };
+		TB00000000000010EE /* CPListItem+Kingfisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CPListItem+Kingfisher.swift"; path = "ThirdParty/Kingfisher/Sources/Extensions/CPListItem+Kingfisher.swift"; sourceTree = "<group>"; };
+		TB00000000000010F0 /* HasImageComponent+Kingfisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "HasImageComponent+Kingfisher.swift"; path = "ThirdParty/Kingfisher/Sources/Extensions/HasImageComponent+Kingfisher.swift"; sourceTree = "<group>"; };
+		TB00000000000010F2 /* ImageView+Kingfisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageView+Kingfisher.swift"; path = "ThirdParty/Kingfisher/Sources/Extensions/ImageView+Kingfisher.swift"; sourceTree = "<group>"; };
+		TB00000000000010F4 /* NSButton+Kingfisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NSButton+Kingfisher.swift"; path = "ThirdParty/Kingfisher/Sources/Extensions/NSButton+Kingfisher.swift"; sourceTree = "<group>"; };
+		TB00000000000010F6 /* NSTextAttachment+Kingfisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NSTextAttachment+Kingfisher.swift"; path = "ThirdParty/Kingfisher/Sources/Extensions/NSTextAttachment+Kingfisher.swift"; sourceTree = "<group>"; };
+		TB00000000000010F8 /* PHLivePhotoView+Kingfisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PHLivePhotoView+Kingfisher.swift"; path = "ThirdParty/Kingfisher/Sources/Extensions/PHLivePhotoView+Kingfisher.swift"; sourceTree = "<group>"; };
+		TB00000000000010FA /* UIButton+Kingfisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "UIButton+Kingfisher.swift"; path = "ThirdParty/Kingfisher/Sources/Extensions/UIButton+Kingfisher.swift"; sourceTree = "<group>"; };
+		TB00000000000010FC /* AnimatedImageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AnimatedImageView.swift"; path = "ThirdParty/Kingfisher/Sources/Views/AnimatedImageView.swift"; sourceTree = "<group>"; };
+		TB00000000000010FE /* Indicator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Indicator.swift"; path = "ThirdParty/Kingfisher/Sources/Views/Indicator.swift"; sourceTree = "<group>"; };
+		TB0000000000001100 /* ImageBinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageBinder.swift"; path = "ThirdParty/Kingfisher/Sources/SwiftUI/ImageBinder.swift"; sourceTree = "<group>"; };
+		TB0000000000001102 /* ImageContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImageContext.swift"; path = "ThirdParty/Kingfisher/Sources/SwiftUI/ImageContext.swift"; sourceTree = "<group>"; };
+		TB0000000000001104 /* KFAnimatedImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KFAnimatedImage.swift"; path = "ThirdParty/Kingfisher/Sources/SwiftUI/KFAnimatedImage.swift"; sourceTree = "<group>"; };
+		TB0000000000001106 /* KFImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KFImage.swift"; path = "ThirdParty/Kingfisher/Sources/SwiftUI/KFImage.swift"; sourceTree = "<group>"; };
+		TB0000000000001108 /* KFImageOptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KFImageOptions.swift"; path = "ThirdParty/Kingfisher/Sources/SwiftUI/KFImageOptions.swift"; sourceTree = "<group>"; };
+		TB000000000000110A /* KFImageProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KFImageProtocol.swift"; path = "ThirdParty/Kingfisher/Sources/SwiftUI/KFImageProtocol.swift"; sourceTree = "<group>"; };
+		TB000000000000110C /* KFImageRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KFImageRenderer.swift"; path = "ThirdParty/Kingfisher/Sources/SwiftUI/KFImageRenderer.swift"; sourceTree = "<group>"; };
+		TB000000000000110E /* Box.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Box.swift"; path = "ThirdParty/Kingfisher/Sources/Utility/Box.swift"; sourceTree = "<group>"; };
+		TB0000000000001110 /* CallbackQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CallbackQueue.swift"; path = "ThirdParty/Kingfisher/Sources/Utility/CallbackQueue.swift"; sourceTree = "<group>"; };
+		TB0000000000001112 /* CancellationToken.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CancellationToken.swift"; path = "ThirdParty/Kingfisher/Sources/Utility/CancellationToken.swift"; sourceTree = "<group>"; };
+		TB0000000000001114 /* Delegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Delegate.swift"; path = "ThirdParty/Kingfisher/Sources/Utility/Delegate.swift"; sourceTree = "<group>"; };
+		TB0000000000001116 /* DisplayLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DisplayLink.swift"; path = "ThirdParty/Kingfisher/Sources/Utility/DisplayLink.swift"; sourceTree = "<group>"; };
+		TB0000000000001118 /* ExtensionHelpers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ExtensionHelpers.swift"; path = "ThirdParty/Kingfisher/Sources/Utility/ExtensionHelpers.swift"; sourceTree = "<group>"; };
+		TB000000000000111A /* Result.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Result.swift"; path = "ThirdParty/Kingfisher/Sources/Utility/Result.swift"; sourceTree = "<group>"; };
+		TB000000000000111C /* Runtime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Runtime.swift"; path = "ThirdParty/Kingfisher/Sources/Utility/Runtime.swift"; sourceTree = "<group>"; };
+		TB000000000000111E /* SizeExtensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SizeExtensions.swift"; path = "ThirdParty/Kingfisher/Sources/Utility/SizeExtensions.swift"; sourceTree = "<group>"; };
+		TB0000000000001120 /* String+SHA256.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "String+SHA256.swift"; path = "ThirdParty/Kingfisher/Sources/Utility/String+SHA256.swift"; sourceTree = "<group>"; };
 		TB0000000000001122 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = "Assets.xcassets"; path = "App/Resources/Assets.xcassets"; sourceTree = "<group>"; };
 		TB0000000000001124 /* Emoticons.bundle */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "Emoticons.bundle"; path = "App/Resources/Emoticons.bundle"; sourceTree = "<group>"; };
 		TB0000000000001126 /* Abstract.pb.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Abstract.pb.swift"; path = "Generated/Protos/Abstract.pb.swift"; sourceTree = "<group>"; };
@@ -1188,11 +1192,15 @@
 		TB0000000000001490 /* P36NavigationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "P36NavigationTests.swift"; path = "Tests/TiebaArcTests/P36NavigationTests.swift"; sourceTree = "<group>"; };
 		TB0000000000001492 /* P36ThreadTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "P36ThreadTests.swift"; path = "Tests/TiebaArcTests/P36ThreadTests.swift"; sourceTree = "<group>"; };
 		TB0000000000001494 /* P37ControlsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "P37ControlsTests.swift"; path = "Tests/TiebaArcTests/P37ControlsTests.swift"; sourceTree = "<group>"; };
-		TB0000000000001496 /* P37NavigationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "P37NavigationTests.swift"; path = "Tests/TiebaArcTests/P37NavigationTests.swift"; sourceTree = "<group>"; };
-		TB0000000000001498 /* P38ForumTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "P38ForumTests.swift"; path = "Tests/TiebaArcTests/P38ForumTests.swift"; sourceTree = "<group>"; };
-		TB000000000000149A /* P38MediaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "P38MediaTests.swift"; path = "Tests/TiebaArcTests/P38MediaTests.swift"; sourceTree = "<group>"; };
-		TB000000000000149C /* P38TabReselectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "P38TabReselectionTests.swift"; path = "Tests/TiebaArcTests/P38TabReselectionTests.swift"; sourceTree = "<group>"; };
-		TB000000000000149E /* ProtocolTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ProtocolTests.swift"; path = "Tests/TiebaArcTests/ProtocolTests.swift"; sourceTree = "<group>"; };
+		TB0000000000001496 /* P38ForumTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "P38ForumTests.swift"; path = "Tests/TiebaArcTests/P38ForumTests.swift"; sourceTree = "<group>"; };
+		TB0000000000001498 /* P38MediaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "P38MediaTests.swift"; path = "Tests/TiebaArcTests/P38MediaTests.swift"; sourceTree = "<group>"; };
+		TB000000000000149A /* P38TabReselectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "P38TabReselectionTests.swift"; path = "Tests/TiebaArcTests/P38TabReselectionTests.swift"; sourceTree = "<group>"; };
+		TB000000000000149C /* P39GridTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "P39GridTests.swift"; path = "Tests/TiebaArcTests/P39GridTests.swift"; sourceTree = "<group>"; };
+		TB000000000000149E /* P39NavigationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "P39NavigationTests.swift"; path = "Tests/TiebaArcTests/P39NavigationTests.swift"; sourceTree = "<group>"; };
+		TB00000000000014A0 /* P39PhotoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "P39PhotoTests.swift"; path = "Tests/TiebaArcTests/P39PhotoTests.swift"; sourceTree = "<group>"; };
+		TB00000000000014A2 /* P39SignTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "P39SignTests.swift"; path = "Tests/TiebaArcTests/P39SignTests.swift"; sourceTree = "<group>"; };
+		TB00000000000014A4 /* ProtocolTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ProtocolTests.swift"; path = "Tests/TiebaArcTests/ProtocolTests.swift"; sourceTree = "<group>"; };
+		TB00000000000014A6 /* P38Video.mp4 */ = {isa = PBXFileReference; lastKnownFileType = video.mpeg4; name = "P38Video.mp4"; path = "Tests/Resources/P38Video.mp4"; sourceTree = "<group>"; };
 		AA1000000000000000000009 /* TiebaArc.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TiebaArc.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA1000000000000000000019 /* TiebaArcTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TiebaArcTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA1000000000000000000027 /* libSwiftProtobufCore.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libSwiftProtobufCore.a; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -1262,107 +1270,107 @@
 				TB000000000000105E /* FeedCard.swift */,
 				TB0000000000001060 /* FeedFeedbackMenu.swift */,
 				TB0000000000001062 /* FeedPresentation.swift */,
-				TB0000000000001064 /* ForumAvatarCache.swift */,
-				TB0000000000001066 /* GlassSurface.swift */,
-				TB0000000000001068 /* HistoryStore.swift */,
-				TB000000000000106A /* NativeNavigationShell.swift */,
-				TB000000000000106C /* NativeTabBarFade.swift */,
-				TB000000000000106E /* NativeVideoPlayback.swift */,
-				TB0000000000001070 /* OpenLinkSheet.swift */,
-				TB0000000000001072 /* PhotoGallery.swift */,
-				TB0000000000001074 /* PhotoHeroPresentation.swift */,
-				TB0000000000001076 /* PhotoTransition.swift */,
-				TB0000000000001078 /* PhotoViewer.swift */,
-				TB000000000000107A /* SettingsIconBadge.swift */,
-				TB000000000000107C /* TabReselection.swift */,
-				TB000000000000107E /* ThreadModels.swift */,
-				TB0000000000001080 /* TiebaLinkParser.swift */,
-				TB0000000000001082 /* TiebaNavigation.swift */,
-				TB0000000000001084 /* TiebaTextParser.swift */,
-				TB0000000000001086 /* TiebaVideo.swift */,
-				TB0000000000001088 /* UnavailableView.swift */,
-				TB000000000000108A /* ProfileView.swift */,
-				TB000000000000108C /* ThreadPage.swift */,
-				TB000000000000108E /* NotificationsView.swift */,
-				TB0000000000001090 /* LoginView.swift */,
-				TB0000000000001092 /* CacheSerializer.swift */,
-				TB0000000000001094 /* DiskStorage.swift */,
-				TB0000000000001096 /* FormatIndicatedCacheSerializer.swift */,
-				TB0000000000001098 /* ImageCache.swift */,
-				TB000000000000109A /* MemoryStorage.swift */,
-				TB000000000000109C /* Storage.swift */,
-				TB000000000000109E /* KF.swift */,
-				TB00000000000010A0 /* KFOptionsSetter.swift */,
-				TB00000000000010A2 /* Kingfisher.swift */,
-				TB00000000000010A4 /* KingfisherError.swift */,
-				TB00000000000010A6 /* KingfisherManager+LivePhoto.swift */,
-				TB00000000000010A8 /* KingfisherManager.swift */,
-				TB00000000000010AA /* KingfisherOptionsInfo.swift */,
-				TB00000000000010AC /* AVAssetImageDataProvider.swift */,
-				TB00000000000010AE /* ImageDataProvider.swift */,
-				TB00000000000010B0 /* LivePhotoSource.swift */,
-				TB00000000000010B2 /* PHPickerResultImageDataProvider.swift */,
-				TB00000000000010B4 /* PhotosPickerItemImageDataProvider.swift */,
-				TB00000000000010B6 /* Resource.swift */,
-				TB00000000000010B8 /* Source.swift */,
-				TB00000000000010BA /* AuthenticationChallengeResponsable.swift */,
-				TB00000000000010BC /* ImageDataProcessor.swift */,
-				TB00000000000010BE /* ImageDownloader+LivePhoto.swift */,
-				TB00000000000010C0 /* ImageDownloader.swift */,
-				TB00000000000010C2 /* ImageDownloaderDelegate.swift */,
-				TB00000000000010C4 /* ImageModifier.swift */,
-				TB00000000000010C6 /* ImagePrefetcher.swift */,
-				TB00000000000010C8 /* NetworkMetrics.swift */,
-				TB00000000000010CA /* NetworkMonitor.swift */,
-				TB00000000000010CC /* RedirectHandler.swift */,
-				TB00000000000010CE /* RequestModifier.swift */,
-				TB00000000000010D0 /* ResponseCacheControlPolicy.swift */,
-				TB00000000000010D2 /* RetryStrategy.swift */,
-				TB00000000000010D4 /* SessionDataTask.swift */,
-				TB00000000000010D6 /* SessionDelegate.swift */,
-				TB00000000000010D8 /* Filter.swift */,
-				TB00000000000010DA /* GIFAnimatedImage.swift */,
-				TB00000000000010DC /* GraphicsContext.swift */,
-				TB00000000000010DE /* Image.swift */,
-				TB00000000000010E0 /* ImageDrawing.swift */,
-				TB00000000000010E2 /* ImageFormat.swift */,
-				TB00000000000010E4 /* ImageProcessor.swift */,
-				TB00000000000010E6 /* ImageProgressive.swift */,
-				TB00000000000010E8 /* ImageTransition.swift */,
-				TB00000000000010EA /* Placeholder.swift */,
-				TB00000000000010EC /* CPListItem+Kingfisher.swift */,
-				TB00000000000010EE /* HasImageComponent+Kingfisher.swift */,
-				TB00000000000010F0 /* ImageView+Kingfisher.swift */,
-				TB00000000000010F2 /* NSButton+Kingfisher.swift */,
-				TB00000000000010F4 /* NSTextAttachment+Kingfisher.swift */,
-				TB00000000000010F6 /* PHLivePhotoView+Kingfisher.swift */,
-				TB00000000000010F8 /* UIButton+Kingfisher.swift */,
-				TB00000000000010FA /* AnimatedImageView.swift */,
-				TB00000000000010FC /* Indicator.swift */,
-				TB00000000000010FE /* ImageBinder.swift */,
-				TB0000000000001100 /* ImageContext.swift */,
-				TB0000000000001102 /* KFAnimatedImage.swift */,
-				TB0000000000001104 /* KFImage.swift */,
-				TB0000000000001106 /* KFImageOptions.swift */,
-				TB0000000000001108 /* KFImageProtocol.swift */,
-				TB000000000000110A /* KFImageRenderer.swift */,
-				TB000000000000110C /* Box.swift */,
-				TB000000000000110E /* CallbackQueue.swift */,
-				TB0000000000001110 /* CancellationToken.swift */,
-				TB0000000000001112 /* Delegate.swift */,
-				TB0000000000001114 /* DisplayLink.swift */,
-				TB0000000000001116 /* ExtensionHelpers.swift */,
-				TB0000000000001118 /* Result.swift */,
-				TB000000000000111A /* Runtime.swift */,
-				TB000000000000111C /* SizeExtensions.swift */,
-				TB000000000000111E /* String+SHA256.swift */,
+				TB0000000000001064 /* FeedWaterfallLayout.swift */,
+				TB0000000000001066 /* ForumAvatarCache.swift */,
+				TB0000000000001068 /* GlassSurface.swift */,
+				TB000000000000106A /* HistoryStore.swift */,
+				TB000000000000106C /* NativeNavigationShell.swift */,
+				TB000000000000106E /* NativeTabBarTransition.swift */,
+				TB0000000000001070 /* NativeVideoPlayback.swift */,
+				TB0000000000001072 /* OpenLinkSheet.swift */,
+				TB0000000000001074 /* PhotoGallery.swift */,
+				TB0000000000001076 /* PhotoHeroPresentation.swift */,
+				TB0000000000001078 /* PhotoTransition.swift */,
+				TB000000000000107A /* PhotoViewer.swift */,
+				TB000000000000107C /* SettingsIconBadge.swift */,
+				TB000000000000107E /* TabReselection.swift */,
+				TB0000000000001080 /* ThreadModels.swift */,
+				TB0000000000001082 /* TiebaLinkParser.swift */,
+				TB0000000000001084 /* TiebaNavigation.swift */,
+				TB0000000000001086 /* TiebaTextParser.swift */,
+				TB0000000000001088 /* TiebaVideo.swift */,
+				TB000000000000108A /* UnavailableView.swift */,
+				TB000000000000108C /* ProfileView.swift */,
+				TB000000000000108E /* ThreadPage.swift */,
+				TB0000000000001090 /* NotificationsView.swift */,
+				TB0000000000001092 /* LoginView.swift */,
+				TB0000000000001094 /* CacheSerializer.swift */,
+				TB0000000000001096 /* DiskStorage.swift */,
+				TB0000000000001098 /* FormatIndicatedCacheSerializer.swift */,
+				TB000000000000109A /* ImageCache.swift */,
+				TB000000000000109C /* MemoryStorage.swift */,
+				TB000000000000109E /* Storage.swift */,
+				TB00000000000010A0 /* KF.swift */,
+				TB00000000000010A2 /* KFOptionsSetter.swift */,
+				TB00000000000010A4 /* Kingfisher.swift */,
+				TB00000000000010A6 /* KingfisherError.swift */,
+				TB00000000000010A8 /* KingfisherManager+LivePhoto.swift */,
+				TB00000000000010AA /* KingfisherManager.swift */,
+				TB00000000000010AC /* KingfisherOptionsInfo.swift */,
+				TB00000000000010AE /* AVAssetImageDataProvider.swift */,
+				TB00000000000010B0 /* ImageDataProvider.swift */,
+				TB00000000000010B2 /* LivePhotoSource.swift */,
+				TB00000000000010B4 /* PHPickerResultImageDataProvider.swift */,
+				TB00000000000010B6 /* PhotosPickerItemImageDataProvider.swift */,
+				TB00000000000010B8 /* Resource.swift */,
+				TB00000000000010BA /* Source.swift */,
+				TB00000000000010BC /* AuthenticationChallengeResponsable.swift */,
+				TB00000000000010BE /* ImageDataProcessor.swift */,
+				TB00000000000010C0 /* ImageDownloader+LivePhoto.swift */,
+				TB00000000000010C2 /* ImageDownloader.swift */,
+				TB00000000000010C4 /* ImageDownloaderDelegate.swift */,
+				TB00000000000010C6 /* ImageModifier.swift */,
+				TB00000000000010C8 /* ImagePrefetcher.swift */,
+				TB00000000000010CA /* NetworkMetrics.swift */,
+				TB00000000000010CC /* NetworkMonitor.swift */,
+				TB00000000000010CE /* RedirectHandler.swift */,
+				TB00000000000010D0 /* RequestModifier.swift */,
+				TB00000000000010D2 /* ResponseCacheControlPolicy.swift */,
+				TB00000000000010D4 /* RetryStrategy.swift */,
+				TB00000000000010D6 /* SessionDataTask.swift */,
+				TB00000000000010D8 /* SessionDelegate.swift */,
+				TB00000000000010DA /* Filter.swift */,
+				TB00000000000010DC /* GIFAnimatedImage.swift */,
+				TB00000000000010DE /* GraphicsContext.swift */,
+				TB00000000000010E0 /* Image.swift */,
+				TB00000000000010E2 /* ImageDrawing.swift */,
+				TB00000000000010E4 /* ImageFormat.swift */,
+				TB00000000000010E6 /* ImageProcessor.swift */,
+				TB00000000000010E8 /* ImageProgressive.swift */,
+				TB00000000000010EA /* ImageTransition.swift */,
+				TB00000000000010EC /* Placeholder.swift */,
+				TB00000000000010EE /* CPListItem+Kingfisher.swift */,
+				TB00000000000010F0 /* HasImageComponent+Kingfisher.swift */,
+				TB00000000000010F2 /* ImageView+Kingfisher.swift */,
+				TB00000000000010F4 /* NSButton+Kingfisher.swift */,
+				TB00000000000010F6 /* NSTextAttachment+Kingfisher.swift */,
+				TB00000000000010F8 /* PHLivePhotoView+Kingfisher.swift */,
+				TB00000000000010FA /* UIButton+Kingfisher.swift */,
+				TB00000000000010FC /* AnimatedImageView.swift */,
+				TB00000000000010FE /* Indicator.swift */,
+				TB0000000000001100 /* ImageBinder.swift */,
+				TB0000000000001102 /* ImageContext.swift */,
+				TB0000000000001104 /* KFAnimatedImage.swift */,
+				TB0000000000001106 /* KFImage.swift */,
+				TB0000000000001108 /* KFImageOptions.swift */,
+				TB000000000000110A /* KFImageProtocol.swift */,
+				TB000000000000110C /* KFImageRenderer.swift */,
+				TB000000000000110E /* Box.swift */,
+				TB0000000000001110 /* CallbackQueue.swift */,
+				TB0000000000001112 /* CancellationToken.swift */,
+				TB0000000000001114 /* Delegate.swift */,
+				TB0000000000001116 /* DisplayLink.swift */,
+				TB0000000000001118 /* ExtensionHelpers.swift */,
+				TB000000000000111A /* Result.swift */,
+				TB000000000000111C /* Runtime.swift */,
+				TB000000000000111E /* SizeExtensions.swift */,
+				TB0000000000001120 /* String+SHA256.swift */,
 			);
 			sourceTree = "<group>";
 		};
 		AA1000000000000000000003 /* None */ = {
 			isa = PBXGroup;
 			children = (
-				TB0000000000001120 /* P38Video.mp4 */,
 				TB0000000000001122 /* Assets.xcassets */,
 				TB0000000000001124 /* Emoticons.bundle */,
 			);
@@ -1833,11 +1841,15 @@
 				TB0000000000001490 /* P36NavigationTests.swift */,
 				TB0000000000001492 /* P36ThreadTests.swift */,
 				TB0000000000001494 /* P37ControlsTests.swift */,
-				TB0000000000001496 /* P37NavigationTests.swift */,
-				TB0000000000001498 /* P38ForumTests.swift */,
-				TB000000000000149A /* P38MediaTests.swift */,
-				TB000000000000149C /* P38TabReselectionTests.swift */,
-				TB000000000000149E /* ProtocolTests.swift */,
+				TB0000000000001496 /* P38ForumTests.swift */,
+				TB0000000000001498 /* P38MediaTests.swift */,
+				TB000000000000149A /* P38TabReselectionTests.swift */,
+				TB000000000000149C /* P39GridTests.swift */,
+				TB000000000000149E /* P39NavigationTests.swift */,
+				TB00000000000014A0 /* P39PhotoTests.swift */,
+				TB00000000000014A2 /* P39SignTests.swift */,
+				TB00000000000014A4 /* ProtocolTests.swift */,
+				TB00000000000014A6 /* P38Video.mp4 */,
 			);
 			sourceTree = "<group>";
 		};
@@ -1993,7 +2005,6 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				TB0000000000001121,
 				TB0000000000001123,
 				TB0000000000001125,
 			);
@@ -2149,6 +2160,7 @@
 				TB000000000000111B,
 				TB000000000000111D,
 				TB000000000000111F,
+				TB0000000000001121,
 				TB0000000000001127,
 				TB0000000000001129,
 				TB000000000000112B,
@@ -2509,6 +2521,9 @@
 				TB000000000000149B,
 				TB000000000000149D,
 				TB000000000000149F,
+				TB00000000000014A1,
+				TB00000000000014A3,
+				TB00000000000014A5,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2622,6 +2637,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				TB00000000000014A7,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

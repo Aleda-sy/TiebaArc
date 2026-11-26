@@ -11,6 +11,7 @@ struct ExploreView: View {
     @State private var following = ConcernFeedState()
     @Environment(\.openTiebaRoute) private var openRoute
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     enum SubTab: String, CaseIterable, Hashable {
         case recommend = "推荐"
@@ -25,11 +26,13 @@ struct ExploreView: View {
                 }
             }
             .background(CommunityDesign.readingBackground)
-            .navigationTitle("发现")
+            .navigationTitle(horizontalSizeClass == .regular ? "" : "发现")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Picker("频道", selection: $subTab) {
+                ToolbarItem(placement: horizontalSizeClass == .regular ? .topBarLeading : .principal) {
+                    Picker("频道", selection: Binding(get: { subTab }, set: { value in
+                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { subTab = value }
+                    })) {
                         ForEach(SubTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
                     .pickerStyle(.segmented)

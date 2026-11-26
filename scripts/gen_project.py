@@ -109,7 +109,7 @@ def build_settings(config_name, target_level):
 
 
 def main():
-    app_sources, resources, protos, test_sources = [], [], [], []
+    app_sources, resources, protos, test_sources, test_resources = [], [], [], [], []
     for dirpath, _dirs, files in os.walk(os.path.join(ROOT, "App")):
         for f in sorted(files):
             rel = os.path.relpath(os.path.join(dirpath, f), ROOT)
@@ -142,6 +142,8 @@ def main():
         for f in sorted(files):
             if f.endswith(".swift"):
                 test_sources.append(os.path.relpath(os.path.join(dirpath, f), ROOT))
+            elif f.endswith((".mp4", ".json", ".png", ".jpg")):
+                test_resources.append(os.path.relpath(os.path.join(dirpath, f), ROOT))
     # ThirdParty 成熟库源码（浅克隆官方仓库，IOS_PLAN §ThirdParty 模式）：
     # Kingfisher（图片加载缓存）直接编入主 target；
     # 排除 .git / 文档样例代码（docc 内示例不可独立编译）
@@ -211,11 +213,16 @@ def main():
         rt_children.append((fid, rel))
         rt_buildfiles.append(bid)
 
-    test_children, test_buildfiles = [], []
+    test_children, test_buildfiles, test_resource_buildfiles = [], [], []
     for rel in test_sources:
         bid, fid = add_file(rel, IDS["test_group"], os.path.basename(rel), in_sources=True)
         test_children.append((fid, os.path.basename(rel)))
         test_buildfiles.append(bid)
+    for rel in test_resources:
+        ftype = "video.mpeg4" if rel.endswith(".mp4") else "file"
+        bid, fid = add_file(rel, IDS["test_group"], os.path.basename(rel), ftype=ftype, in_sources=False)
+        test_children.append((fid, os.path.basename(rel)))
+        test_resource_buildfiles.append(bid)
 
 
     L = []
@@ -480,6 +487,8 @@ def main():
     a("\t\t\tisa = PBXResourcesBuildPhase;")
     a("\t\t\tbuildActionMask = 2147483647;")
     a("\t\t\tfiles = (")
+    for b in test_resource_buildfiles:
+        a("\t\t\t\t%s," % b)
     a("\t\t\t);")
     a("\t\t\trunOnlyForDeploymentPostprocessing = 0;")
     a("\t\t};")

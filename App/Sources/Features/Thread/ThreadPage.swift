@@ -232,6 +232,7 @@ struct ThreadPage: View {
     var preview: ThreadPreview? = nil
 
     @Environment(AppState.self) private var appState
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @ObservedObject private var blocker = BlockManager.shared
     @Bindable private var prefs = AppPreferences.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -282,13 +283,13 @@ struct ThreadPage: View {
     var body: some View {
         ZStack { content }
             .background(Color(.systemBackground))
-            .navigationTitle(forumName.isEmpty ? "帖子" : forumName)
+            .navigationTitle(horizontalSizeClass == .regular ? "" : (forumName.isEmpty ? "帖子" : forumName))
             .navigationBarTitleDisplayMode(.inline)
             // 导航栏中央吧名：点击进对应贴吧（Android 顶栏吧名可点对齐）
             .toolbar {
                 if let route = ThreadNavigationContext(forumName: displayForumName,
                                                        forumAvatar: forumAvatar.isEmpty ? (preview?.forumAvatar ?? "") : forumAvatar).forumRoute {
-                    ToolbarItem(placement: .principal) {
+                    ToolbarItem(placement: horizontalSizeClass == .regular ? .topBarLeading : .principal) {
                         TiebaRouteLink(value: route) {
                             HStack(spacing: 6) {
                                 forumToolbarAvatar
@@ -307,7 +308,7 @@ struct ThreadPage: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if showsReplyControls {
-                    PageReplyTransitionSurface { replyBar }
+                    replyBar
                 }
             }
             .toolbar {

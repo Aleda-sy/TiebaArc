@@ -51,11 +51,9 @@ struct SettingsView: View {
                 }
             }
 
-            if !prefs.safeMode {
-                Section("签到") {
-                    TiebaRouteLink(value: AppRoute.settingsPage(.sign), showsDisclosure: true) {
-                        SettingsLabel("一键签到", systemImage: "checkmark.seal", tint: .green)
-                    }
+            Section("签到") {
+                TiebaRouteLink(value: AppRoute.settingsPage(.sign), showsDisclosure: true) {
+                    SettingsLabel("一键签到", systemImage: "checkmark.seal", tint: .green)
                 }
             }
 
@@ -336,6 +334,8 @@ struct OKSignSettingsView: View {
     @Environment(AppState.self) private var appState
     @Bindable private var prefs = AppPreferences.shared
     @State private var running = false
+    @State private var signTask: Task<Void, Never>?
+    @State private var signProgress: OKSigner.SignProgress?
     @State private var progressText = ""
     @State private var resultText: String?
 
@@ -369,7 +369,8 @@ struct OKSignSettingsView: View {
 
             Section {
                 Button {
-                    Task { await runSign() }
+                    guard !running else { return }
+                    signTask = Task { await runSign() }
                 } label: {
                     HStack {
                         SettingsLabel("立即一键签到", systemImage: "checkmark.seal", tint: .green)
@@ -378,14 +379,32 @@ struct OKSignSettingsView: View {
                     }
                 }
                 .disabled(running || !appState.isLoggedIn)
+                .accessibilityIdentifier("sign.start")
+                if prefs.safeMode {
+                    Text("安全模式已开启，请在设置中关闭后再签到")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 if !appState.isLoggedIn {
                     Text("请先登录").font(.footnote).foregroundStyle(.secondary)
                 }
                 if !progressText.isEmpty {
                     Text(progressText).font(.footnote).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("sign.progress")
+                }
+                if let progress = signProgress, progress.total > 0 {
+                    if running {
+                        ProgressView(value: Double(progress.signedCount), total: Double(progress.total))
+                    }
+                    Text("已处理 \(progress.signedCount)/\(progress.total) · 成功 \(progress.successCount) · 失败 \(progress.failureCount)")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                if running {
+                    Button("停止签到", role: .destructive) { signTask?.cancel() }
+                        .accessibilityIdentifier("sign.cancel")
                 }
                 if let resultText {
                     Text(resultText).font(.footnote)
+                        .accessibilityIdentifier("sign.result")
                 }
             } footer: {
                 Text("一键签到会模拟桌面小组件入口（from_widget=1）以获得双倍经验；签到结果按等级门槛与 msign 上限分批处理。")
@@ -393,28 +412,40 @@ struct OKSignSettingsView: View {
         }
         .navigationTitle("一键签到")
         .navigationBarTitleDisplayMode(.inline)
+        .onDisappear { signTask?.cancel() }
     }
 
     private func runSign() async {
-        guard let account = appState.account else { return }
+        guard !running else { return }
+        guard let account = appState.account else { resultText = "请先登录后再签到"; return }
+        guard !prefs.safeMode else {
+            resultText = "安全模式已开启，请在设置中关闭后再签到"
+            return
+        }
         running = true
         resultText = nil
-        defer { running = false }
+        signProgress = nil
+        progressText = "正在检查登录信息…"
+        defer { running = false; signTask = nil }
         await appState.refreshTbsIfNeeded()
+        guard !Task.isCancelled else { progressText = ""; resultText = "签到已停止"; return }
+        guard appState.account?.uid == account.uid else {
+            progressText = ""; resultText = "当前账号已切换或退出，签到已停止"; return
+        }
         let ok = await OKSigner.run(
             account: appState.account ?? account,
             slowMode: prefs.oksignSlowMode,
             useMSign: prefs.oksignUseOfficialOksign,
             failAutoStop: prefs.oksignFailAutoStop) { p in
+            signProgress = p
             if p.finished {
                 progressText = ""
-                resultText = p.errorText ?? (p.successCount > 0
-                    ? "签到完成：成功 \(p.successCount)/\(p.total) 个吧"
-                    : "没有可签到的吧")
-            } else if !p.currentForum.isEmpty {
-                progressText = "正在签到 (\(p.signedCount + 1)/\(p.total))：\(p.currentForum)吧"
+                let summary = p.total > 0
+                    ? "签到结束：成功 \(p.successCount)，失败 \(p.failureCount)，共 \(p.total) 个吧"
+                    : "关注的贴吧今天都已签到"
+                resultText = p.errorText.map { p.total > 0 ? "\(summary)\n\($0)" : $0 } ?? summary
             } else {
-                progressText = "即将开始签到（共 \(p.total) 个吧）"
+                progressText = p.stage
             }
         }
         // 记录当天已签

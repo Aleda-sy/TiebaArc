@@ -5,6 +5,7 @@ struct NotificationsView: View {
     @Environment(\.openTiebaRoute) private var openRoute
     @Environment(AppState.self) private var appState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @ObservedObject private var blocker = BlockManager.shared
     @Bindable private var prefs = AppPreferences.shared
     @StateObject private var inbox = NotificationInbox()
@@ -44,10 +45,10 @@ struct NotificationsView: View {
                 }
             }
             .background(Color(.systemBackground))
-            .navigationTitle("通知")
+            .navigationTitle(horizontalSizeClass == .regular ? "" : "通知")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .principal) {
+                ToolbarItem(placement: horizontalSizeClass == .regular ? .topBarLeading : .principal) {
                     if appState.isLoggedIn {
                         Picker("通知类型", selection: selection) {
                             ForEach(MessageTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }

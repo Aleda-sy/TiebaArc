@@ -27,7 +27,7 @@ enum FeedCardPresentation: Equatable {
 }
 
 enum FeedGridMetrics {
-    static let gap: CGFloat = 14
+    static let gap: CGFloat = 12
     static let horizontalMargin: CGFloat = 16
 
     static func columnCount(for width: CGFloat) -> Int {

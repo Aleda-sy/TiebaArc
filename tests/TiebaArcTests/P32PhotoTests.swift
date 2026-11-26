@@ -40,9 +40,10 @@ final class P32PhotoTests: XCTestCase {
         XCTAssertEqual(local.merging(serverItems: []).items, local.items)
     }
 
-    func testLongImageUsesWindowWidthAndCanScrollVertically() {
+    func testLongImageStartsFullyVisibleAndCanZoomToWindowWidth() {
         let layout = PhotoZoomLayout(image: CGSize(width: 1000, height: 10000), viewport: CGSize(width: 400, height: 800))
-        XCTAssertEqual(layout.minimumScale, 0.4, accuracy: 0.001)
+        XCTAssertEqual(layout.minimumScale, 0.08, accuracy: 0.001)
+        XCTAssertEqual(layout.doubleTapScale, 0.4, accuracy: 0.001)
         XCTAssertGreaterThan(layout.maximumScale, layout.minimumScale)
         let invalid = PhotoZoomLayout(image: .zero, viewport: .zero)
         XCTAssertTrue(invalid.minimumScale.isFinite)

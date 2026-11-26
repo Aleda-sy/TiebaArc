@@ -566,7 +566,6 @@ struct ThreadListView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @ObservedObject private var blocker = BlockManager.shared
     @State private var visibleRows: [BlockManager.ThreadProjection]?
-    @State private var regularWidth: CGFloat = 744
 
     private struct ProjectionInputs: Equatable {
         let threads: [Tieba_ThreadInfo]
@@ -610,10 +609,7 @@ struct ThreadListView: View {
 
     private var regularRows: some View {
         LazyVStack(spacing: FeedGridMetrics.gap) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: FeedGridMetrics.gap,
-                                                         alignment: .top),
-                                     count: FeedGridMetrics.columnCount(for: regularWidth)),
-                      spacing: FeedGridMetrics.gap) {
+            FeedWaterfallLayout {
                 ForEach(visibleRows ?? []) { row in
                     if row.blocked {
                         BlockedContentRow()
@@ -630,13 +626,6 @@ struct ThreadListView: View {
         }
         .padding(.horizontal, FeedGridMetrics.horizontalMargin)
         .padding(.vertical, FeedGridMetrics.gap)
-        .background {
-            GeometryReader { geometry in
-                Color.clear.onChange(of: geometry.size.width, initial: true) { _, width in
-                    regularWidth = width
-                }
-            }
-        }
     }
 
     private func card(for row: BlockManager.ThreadProjection, presentation: FeedCardPresentation) -> some View {

@@ -147,7 +147,8 @@ final class P38MediaTests: XCTestCase {
 
     @MainActor
     func testClosingNativePlaybackReleasesThePlayerItemAndIsIdempotent() throws {
-        let video = TiebaVideoDescriptor(videoURL: try XCTUnwrap(Bundle.main.url(forResource: "P38Video", withExtension: "mp4")))
+        XCTAssertNil(Bundle.main.url(forResource: "P38Video", withExtension: "mp4"))
+        let video = TiebaVideoDescriptor(videoURL: try XCTUnwrap(Bundle(for: Self.self).url(forResource: "P38Video", withExtension: "mp4")))
         let session = NativeVideoPlaybackSession(video: video)
         let player = try XCTUnwrap(session.player)
         XCTAssertNotNil(player.currentItem)
