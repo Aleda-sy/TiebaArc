@@ -106,6 +106,7 @@ struct HomeFeedPage: View {
     @State private var errorText: String?
     @State private var toast: String?
     @State private var showSignSettings = false
+    @State private var showLogin = false
     @State private var loadedUID: String?
     @State private var requests = RequestGeneration()
     @Bindable private var prefs = AppPreferences.shared
@@ -171,7 +172,9 @@ struct HomeFeedPage: View {
     private var content: some View {
         let snapshot = visibleSnapshot
         return Group {
-            if (isLoading || loadedUID != currentUID) && snapshot.likeForums.isEmpty && snapshot.historyForums.isEmpty {
+            if !appState.isLoggedIn {
+                loginGuidance
+            } else if (isLoading || loadedUID != currentUID) && snapshot.likeForums.isEmpty && snapshot.historyForums.isEmpty {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let err = errorText, snapshot.likeForums.isEmpty && snapshot.historyForums.isEmpty {
                 UnavailableView(title: "加载失败", systemImage: "list.bullet.rectangle",
@@ -220,6 +223,7 @@ struct HomeFeedPage: View {
         }) {
             SignSettingsSheet()
         }
+        .sheet(isPresented: $showLogin) { LoginView() }
         .onAppear { navigationGate.reset() }
         .task(id: currentUID) {
             await load(restoringCache: true)
@@ -233,6 +237,28 @@ struct HomeFeedPage: View {
         .onChange(of: prefs.pinnedForums) { _, _ in
             updateSortedForums()
         }
+    }
+
+    private var loginGuidance: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "square.grid.2x2")
+                .font(.system(size: 48, weight: .light))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text("登录后查看关注的贴吧")
+                .font(.title3.weight(.semibold))
+                .multilineTextAlignment(.center)
+            Text("把感兴趣的贴吧放在一起，随时回来看看。")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Button("去登录") { showLogin = true }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .accessibilityIdentifier("forum.directory.login")
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func forumDirectory(_ snapshot: ForumTabSnapshot) -> some View {
@@ -486,6 +512,13 @@ struct HomeFeedPage: View {
     private func load(restoringCache: Bool = false) async {
         let generation = requests.begin()
         let uid = currentUID
+        guard appState.isLoggedIn else {
+            install(ForumTabSnapshot(likeForums: [], historyForums: []))
+            loadedUID = uid
+            errorText = nil
+            isLoading = false
+            return
+        }
         isLoading = true
         defer { if requests.isCurrent(generation) { isLoading = false } }
         if loadedUID != uid {
@@ -503,8 +536,7 @@ struct HomeFeedPage: View {
             let snapshot = try await TabSnapshotStore.shared.refreshForums(uid: uid)
             guard !Task.isCancelled, requests.isCurrent(generation), currentUID == uid else { return }
             install(snapshot)
-            errorText = likeForums.isEmpty && historyForums.isEmpty && !appState.isLoggedIn
-                ? "登录后可查看关注的吧（当前未登录）" : nil
+            errorText = nil
         } catch {
             guard !Task.isCancelled, requests.isCurrent(generation), currentUID == uid else { return }
             if likeForums.isEmpty && historyForums.isEmpty { errorText = error.localizedDescription }

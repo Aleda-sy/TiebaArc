@@ -18,11 +18,36 @@ extension EnvironmentValues {
 /// A single routing action, with no second SwiftUI navigation state machine.
 struct TiebaRouteLink<Label: View>: View {
     let value: AppRoute
+    var showsDisclosure = false
     @ViewBuilder var label: () -> Label
     @Environment(\.openTiebaRoute) private var openRoute
 
     var body: some View {
-        Button { openRoute(value) } label: { label() }
+        if showsDisclosure {
+            routeButton.buttonStyle(.plain)
+        } else {
+            routeButton
+        }
+    }
+
+    private var routeButton: some View {
+        Button { openRoute(value) } label: {
+            if showsDisclosure {
+                HStack(spacing: 12) {
+                    label()
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(.primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            } else {
+                label()
+            }
+        }
     }
 }
 

@@ -31,6 +31,29 @@ final class AppPreferences {
     var followSystemNight: Bool { didSet { d.set(followSystemNight, forKey: "follow_system_night") } }
     var customPrimaryColor: String { didSet { d.set(customPrimaryColor, forKey: "custom_primary_color") } }
 
+    /// Content controls keep an accent independently of the navigation bar's neutral icons.
+    func resolvedAccentColor(for colorScheme: ColorScheme) -> Color {
+        Color(hexString: resolvedAccentHex(for: colorScheme))
+    }
+
+    func resolvedAccentHex(for colorScheme: ColorScheme) -> String {
+        let selectedTheme = colorScheme == .dark ? darkTheme : theme
+        let themeHex = (AppTheme(rawValue: selectedTheme) ?? .tieba).primaryHex
+        let candidate = customPrimaryColor.isEmpty ? themeHex : customPrimaryColor
+        let hex = candidate.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard hex.count == 7, hex.first == "#",
+              hex.dropFirst().allSatisfy({ $0.isHexDigit }),
+              let rgb = UInt32(hex.dropFirst(), radix: 16) else { return "#4477E0" }
+        let red = Double((rgb >> 16) & 0xFF) / 255
+        let green = Double((rgb >> 8) & 0xFF) / 255
+        let blue = Double(rgb & 0xFF) / 255
+        // Near-white tint makes white prominent labels and switch thumbs disappear.
+        // Keep the stored preference intact; only its control presentation falls back.
+        if min(red, green, blue) > 0.9 { return "#4477E0" }
+        if colorScheme == .dark, max(red, green, blue) < 0.12 { return "#4477E0" }
+        return hex
+    }
+
     // MARK: - 外观/阅读
     var fontScale: Double { didSet { d.set(fontScale, forKey: "fontScale") } }
     var hideMedia: Bool { didSet { d.set(hideMedia, forKey: "hideMedia") } }
@@ -184,23 +207,21 @@ enum AppTheme: String, CaseIterable, Identifiable {
         }
     }
     var isDark: Bool { rawValue.contains("dark") }
-    /// 主色（用于展示圆点；深色主题给近似色）
-    var primary: Color {
+    var primaryHex: String {
         switch self {
         // 对齐 Android colors.xml：tieba=#4477E0；浅色主题 tieba/blue 同值；
         // 深色主题（blueDark/greyDark/amoledDark）primary 全部为贴吧蓝；
         // pink=#FF9A9E、red=#C51100、purple=#512DA8、black=#000000
-        case .tieba: return Color(red: 0x44 / 255.0, green: 0x77 / 255.0, blue: 0xE0 / 255.0)
-        case .blue: return Color(red: 0x44 / 255.0, green: 0x77 / 255.0, blue: 0xE0 / 255.0)
-        case .black: return Color(red: 0, green: 0, blue: 0)
-        case .pink: return Color(red: 0xFF / 255.0, green: 0x9A / 255.0, blue: 0x9E / 255.0)
-        case .red: return Color(red: 0xC5 / 255.0, green: 0x11 / 255.0, blue: 0x00 / 255.0)
-        case .purple: return Color(red: 0x51 / 255.0, green: 0x2D / 255.0, blue: 0xA8 / 255.0)
-        case .blueDark: return Color(red: 0x44 / 255.0, green: 0x77 / 255.0, blue: 0xE0 / 255.0)
-        case .greyDark: return Color(red: 0x44 / 255.0, green: 0x77 / 255.0, blue: 0xE0 / 255.0)
-        case .amoledDark: return Color(red: 0x44 / 255.0, green: 0x77 / 255.0, blue: 0xE0 / 255.0)
+        case .tieba, .blue, .blueDark, .greyDark, .amoledDark: return "#4477E0"
+        case .black: return "#000000"
+        case .pink: return "#FF9A9E"
+        case .red: return "#C51100"
+        case .purple: return "#512DA8"
         }
     }
+
+    /// Theme swatches retain their original palette; content tint is resolved separately.
+    var primary: Color { Color(hexString: primaryHex) }
 }
 
 /// 字体档位（对应 Android `AppFontSizeActivity` 的 6 档）

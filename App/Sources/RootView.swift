@@ -30,12 +30,8 @@ struct RootView: View {
         return (AppTheme(rawValue: prefs.darkTheme) ?? .greyDark).isDark
     }
 
-    /// 全局 tint：自定义主色优先，否则当前主题主色（Android colorPrimary）
     private var tintColor: Color {
-        if !prefs.customPrimaryColor.isEmpty {
-            return Color(hexString: prefs.customPrimaryColor)
-        }
-        return (AppTheme(rawValue: prefs.darkTheme) ?? .tieba).primary
+        prefs.resolvedAccentColor(for: usesDarkTheme ? .dark : .light)
     }
 
 

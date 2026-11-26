@@ -23,44 +23,43 @@ struct ProfileView: View {
             if let account = appState.account {
                 let uid = Int64(account.uid) ?? 0
                 Section("我的内容") {
-                    TiebaRouteLink(value: AppRoute.userPosts(uid: uid, name: account.name, isThread: true)) {
+                    TiebaRouteLink(value: AppRoute.userPosts(uid: uid, name: account.name, isThread: true), showsDisclosure: true) {
                         rowLabel("我的发帖", icon: "doc.text", color: .blue)
                     }
-                    TiebaRouteLink(value: AppRoute.userPosts(uid: uid, name: account.name, isThread: false)) {
+                    TiebaRouteLink(value: AppRoute.userPosts(uid: uid, name: account.name, isThread: false), showsDisclosure: true) {
                         rowLabel("我的回帖", icon: "bubble.right", color: .teal)
                     }
-                    TiebaRouteLink(value: AppRoute.store) {
+                    TiebaRouteLink(value: AppRoute.store, showsDisclosure: true) {
                         rowLabel("我的收藏", icon: "star", color: .orange)
                     }
-                    TiebaRouteLink(value: AppRoute.history) {
+                    TiebaRouteLink(value: AppRoute.history, showsDisclosure: true) {
                         rowLabel("浏览历史", icon: "clock.arrow.circlepath", color: .purple)
                     }
                 }
                 Section("关注与资料") {
-                    TiebaRouteLink(value: AppRoute.myForums) {
+                    TiebaRouteLink(value: AppRoute.myForums, showsDisclosure: true) {
                         rowLabel("我的关注吧", icon: "square.grid.2x2", color: .indigo)
                     }
-                    TiebaRouteLink(value: AppRoute.following(uid: uid, isFollow: true)) {
+                    TiebaRouteLink(value: AppRoute.following(uid: uid, isFollow: true), showsDisclosure: true) {
                         rowLabel("关注列表", icon: "person.2", color: .blue)
                     }
-                    TiebaRouteLink(value: AppRoute.following(uid: uid, isFollow: false)) {
+                    TiebaRouteLink(value: AppRoute.following(uid: uid, isFollow: false), showsDisclosure: true) {
                         rowLabel("粉丝列表", icon: "person.2.wave.2", color: .pink)
                     }
-                    TiebaRouteLink(value: AppRoute.editProfile) {
+                    TiebaRouteLink(value: AppRoute.editProfile, showsDisclosure: true) {
                         rowLabel("修改资料", icon: "pencil.line", color: .teal)
                     }
                 }
             }
 
             Section {
-                TiebaRouteLink(value: AppRoute.settings) {
+                TiebaRouteLink(value: AppRoute.settings, showsDisclosure: true) {
                     rowLabel("设置", icon: "gearshape", color: .gray)
                 }
-                .tint(.primary)
-                TiebaRouteLink(value: AppRoute.service) {
+                TiebaRouteLink(value: AppRoute.service, showsDisclosure: true) {
                     rowLabel("服务中心", icon: "headphones", color: .green)
                 }
-                TiebaRouteLink(value: AppRoute.settingsPage(.about)) {
+                TiebaRouteLink(value: AppRoute.settingsPage(.about), showsDisclosure: true) {
                     rowLabel("关于", icon: "info.circle", color: .gray)
                 }
             }
@@ -145,6 +144,7 @@ struct ProfileView: View {
             Button("登录百度账号") { showLogin = true }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
+                .accessibilityIdentifier("profile.login")
             Text("登录后查看消息、收藏和关注。账号凭证仅保存在本机。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -222,7 +222,7 @@ struct MyForumsView: View {
                 UnavailableView(title: "暂无关注的吧", systemImage: "square.grid.2x2")
             } else {
                 List(forums) { f in
-                    TiebaRouteLink(value: AppRoute.forum(f.name)) {
+                    TiebaRouteLink(value: AppRoute.forum(f.name), showsDisclosure: true) {
                         HStack(spacing: 10) {
                             AvatarView(url: tiebaImageURL(f.avatar), size: 36)
                             VStack(alignment: .leading, spacing: 2) {

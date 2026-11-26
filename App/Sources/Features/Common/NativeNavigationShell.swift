@@ -65,7 +65,7 @@ struct NativeNavigationShell: UIViewControllerRepresentable {
 }
 
 @MainActor
-final class TiebaTabController: UITabBarController {
+final class TiebaTabController: UITabBarController, UITabBarControllerDelegate {
     private let appState: AppState
     private(set) var stacks: [UINavigationController] = []
     private var exploreHidden = false
@@ -81,6 +81,7 @@ final class TiebaTabController: UITabBarController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        delegate = self
         view.backgroundColor = .systemBackground
         if #available(iOS 18, *) { mode = .tabBar }
         if #available(iOS 26, *) { tabBarMinimizeBehavior = .never }
@@ -115,17 +116,26 @@ final class TiebaTabController: UITabBarController {
             if let current, visible.contains(where: { $0 === current }) { selectedViewController = current }
             else { selectedViewController = visible.first }
             isConfigured = true
+            (selectedViewController as? TiebaNavigationController)?.syncBottomBarVisibility()
         }
         let badgeText = badge > 0 ? (badge > 99 ? "99+" : String(badge)) : nil
         if stacks[2].tabBarItem.badgeValue != badgeText { stacks[2].tabBarItem.badgeValue = badgeText }
         let style: UIUserInterfaceStyle = colorScheme.map { $0 == .dark ? .dark : .light } ?? .unspecified
         if overrideUserInterfaceStyle != style { overrideUserInterfaceStyle = style }
+        // New UIHostingControllers do not inherit SwiftUI's root environment.
+        // Keep UIKit content controls accented, and neutralize only navigation chrome.
+        if view.tintColor != tintColor { view.tintColor = tintColor }
         if tabBar.tintColor != tintColor { tabBar.tintColor = tintColor }
     }
 
     func select(tab: Int) {
         let index = min(max(tab, 0), stacks.count - 1)
         selectedViewController = stacks[index == 0 && exploreHidden ? 1 : index]
+        (selectedViewController as? TiebaNavigationController)?.syncBottomBarVisibility()
+    }
+
+    func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
+        (viewController as? TiebaNavigationController)?.syncBottomBarVisibility()
     }
 
     func open(_ route: AppRoute, animated: Bool = true) {
@@ -138,6 +148,7 @@ final class TiebaTabController: UITabBarController {
         guard navigation.transitionCoordinator == nil else { return }
         let target = makeHost(AnyView(RouteView(route: route)), navigation: navigation)
         target.route = route
+        if case .forum = route { target.forumChromeProgress = 0 }
         target.hidesBottomBarWhenPushed = NativeNavigationPolicy.hidesBottomBar(
             isRoot: false, regularWidth: traitCollection.horizontalSizeClass == .regular)
         navigation.pushViewController(target, animated: animated && !UIAccessibility.isReduceMotionEnabled)
@@ -162,9 +173,12 @@ final class TiebaTabController: UITabBarController {
 }
 
 @MainActor
-final class TiebaNavigationController: UINavigationController {
+final class TiebaNavigationController: UINavigationController, UINavigationControllerDelegate {
+    private let bottomBarFade = NativeTabBarFadeCoordinator()
+
     override func viewDidLoad() {
         super.viewDidLoad()
+        delegate = self
         registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (controller: TiebaNavigationController, _) in
             controller.updateBottomBarPolicy()
         }
@@ -176,12 +190,65 @@ final class TiebaNavigationController: UINavigationController {
             controller.hidesBottomBarWhenPushed = NativeNavigationPolicy.hidesBottomBar(
                 isRoot: index == 0, regularWidth: regular)
         }
+        bottomBarFade.settle(in: self)
+    }
+
+    override var childForStatusBarStyle: UIViewController? { topViewController }
+
+    func syncBottomBarVisibility() { bottomBarFade.settle(in: self) }
+
+    func navigationController(_ navigationController: UINavigationController,
+                              willShow viewController: UIViewController, animated: Bool) {
+        (viewController as? TiebaHostingController)?.applyNavigationChrome()
+        bottomBarFade.prepare(in: self, showing: viewController, animated: animated)
+    }
+
+    func navigationController(_ navigationController: UINavigationController,
+                              didShow viewController: UIViewController, animated: Bool) {
+        bottomBarFade.settle(in: self)
+        (viewController as? TiebaHostingController)?.applyNavigationChrome()
     }
 }
 
 @MainActor
 final class TiebaHostingController: UIHostingController<AnyView> {
     var route: AppRoute?
+    var forumChromeProgress: CGFloat?
+
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        if let progress = forumChromeProgress, progress < 0.5 { return .lightContent }
+        return super.preferredStatusBarStyle
+    }
+
+    func applyNavigationChrome() {
+        guard let navigationController, navigationController.topViewController === self else { return }
+        guard let progress = forumChromeProgress else {
+            navigationController.navigationBar.tintColor = .label
+            setNeedsStatusBarAppearanceUpdate()
+            return
+        }
+        let appearance = UINavigationBarAppearance()
+        if progress >= 1 {
+            appearance.configureWithDefaultBackground()
+        } else {
+            appearance.configureWithTransparentBackground()
+            appearance.backgroundColor = UIColor.systemBackground.withAlphaComponent(progress * 0.9)
+        }
+        let tint = UIColor { traits in
+            let label = UIColor.label.resolvedColor(with: traits)
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            label.getRed(&r, green: &g, blue: &b, alpha: &a)
+            return UIColor(red: 1 + (r - 1) * progress, green: 1 + (g - 1) * progress,
+                           blue: 1 + (b - 1) * progress, alpha: 1)
+        }
+        appearance.titleTextAttributes = [.foregroundColor: tint]
+        navigationItem.standardAppearance = appearance
+        navigationItem.scrollEdgeAppearance = appearance
+        navigationItem.compactAppearance = appearance
+        navigationController.navigationBar.tintColor = tint
+        setNeedsStatusBarAppearanceUpdate()
+        navigationController.setNeedsStatusBarAppearanceUpdate()
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -195,11 +262,12 @@ final class TiebaHostingController: UIHostingController<AnyView> {
 private struct HostedTiebaPage: View {
     let content: AnyView
     @Bindable private var prefs = AppPreferences.shared
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         content
             .dynamicTypeSize(dynamicSize)
-            .tint(.primary)
+            .tint(prefs.resolvedAccentColor(for: colorScheme))
     }
 
     private var dynamicSize: DynamicTypeSize {

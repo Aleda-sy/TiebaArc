@@ -424,6 +424,12 @@ final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
         response.data.forum.name = name
         response.data.forum.avatar = P34Scenario.imageURL("forum")
         response.data.forum.slogan = "在这里分享与发现喜欢的内容"
+        // One directory entry has server artwork; the others exercise the avatar fallback.
+        if name == "摄影" {
+            var header = Tieba_FrsPage_HeadImgs()
+            header.imgURL = P34Scenario.imageURL("post-2")
+            response.data.activityHead.headImgs = [header]
+        }
         response.data.forum.isExists = 1
         response.data.forum.isLike = 1
         response.data.forum.memberNum = 123_456

@@ -9,7 +9,7 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
-                TiebaRouteLink(value: AppRoute.settingsPage(.account)) {
+                TiebaRouteLink(value: AppRoute.settingsPage(.account), showsDisclosure: true) {
                     SettingsLabel("账号管理", systemImage: "person.crop.rectangle", tint: .blue)
                 }
             }
@@ -19,16 +19,17 @@ struct SettingsView: View {
                     SettingsLabel("安全模式", systemImage: "shield.lefthalf.filled", tint: .green,
                                   subtitle: "开启后所有写操作（发帖/点赞/签到等）将被拦截，客户端只读")
                 }
+                .accessibilityIdentifier("settings.safeMode")
                 Toggle(isOn: $prefs.incognitoMode) {
                     SettingsLabel("无痕模式（不记录浏览历史）", systemImage: "eye.slash", tint: .indigo)
                 }
             }
 
             Section("外观") {
-                TiebaRouteLink(value: AppRoute.settingsPage(.theme)) {
+                TiebaRouteLink(value: AppRoute.settingsPage(.theme), showsDisclosure: true) {
                     SettingsLabel("主题设置", systemImage: "paintpalette", tint: .purple)
                 }
-                TiebaRouteLink(value: AppRoute.settingsPage(.font)) {
+                TiebaRouteLink(value: AppRoute.settingsPage(.font), showsDisclosure: true) {
                     SettingsLabel("字体大小（\(FontScaleOption.label(for: prefs.fontScale))）",
                                   systemImage: "textformat.size", tint: .indigo)
                 }
@@ -36,10 +37,10 @@ struct SettingsView: View {
             }
 
             Section("屏蔽") {
-                TiebaRouteLink(value: AppRoute.settingsPage(.blockedUsers)) {
+                TiebaRouteLink(value: AppRoute.settingsPage(.blockedUsers), showsDisclosure: true) {
                     SettingsLabel("黑名单", systemImage: "person.crop.circle.badge.minus", tint: .red)
                 }
-                TiebaRouteLink(value: AppRoute.settingsPage(.blockedKeywords)) {
+                TiebaRouteLink(value: AppRoute.settingsPage(.blockedKeywords), showsDisclosure: true) {
                     SettingsLabel("屏蔽词管理", systemImage: "text.badge.minus", tint: .orange)
                 }
                 Toggle(isOn: $prefs.hideBlockedContent) {
@@ -52,7 +53,7 @@ struct SettingsView: View {
 
             if !prefs.safeMode {
                 Section("签到") {
-                    TiebaRouteLink(value: AppRoute.settingsPage(.sign)) {
+                    TiebaRouteLink(value: AppRoute.settingsPage(.sign), showsDisclosure: true) {
                         SettingsLabel("一键签到", systemImage: "checkmark.seal", tint: .green)
                     }
                 }
@@ -118,7 +119,7 @@ struct SettingsView: View {
                 }
                 NotificationPermissionButton()
                 ClearCacheButton()
-                TiebaRouteLink(value: AppRoute.settingsPage(.about)) {
+                TiebaRouteLink(value: AppRoute.settingsPage(.about), showsDisclosure: true) {
                     SettingsLabel("关于", systemImage: "info.circle", tint: .gray)
                 }
             }
@@ -566,7 +567,7 @@ struct AccountManageView: View {
                         SettingsLabel("复制 BDUSS", systemImage: "doc.on.doc", tint: .blue)
                     }
                     // 修改用户名（Android AccountManagePage：跳百度网页）
-                    TiebaRouteLink(value: AppRoute.settingsPage(.changeUsername)) {
+                    TiebaRouteLink(value: AppRoute.settingsPage(.changeUsername), showsDisclosure: true) {
                         SettingsLabel("修改用户名", systemImage: "person.text.rectangle", tint: .indigo)
                     }
                 }
