@@ -15,9 +15,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "AA100000000000000000000B"
-               BuildableName = "TiebaLite.app"
-               BlueprintName = "TiebaLite"
-               ReferencedContainer = "container:TiebaLite.xcodeproj">
+               BuildableName = "TiebaArc.app"
+               BlueprintName = "TiebaArc"
+               ReferencedContainer = "container:TiebaArc.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
          <BuildActionEntry
@@ -29,9 +29,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "AA1000000000000000000015"
-               BuildableName = "TiebaLiteTests.xctest"
-               BlueprintName = "TiebaLiteTests"
-               ReferencedContainer = "container:TiebaLite.xcodeproj">
+               BuildableName = "TiebaArcTests.xctest"
+               BlueprintName = "TiebaArcTests"
+               ReferencedContainer = "container:TiebaArc.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -48,9 +48,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "AA1000000000000000000015"
-               BuildableName = "TiebaLiteTests.xctest"
-               BlueprintName = "TiebaLiteTests"
-               ReferencedContainer = "container:TiebaLite.xcodeproj">
+               BuildableName = "TiebaArcTests.xctest"
+               BlueprintName = "TiebaArcTests"
+               ReferencedContainer = "container:TiebaArc.xcodeproj">
             </BuildableReference>
          </TestableReference>
       </Testables>
@@ -70,9 +70,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "AA100000000000000000000B"
-            BuildableName = "TiebaLite.app"
-            BlueprintName = "TiebaLite"
-            ReferencedContainer = "container:TiebaLite.xcodeproj">
+            BuildableName = "TiebaArc.app"
+            BlueprintName = "TiebaArc"
+            ReferencedContainer = "container:TiebaArc.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
@@ -87,9 +87,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "AA100000000000000000000B"
-            BuildableName = "TiebaLite.app"
-            BlueprintName = "TiebaLite"
-            ReferencedContainer = "container:TiebaLite.xcodeproj">
+            BuildableName = "TiebaArc.app"
+            BlueprintName = "TiebaArc"
+            ReferencedContainer = "container:TiebaArc.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>
@@ -99,9 +99,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "AA100000000000000000000B"
-            BuildableName = "TiebaLite.app"
-            BlueprintName = "TiebaLite"
-            ReferencedContainer = "container:TiebaLite.xcodeproj">
+            BuildableName = "TiebaArc.app"
+            BlueprintName = "TiebaArc"
+            ReferencedContainer = "container:TiebaArc.xcodeproj">
          </BuildableReference>
       </Buildables>
    </AnalyzeAction>

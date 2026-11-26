@@ -9,7 +9,7 @@ struct ExploreView: View {
     @State private var showOpenLink = false
     @State private var recommended = RecommendFeedState()
     @State private var following = ConcernFeedState()
-    @Binding var path: [AppRoute]
+    @Environment(\.openTiebaRoute) private var openRoute
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     enum SubTab: String, CaseIterable, Hashable {
@@ -18,7 +18,6 @@ struct ExploreView: View {
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
             Group {
                 switch subTab {
                 case .recommend: RecommendFeedView(state: recommended)
@@ -28,7 +27,6 @@ struct ExploreView: View {
             .background(CommunityDesign.readingBackground)
             .navigationTitle("发现")
             .navigationBarTitleDisplayMode(.inline)
-            .modifier(NativeRootTabVisibility(isRoot: path.isEmpty))
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     Picker("频道", selection: $subTab) {
@@ -39,7 +37,7 @@ struct ExploreView: View {
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
-                        path.append(AppRoute.search)
+                        openRoute(.search)
                     } label: {
                         Image(systemName: "magnifyingglass")
                             .foregroundStyle(.primary)
@@ -49,16 +47,16 @@ struct ExploreView: View {
                         Button { showOpenLink = true } label: {
                             Label("打开链接或帖号", systemImage: "link")
                         }
-                        Button { path.append(AppRoute.hot) } label: {
+                        Button { openRoute(.hot) } label: {
                             Label("热榜", systemImage: "flame")
                         }
-                        Button { path.append(AppRoute.topicList) } label: {
+                        Button { openRoute(.topicList) } label: {
                             Label("热议话题", systemImage: "flame.fill")
                         }
-                        Button { path.append(AppRoute.store) } label: {
+                        Button { openRoute(.store) } label: {
                             Label("我的收藏", systemImage: "star")
                         }
-                        Button { path.append(AppRoute.history) } label: {
+                        Button { openRoute(.history) } label: {
                             Label("浏览历史", systemImage: "clock.arrow.circlepath")
                         }
                     } label: {
@@ -68,10 +66,7 @@ struct ExploreView: View {
                     .tint(.primary)
                 }
             }
-            .tiebaNavigationDestinations(path: $path)
-            .sheet(isPresented: $showOpenLink) { OpenLinkSheet { path.append($0) } }
-            .dockModal(isPresented: showOpenLink)
-        }
+            .sheet(isPresented: $showOpenLink) { OpenLinkSheet(onOpen: openRoute) }
     }
 }
 
@@ -147,12 +142,6 @@ private struct RecommendFeedView: View {
                     Button(error) { Task { await loadFollowedForums() } }
                         .font(.footnote).padding(12)
                 }
-                if let feedback = state.refreshFeedback {
-                    Text(feedback)
-                        .font(.caption).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity).padding(10)
-                        .accessibilityAddTraits(.updatesFrequently)
-                }
                 ThreadListView(threads: visibleThreads,
                                dislikeProvider: { state.dislikeResources[$0] ?? [] },
                                onDislike: { thread in
@@ -184,6 +173,23 @@ private struct RecommendFeedView: View {
         }
         .floatingScrollEdge(.vertical)
         .background(CommunityDesign.readingBackground)
+        .overlay(alignment: .top) {
+            if let feedback = state.refreshFeedback {
+                Text(feedback)
+                    .font(.caption.weight(.medium))
+                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.top, 8)
+                    .allowsHitTesting(false)
+                    .accessibilityAddTraits(.updatesFrequently)
+                    .transition(.opacity)
+            }
+        }
+        .task(id: state.refreshFeedback) {
+            guard state.refreshFeedback != nil else { return }
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { state.refreshFeedback = nil }
+        }
         .task(id: appState.account?.uid) {
             let uid = appState.account?.uid ?? ""
             if state.loadedUID != uid {
@@ -439,8 +445,8 @@ struct RouteView: View {
     var body: some View {
         Group {
         switch route {
-        case .forum(let name):
-            ForumPage(forumName: name)
+        case .forum(let name, let preview):
+            ForumPage(forumName: name, preview: preview)
         case .thread(let id, let title, let forumId, let onlyLz, let desc, let preview):
             ThreadPage(threadID: id, title: title, forumId: forumId,
                        initialOnlyLz: onlyLz, initialSortDesc: desc, preview: preview)
@@ -451,7 +457,7 @@ struct RouteView: View {
         case .concern:
             ConcernPage()
         case .homeFeed:
-            HomeFeedPage(ownsNavigationStack: false)
+            HomeFeedPage()
         case .store:
             ThreadStorePage()
         case .history:
@@ -493,9 +499,8 @@ struct RouteView: View {
             GeneralTabListPage(forumId: id, forumName: name, tab: tab)
         case .floor(let threadId, let postId, let forumId, let name, let floor):
             FloorDetailPage(threadId: threadId, postId: postId, forumId: forumId,
-                            forumName: name, title: "\(floor)楼的回复")
+                            forumName: name, title: floor > 0 ? "\(floor)楼的回复" : "楼中楼")
         }
         }
-        .pushedNavigationChrome(hidesDock: !route.isThread)
     }
 }

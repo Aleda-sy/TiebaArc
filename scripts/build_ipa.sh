@@ -1,6 +1,6 @@
 #!/bin/zsh
 # 构建仅包含 adhoc 签名的 ipa（本项目唯一交付构建方式，见 AGENTS.md）
-# 产物: ios/build/TiebaLite-adhoc.ipa
+# 产物: ios/build/TiebaArc-adhoc.ipa
 #
 # 关键事实（本机 Xcode 26.6 / iOS 26.5 SDK 实测）：
 # - xcodebuild 直接用 CODE_SIGN_IDENTITY="-" 报错
@@ -13,12 +13,13 @@ set -euo pipefail
 IOS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$IOS_DIR"
 BUILD_DIR="$IOS_DIR/build"
-APP_NAME="TiebaLite"
+APP_NAME="TiebaArc"
+BUNDLE_ID="com.tieba.arc"
 
 echo "== 1) 未签名 Release 构建（真机 arm64）=="
 xcodebuild \
-  -project TiebaLite.xcodeproj \
-  -scheme TiebaLite \
+  -project TiebaArc.xcodeproj \
+  -scheme TiebaArc \
   -configuration Release \
   -destination 'generic/platform=iOS' \
   -derivedDataPath "$BUILD_DIR/DerivedData" \
@@ -31,6 +32,8 @@ echo "构建退出码 0"
 
 APP_PATH="$BUILD_DIR/DerivedData/Build/Products/Release-iphoneos/$APP_NAME.app"
 [ -d "$APP_PATH" ] || { echo "❌ 未找到 .app: $APP_PATH"; exit 1; }
+ACTUAL_ID="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP_PATH/Info.plist")"
+[ "$ACTUAL_ID" = "$BUNDLE_ID" ] || { echo "❌ Bundle ID 异常: $ACTUAL_ID"; exit 1; }
 
 echo "== 2) 手动 adhoc 签名（嵌套代码先签，自内向外）=="
 # 未来若引入嵌套 framework/dylib，必须先签（codesign 不递归）
@@ -69,10 +72,14 @@ fi
 echo "✅ 无 embedded.mobileprovision"
 # 复核包内二进制签名仍是 adhoc
 TMP_CHECK="$(mktemp -d)"
-unzip -q "$BUILD_DIR/$APP_NAME-adhoc.ipa" "Payload/$APP_NAME.app/$APP_NAME" -d "$TMP_CHECK"
+trap 'rm -rf "$TMP_CHECK"' EXIT
+unzip -q "$BUILD_DIR/$APP_NAME-adhoc.ipa" "Payload/$APP_NAME.app/$APP_NAME" "Payload/$APP_NAME.app/Info.plist" -d "$TMP_CHECK"
+INNER_ID="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$TMP_CHECK/Payload/$APP_NAME.app/Info.plist")"
+[ "$INNER_ID" = "$BUNDLE_ID" ] || { echo "❌ ipa Bundle ID 异常: $INNER_ID"; exit 1; }
 INNER_OUT="$(codesign -dv "$TMP_CHECK/Payload/$APP_NAME.app/$APP_NAME" 2>&1 || true)"
 echo "$INNER_OUT" | grep -q '^Signature=adhoc$' \
   || { echo "❌ ipa 内主二进制签名非 adhoc"; rm -rf "$TMP_CHECK"; exit 1; }
 rm -rf "$TMP_CHECK"
 echo "✅ 包内主二进制 Signature=adhoc"
+echo "✅ 包内 Bundle ID=$BUNDLE_ID"
 echo "✅ 产物: $BUILD_DIR/$APP_NAME-adhoc.ipa ($(du -h "$BUILD_DIR/$APP_NAME-adhoc.ipa" | cut -f1))"

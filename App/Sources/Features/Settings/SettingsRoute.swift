@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 设置中心及子页面的 push 目标，统一注册到所属 NavigationStack。
+/// Settings destinations use the current native navigation controller.
 enum SettingsRoute: Hashable {
     case account
     case theme

@@ -1,5 +1,5 @@
 import XCTest
-@testable import TiebaLite
+@testable import TiebaArc
 import SwiftProtobuf
 
 /// 协议层单测：签名、multipart 信封、CommonRequest 字段、错误探测。
@@ -284,7 +284,7 @@ final class ProtocolTests: XCTestCase {
 
     @MainActor
     func testBlockRulesApplyKeywordsToCommentsAndRejectDuplicateAuthors() throws {
-        let suite = "TiebaLiteTests.Blocks.\(UUID().uuidString)"
+        let suite = "TiebaArcTests.Blocks.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let blocks = BlockManager(defaults: defaults)

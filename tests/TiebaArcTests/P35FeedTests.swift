@@ -1,40 +1,32 @@
 import XCTest
-@testable import TiebaLite
+@testable import TiebaArc
 
 final class P35FeedTests: XCTestCase {
-    func testWaterfallUsesTwoThreeOrFourColumns() {
-        XCTAssertEqual(FeedWaterfallMetrics.columnCount(for: 744), 2)
-        XCTAssertEqual(FeedWaterfallMetrics.columnCount(for: 1_024), 2)
-        XCTAssertEqual(FeedWaterfallMetrics.columnCount(for: 1_032), 2)
-        XCTAssertEqual(FeedWaterfallMetrics.columnCount(for: 1_194), 3)
-        XCTAssertEqual(FeedWaterfallMetrics.columnCount(for: 1_376), 3)
-        XCTAssertEqual(FeedWaterfallMetrics.columnCount(for: 1_600), 4)
-        XCTAssertEqual(FeedWaterfallMetrics.columnCount(for: 4_000), 4)
-        XCTAssertEqual(FeedWaterfallMetrics.columnCount(for: .infinity), 4)
-        XCTAssertEqual(FeedWaterfallMetrics.horizontalMargin, 16)
-        XCTAssertTrue((12...14).contains(FeedWaterfallMetrics.gap))
-    }
-
-    func testWaterfallBalancesMeasuredHeightsAndPreservesOrder() {
-        let plan = FeedWaterfallMetrics.placements(heights: [300, 100, 100, 100, 100], columns: 2)
-        XCTAssertEqual(plan.map(\.column), [0, 1, 1, 1, 0])
-        XCTAssertEqual(plan[2].y, 100 + FeedWaterfallMetrics.gap)
-        XCTAssertEqual(plan[4].y, 300 + FeedWaterfallMetrics.gap)
-        XCTAssertEqual(FeedWaterfallMetrics.placements(heights: [], columns: 3), [])
+    func testRegularFeedUsesTwoOrThreeColumns() {
+        XCTAssertEqual(FeedGridMetrics.columnCount(for: 744), 2)
+        XCTAssertEqual(FeedGridMetrics.columnCount(for: 1_024), 2)
+        XCTAssertEqual(FeedGridMetrics.columnCount(for: 1_032), 2)
+        XCTAssertEqual(FeedGridMetrics.columnCount(for: 1_194), 3)
+        XCTAssertEqual(FeedGridMetrics.columnCount(for: 1_376), 3)
+        XCTAssertEqual(FeedGridMetrics.columnCount(for: 1_600), 3)
+        XCTAssertEqual(FeedGridMetrics.columnCount(for: 4_000), 3)
+        XCTAssertEqual(FeedGridMetrics.columnCount(for: .infinity), 3)
+        XCTAssertEqual(FeedGridMetrics.horizontalMargin, 16)
+        XCTAssertTrue((12...14).contains(FeedGridMetrics.gap))
     }
 
     func testImageRatiosAreClampedWithoutDividingByZero() {
-        XCTAssertEqual(FeedWaterfallMetrics.imageRatio(width: 100, height: 1_000), 0.72)
-        XCTAssertEqual(FeedWaterfallMetrics.imageRatio(width: 2_000, height: 100), 1.45)
-        XCTAssertEqual(FeedWaterfallMetrics.imageRatio(width: 600, height: 500), 1.2)
-        XCTAssertEqual(FeedWaterfallMetrics.imageRatio(width: 0, height: 0), 1)
+        XCTAssertEqual(FeedGridMetrics.imageRatio(width: 100, height: 1_000), 0.72)
+        XCTAssertEqual(FeedGridMetrics.imageRatio(width: 2_000, height: 100), 1.45)
+        XCTAssertEqual(FeedGridMetrics.imageRatio(width: 600, height: 500), 1.2)
+        XCTAssertEqual(FeedGridMetrics.imageRatio(width: 0, height: 0), 1)
     }
 
     func testCompactMediaOpensViewerAndWaterfallMediaOpensThread() {
         XCTAssertEqual(FeedCardPresentation.compact.imageDestination, .photoViewer)
-        XCTAssertEqual(FeedCardPresentation.waterfall.imageDestination, .thread)
+        XCTAssertEqual(FeedCardPresentation.regularGrid.imageDestination, .thread)
         XCTAssertEqual(FeedCardPresentation.compact.textDestination, .thread)
-        XCTAssertEqual(FeedCardPresentation.waterfall.textDestination, .thread)
+        XCTAssertEqual(FeedCardPresentation.regularGrid.textDestination, .thread)
     }
 
     func testThreadShareTextContainsTitleAndCanonicalURL() {

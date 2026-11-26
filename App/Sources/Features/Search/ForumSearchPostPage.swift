@@ -159,7 +159,7 @@ struct ForumSearchPostPage: View {
     @ViewBuilder
     private var resultRows: some View {
         ForEach(Array(results.enumerated()), id: \.offset) { _, t in
-            NavigationLink(value: AppRoute.thread(
+            TiebaRouteLink(value: AppRoute.thread(
                 id: Int64(t.tid?.value ?? "0") ?? 0,
                 title: t.title ?? "",
                 forumId: Int64(t.forum_id?.value ?? "0") ?? 0)) {

@@ -14,7 +14,7 @@ import Security
 final class AccountStore {
     static let saveFailureNotification = Notification.Name("tieba.accountStore.saveFailed")
 
-    private let service = "com.tieba.ioslite.account"
+    private let service = "com.tieba.arc.account"
     private let listKey = "accounts"
     private let currentUidKey = "tieba.currentUid"
     private let encoder = JSONEncoder()

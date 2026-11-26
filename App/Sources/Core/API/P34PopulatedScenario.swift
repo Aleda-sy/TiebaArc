@@ -161,7 +161,7 @@ final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
         var diagnostics: [RequestDiagnostic] = []
     }
     private static let state = OSAllocatedUnfairLock(initialState: State())
-    private static let logger = Logger(subsystem: "com.tieba.ioslite", category: "P35Scenario")
+    private static let logger = Logger(subsystem: "com.tieba.arc", category: "P35Scenario")
 
     static var enabled: Bool {
         get { state.withLock { $0.enabled } }

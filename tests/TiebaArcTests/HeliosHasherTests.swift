@@ -1,5 +1,5 @@
 import XCTest
-@testable import TiebaLite
+@testable import TiebaArc
 
 /// helios 哈希对照测试：基准来自 HasherVector.java（真实 JDK 17 运行 Android 同源 Java 源码的输出）。
 /// 若本测试失败，说明 Swift 移植与 Android 端不一致，必须修复移植而不是改向量。

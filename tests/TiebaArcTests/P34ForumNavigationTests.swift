@@ -1,5 +1,5 @@
 import XCTest
-@testable import TiebaLite
+@testable import TiebaArc
 
 final class P34ForumNavigationTests: XCTestCase {
     func testForumButtonBurstAppendsOnlyTheFirstRoute() {

@@ -6,6 +6,7 @@ import Observation
 @MainActor
 struct ForumPage: View {
     let forumName: String
+    let preview: ForumPreview?
 
     @Environment(AppState.self) private var appState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -28,6 +29,30 @@ struct ForumPage: View {
     @State private var showNewPost = false
     @State private var generalTabs: [Tieba_FrsTabInfo] = []
     @State private var avatarFailed = false
+    @State private var metadataUID: String?
+    @State private var entryAccountUID: String?
+    @State private var serverHeaderImage = ""
+
+    init(forumName: String, preview: ForumPreview? = nil) {
+        self.forumName = forumName
+        self.preview = preview
+    }
+
+    private var currentUID: String { appState.account?.uid ?? "" }
+    private var displayedForum: Tieba_FrsPage_ForumInfo? { metadataUID == currentUID ? forum : nil }
+    private var displayedTabs: [Tieba_FrsTabInfo] { metadataUID == currentUID ? generalTabs : [] }
+    private var avatarURL: URL? {
+        displayedForum.flatMap { tiebaImageURL($0.avatar) }
+            ?? preview.flatMap { tiebaImageURL($0.avatar) }
+            ?? ForumAvatarCache.shared.url(for: forumName)
+    }
+    private var forumIntro: String {
+        displayedForum.flatMap { $0.slogan.isEmpty ? nil : $0.slogan } ?? preview?.intro ?? ""
+    }
+    private var forumLevel: Int32 {
+        if let displayedForum { return displayedForum.userLevel }
+        return entryAccountUID == nil || entryAccountUID == currentUID ? (preview?.level ?? 0) : 0
+    }
 
     enum ForumTab: Hashable { case latest, good }
 
@@ -50,7 +75,7 @@ struct ForumPage: View {
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 // 吧内搜索（Android ForumSearchPostPage）
-                NavigationLink(value: AppRoute.forumSearch(name: forumName)) {
+                TiebaRouteLink(value: AppRoute.forumSearch(name: forumName)) {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(.primary)
                 }
@@ -72,16 +97,16 @@ struct ForumPage: View {
                             Text("按发帖时间").tag(1)
                         }
                     }
-                    if forum != nil {
-                        NavigationLink(value: AppRoute.forumDetail(id: forum?.id ?? 0, name: forumName)) {
+                    if displayedForum != nil {
+                        TiebaRouteLink(value: AppRoute.forumDetail(id: displayedForum?.id ?? 0, name: forumName)) {
                             Label("吧详情", systemImage: "info.circle")
                         }
                     }
-                    if !generalTabs.isEmpty {
+                    if !displayedTabs.isEmpty {
                         Menu {
-                            ForEach(generalTabs, id: \.tabID) { t in
-                                NavigationLink(value: AppRoute.forumTab(
-                                    forumId: forum?.id ?? 0, forumName: forumName,
+                            ForEach(displayedTabs, id: \.tabID) { t in
+                                TiebaRouteLink(value: AppRoute.forumTab(
+                                    forumId: displayedForum?.id ?? 0, forumName: forumName,
                                     tab: GeneralTabListPage.TabInfo(id: t.tabID, name: t.tabName, type: t.tabType))) {
                                     Text(t.tabName)
                                 }
@@ -100,7 +125,7 @@ struct ForumPage: View {
                         Label("分享", systemImage: "square.and.arrow.up")
                     }
                     // 取关（Android ForumPage.kt:655-663 菜单项，带确认弹窗）
-                    if appState.isLoggedIn, forum?.isLike == 1 {
+                    if appState.isLoggedIn, displayedForum?.isLike == 1 {
                         Divider()
                         Button(role: .destructive) {
                             showUnfollowConfirm = true
@@ -129,20 +154,30 @@ struct ForumPage: View {
         .alert("取消关注", isPresented: $showUnfollowConfirm) {
             Button("取消", role: .cancel) {}
             Button("取关", role: .destructive) {
-                if let f = forum { Task { await toggleFollow(f, follow: false) } }
+                if let f = displayedForum { Task { await toggleFollow(f, follow: false) } }
             }
         } message: {
             Text("确定不再关注 \(forumName) 吗？")
         }
         .sheet(isPresented: $showNewPost) {
-            ReplySheet(threadId: 0, forumId: forum?.id ?? 0, forumName: forumName,
+            ReplySheet(threadId: 0, forumId: displayedForum?.id ?? 0, forumName: forumName,
                        threadTitle: "")
         }
         .toast($toast)
+        .onChange(of: currentUID, initial: true) { _, uid in
+            if entryAccountUID == nil { entryAccountUID = uid }
+            signStatus = nil
+            signResult = nil
+            showSignResult = false
+            showUnfollowConfirm = false
+            showNewPost = false
+            isSigning = false
+            isTogglingLike = false
+        }
     }
 
     private var canPost: Bool {
-        appState.isLoggedIn && !prefs.safeMode && (forum?.id ?? 0) > 0
+        appState.isLoggedIn && !prefs.safeMode && (displayedForum?.id ?? 0) > 0
     }
 
     private var forumFeed: some View {
@@ -151,8 +186,16 @@ struct ForumPage: View {
                         state: tab == .latest ? latestFeed : goodFeed,
                         header: { forumHeader },
                         filters: { forumFilter }, onData: { data in
-            forum = ForumMetadata.merging(data.forum, with: forum)
+            if metadataUID != currentUID {
+                generalTabs = []
+                serverHeaderImage = ""
+            }
+            forum = ForumMetadata.merging(data.forum, with: displayedForum)
+            metadataUID = currentUID
             ForumAvatarCache.shared.remember(name: forumName, avatar: forum?.avatar ?? "")
+            if data.page.currentPage <= 1 {
+                serverHeaderImage = ForumHeaderArtwork.serverImage(in: data) ?? ""
+            }
             let tabs = data.navTabInfo.tab.filter { $0.isGeneralTab == 1 }
             if !tabs.isEmpty { generalTabs = tabs }
         }, onHeaderOffset: { offset in
@@ -174,14 +217,21 @@ struct ForumPage: View {
 
     private var forumHeader: some View {
         VStack(alignment: .leading, spacing: 16) {
+            Color.clear.frame(height: 72)
             HStack(alignment: .center, spacing: 14) {
                 forumAvatar
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(forum.flatMap { $0.name.isEmpty ? nil : $0.name } ?? forumName)
+                    Text(displayedForum.flatMap { $0.name.isEmpty ? nil : $0.name }
+                         ?? preview.flatMap { $0.name.isEmpty ? nil : $0.name } ?? forumName)
                         .font(.title2.weight(.bold))
                         .foregroundStyle(.primary)
+                    if forumLevel > 0 {
+                        Text("Lv.\(forumLevel)")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+                    }
                     if !prefs.hideForumIntroAndStat {
-                        if let forum {
+                        if let forum = displayedForum {
                             Text("关注 \(shortNum(Int64(forum.memberNum))) · 帖子 \(shortNum(Int64(forum.postNum)))")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -189,10 +239,10 @@ struct ForumPage: View {
                     }
                 }
                 Spacer(minLength: 4)
-                if let forum { forumActionButton(forum) }
+                if let forum = displayedForum { forumActionButton(forum) }
             }
-            if !prefs.hideForumIntroAndStat, let forum, !forum.slogan.isEmpty {
-                EmoticonText(text: forum.slogan, font: .subheadline, pointSize: 15,
+            if !prefs.hideForumIntroAndStat, !forumIntro.isEmpty {
+                EmoticonText(text: forumIntro, font: .subheadline, pointSize: 15,
                              color: .secondary, lineLimit: 3)
                     .lineSpacing(3)
             }
@@ -200,10 +250,28 @@ struct ForumPage: View {
         .padding(CommunityDesign.cardInset)
         .frame(maxWidth: .infinity, alignment: .leading)
         .adaptiveReadingWidth()
+        .background(alignment: .top) { forumArtwork }
+    }
+
+    private var forumArtwork: some View {
+        let image = metadataUID == currentUID ? serverHeaderImage : (preview?.headerImage ?? "")
+        let artwork = ForumHeaderArtwork(headerImage: image, avatar: avatarURL?.absoluteString ?? "")
+        return RemoteImage(url: artwork.url, allowsRetry: false)
+            .frame(maxWidth: .infinity)
+            .frame(height: 204)
+            .blur(radius: artwork.usesAvatar ? 22 : 0)
+            .overlay {
+                LinearGradient(colors: [Color(.systemBackground).opacity(0.18),
+                                        Color(.systemBackground).opacity(0.72), Color(.systemBackground)],
+                               startPoint: .top, endPoint: .bottom)
+            }
+            .clipped()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     private var forumAvatar: some View {
-        let url = forum.flatMap { tiebaImageURL($0.avatar) } ?? ForumAvatarCache.shared.url(for: forumName)
+        let url = avatarURL
         return ZStack {
             RoundedRectangle(cornerRadius: 16).fill(Color.accentColor.opacity(0.12))
             Text(String(forumName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1)))
@@ -264,6 +332,7 @@ struct ForumPage: View {
 
     /// 关注/取关（Android ForumUiIntent.Like / unlike；取关带确认弹窗）
     private func toggleFollow(_ forum: Tieba_FrsPage_ForumInfo, follow: Bool) async {
+        let uid = currentUID
         guard appState.isLoggedIn else {
             toast = "请先登录"
             return
@@ -273,43 +342,49 @@ struct ForumPage: View {
             return
         }
         isTogglingLike = true
-        defer { isTogglingLike = false }
+        defer { if currentUID == uid { isTogglingLike = false } }
         do {
             if follow {
                 _ = try await TiebaWriteEndpoints.likeForum(forumId: Int64(forum.id),
                                                             forumName: forumName)
+                guard currentUID == uid else { return }
                 updateForumLocally { $0.isLike = 1 }  // Int32 协议字段
                 toast = "已关注 \(forumName)"
             } else {
                 _ = try await TiebaWriteEndpoints.unlikeForum(forumId: Int64(forum.id),
                                                               forumName: forumName)
+                guard currentUID == uid else { return }
                 updateForumLocally { $0.isLike = 0 }
                 toast = "已取消关注 \(forumName)"
             }
         } catch {
+            guard currentUID == uid else { return }
             toast = error.localizedDescription
         }
     }
 
     /// 本地更新吧信息（struct 拷贝写回，按钮态即时变化，避免整页 reload 闪烁）
     private func updateForumLocally(_ mutate: (inout Tieba_FrsPage_ForumInfo) -> Void) {
-        guard var f = forum else { return }
+        guard var f = displayedForum else { return }
         mutate(&f)
         withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { forum = f }
     }
 
     private func sign(_ forum: Tieba_FrsPage_ForumInfo) async {
+        let uid = currentUID
         guard appState.isLoggedIn else {
             toast = "请先登录后再签到"
             return
         }
         isSigning = true
-        defer { isSigning = false }
+        defer { if currentUID == uid { isSigning = false } }
         // 签到必须带 tbs；缺失时先刷新账号（Android 的 tbs 随账号持久化）
         await appState.refreshTbsIfNeeded()
+        guard currentUID == uid else { return }
         do {
             let resp = try await TiebaWriteEndpoints.forumSign(forumName: forumName,
                                                                forumId: Int64(forum.id))
+            guard currentUID == uid else { return }
             // 本地回显已签状态（is_sign_in=1 + 连续天数），并弹出结果
             if let info = resp.user_info {
                 updateForumLocally { f in
@@ -326,6 +401,7 @@ struct ForumPage: View {
                 signStatus = "已签到"
             }
         } catch {
+            guard currentUID == uid else { return }
             toast = error.localizedDescription
         }
     }
@@ -377,9 +453,11 @@ final class ForumFeedState {
     var cursor = QueryPageCursor<Int>()
     var requests = RequestGeneration()
     var loadedAccountUID = ""
+    var activeSort: Int?
+    var hasRevalidated = false
 
-    func prepare(accountUID: String) {
-        guard loadedAccountUID != accountUID else { return }
+    func prepare(accountUID: String, sort: Int = 0) {
+        guard loadedAccountUID != accountUID || activeSort != sort else { return }
         _ = requests.begin()
         snapshot = ForumFeedSnapshot()
         pinnedExpanded = false
@@ -389,6 +467,8 @@ final class ForumFeedState {
         isLoading = false
         isLoadingMore = false
         loadedAccountUID = accountUID
+        activeSort = sort
+        hasRevalidated = false
     }
 }
 
@@ -449,21 +529,38 @@ private struct ForumThreadFeed<Header: View, Filters: View>: View {
             .onPreferenceChange(ForumHeaderHeightKey.self) { headerHeight = $0 }
             .modifier(ForumScrollObserver(onOffset: onHeaderOffset, onDistance: { scrollDistance = $0 }))
             .task(id: identity) {
-                state.prepare(accountUID: identity.accountUID)
+                let requestedIdentity = identity
+                state.prepare(accountUID: requestedIdentity.accountUID, sort: requestedIdentity.sort)
                 // Clicking a visible segment keeps the header exactly where it was.
                 // A toolbar sort change from deep in the list anchors only to the filters.
                 if headerHeight > 0, scrollDistance > headerHeight + 44 {
                     proxy.scrollTo(ScrollAnchor.filters, anchor: .top)
                 }
-                if state.cursor.query != sort { await load(refresh: true) }
+                if state.cursor.query != sort {
+                    let generation = state.requests.begin()
+                    let key = snapshotKey(for: requestedIdentity)
+                    if let cached = ForumSnapshotStore.shared.cached(for: key) {
+                        install(cached.response, page: 1, query: requestedIdentity.sort, refreshing: true)
+                    } else if let cached = await ForumSnapshotStore.shared.restore(for: key) {
+                        guard !Task.isCancelled, state.requests.isCurrent(generation),
+                              state.loadedAccountUID == requestedIdentity.accountUID,
+                              state.activeSort == requestedIdentity.sort,
+                              identity == requestedIdentity else { return }
+                        install(cached.response, page: 1, query: requestedIdentity.sort, refreshing: true)
+                    }
+                    guard !Task.isCancelled, state.requests.isCurrent(generation),
+                          identity == requestedIdentity else { return }
+                }
+                if !state.hasRevalidated { await load(refresh: true) }
             }
         }
     }
 
     @ViewBuilder
     private var feedContent: some View {
-        if state.loadedAccountUID != identity.accountUID || (state.snapshot.isEmpty && state.cursor.query != sort) {
-            if state.loadedAccountUID == identity.accountUID,
+        if state.loadedAccountUID != identity.accountUID || state.activeSort != sort
+            || (state.snapshot.isEmpty && state.cursor.query != sort) {
+            if state.loadedAccountUID == identity.accountUID, state.activeSort == sort,
                let errorText = state.errorText, !state.isLoading {
                 UnavailableView(title: "加载失败", systemImage: "wifi.exclamationmark",
                                 description: errorText, retry: { Task { await load(refresh: true) } })
@@ -512,7 +609,7 @@ private struct ForumThreadFeed<Header: View, Filters: View>: View {
     private var pinnedThreads: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(state.snapshot.visiblePinned(expanded: state.pinnedExpanded), id: \.tid) { thread in
-                NavigationLink(value: FeedNavigationContext(currentForumName: forumName).threadRoute(for: thread)) {
+                TiebaRouteLink(value: FeedNavigationContext(currentForumName: forumName).threadRoute(for: thread)) {
                     HStack(spacing: 8) {
                         CommunityBadge(title: "置顶", tint: .red)
                         EmoticonText(text: thread.title.isEmpty ? thread.abstractText : thread.title,
@@ -556,6 +653,7 @@ private struct ForumThreadFeed<Header: View, Filters: View>: View {
         guard !Task.isCancelled, refresh || (!state.isLoading && !state.isLoadingMore) else { return }
         let requestedSort = sort
         let uid = appState.account?.uid
+        let key = snapshotKey(for: identity)
         let page: Int
         if refresh {
             page = 1
@@ -581,15 +679,13 @@ private struct ForumThreadFeed<Header: View, Filters: View>: View {
                 sortType: requestedSort, isGood: isGood, goodClassifyId: isGood ? 0 : nil)
             guard !Task.isCancelled, state.requests.isCurrent(generation), sort == requestedSort,
                   appState.account?.uid == uid else { return }
-            var incoming = data.threadList.filter { !$0.isLive }
-            incoming.resolveAuthors(AuthorResolver.map(data.userList))
-            state.snapshot.commit(incoming, refreshing: refresh)
-            state.cursor.commit(query: requestedSort, page: page, hasMore: data.page.hasMore_p != 0)
+            install(data, page: page, query: requestedSort, refreshing: refresh)
             state.paginationError = nil
-            onData(data)
             if refresh {
+                state.hasRevalidated = true
                 HistoryStore.record(type: 1, id: forumName, title: forumName,
-                                    subtitle: "", avatar: data.forum.avatar)
+                                    subtitle: data.forum.slogan, avatar: data.forum.avatar)
+                await ForumSnapshotStore.shared.save(data, for: key)
             }
         } catch {
             guard !Task.isCancelled, state.requests.isCurrent(generation), sort == requestedSort,
@@ -597,5 +693,18 @@ private struct ForumThreadFeed<Header: View, Filters: View>: View {
             if refresh { state.errorText = error.localizedDescription }
             else { state.paginationError = error.localizedDescription }
         }
+    }
+
+    private func snapshotKey(for identity: ForumFeedIdentity) -> ForumSnapshotStore.Key {
+        .init(uid: identity.accountUID, forumName: forumName, isGood: identity.isGood, sort: identity.sort)
+    }
+
+    private func install(_ data: Tieba_FrsPage_FrsPageResponseData, page: Int, query: Int, refreshing: Bool) {
+        var incoming = data.threadList.filter { !$0.isLive }
+        incoming.resolveAuthors(AuthorResolver.map(data.userList))
+        ForumAvatarCache.shared.prewarm(forumPage: data, forumName: forumName)
+        state.snapshot.commit(incoming, refreshing: refreshing)
+        state.cursor.commit(query: query, page: page, hasMore: data.page.hasMore_p != 0)
+        onData(data)
     }
 }

@@ -1,6 +1,6 @@
 import XCTest
 import SwiftProtobuf
-@testable import TiebaLite
+@testable import TiebaArc
 
 final class P34ProfileDetailTests: XCTestCase {
     private func account(uid: String = "123") -> Account {

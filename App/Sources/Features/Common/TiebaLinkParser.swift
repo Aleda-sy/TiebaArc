@@ -20,7 +20,7 @@ enum TiebaLinkParser {
         if let direct = URL(string: text), let result = parse(url: direct) { return result }
         // Share sheets include prose around the URL. Restrict matching to known hosts;
         // never accept a lookalike domain merely because it contains "tieba".
-        let pattern = #"(?i)(?<![a-z0-9_.@/\-])(?:tblite://(?:thread|forum)/|(?:https?://)?(?:tieba\.baidu\.com|tiebac\.baidu\.com|wapp\.baidu\.com)/)[^\s<>\"“”]+"#
+        let pattern = #"(?i)(?<![a-z0-9_.@/\-])(?:(?:tiebaarc|tblite)://(?:thread|forum)/|(?:https?://)?(?:tieba\.baidu\.com|tiebac\.baidu\.com|wapp\.baidu\.com)/)[^\s<>\"“”]+"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
         for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
             guard let range = Range(match.range, in: text) else { continue }
@@ -36,7 +36,7 @@ enum TiebaLinkParser {
               components.user == nil, components.password == nil,
               let host = components.host?.lowercased() else { return nil }
         let parts = url.pathComponents.filter { $0 != "/" }
-        if components.scheme?.lowercased() == "tblite" {
+        if ["tiebaarc", "tblite"].contains(components.scheme?.lowercased() ?? "") {
             guard parts.count == 1 else { return nil }
             switch host {
             case "thread": return threadID(parts[0]).map(Destination.thread)

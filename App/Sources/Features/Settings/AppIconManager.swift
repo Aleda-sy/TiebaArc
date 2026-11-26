@@ -43,7 +43,7 @@ struct AppIconPicker: View {
     @State private var current = AppIcon.current
 
     var body: some View {
-        Picker("App 图标", selection: Binding(
+        Picker(selection: Binding(
             get: { current },
             set: { newValue in
                 guard newValue != current else { return }
@@ -53,6 +53,8 @@ struct AppIconPicker: View {
             ForEach(AppIcon.allCases) { icon in
                 Text(icon.displayName).tag(icon)
             }
+        } label: {
+            SettingsLabel("App 图标", systemImage: "app", tint: .blue)
         }
     }
 }

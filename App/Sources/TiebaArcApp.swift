@@ -15,7 +15,7 @@ enum UIScreenCompat {
 }
 
 @main
-struct TiebaLiteApp: App {
+struct TiebaArcApp: App {
     @State private var appState = AppState()
 
     init() {
@@ -31,7 +31,8 @@ struct TiebaLiteApp: App {
         // 图片缓存扩容（默认 URLCache 太小导致列表图片反复重下；Android 用 Fresco/OkHttp 大缓存）
         URLCache.shared = URLCache(memoryCapacity: 64 * 1024 * 1024,
                                    diskCapacity: 256 * 1024 * 1024,
-                                   diskPath: "tieba_url_cache")
+                                   diskPath: "com.tieba.arc.url-cache")
+        KingfisherManager.shared.cache = ImageCache(name: "com.tieba.arc.images")
     }
 
     var body: some Scene {

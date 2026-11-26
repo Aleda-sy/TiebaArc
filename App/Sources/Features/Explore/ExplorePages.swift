@@ -20,7 +20,7 @@ struct HotPage: View {
                     ScrollView {
                         LazyVStack(spacing: 0) {
                             ForEach(Array(threads.enumerated()), id: \.element.tid) { idx, t in
-                                NavigationLink(value: AppRoute.thread(id: t.tid, title: t.title, forumId: t.forumID)) {
+                                TiebaRouteLink(value: AppRoute.thread(id: t.tid, title: t.title, forumId: t.forumID)) {
                                 HStack(alignment: .top, spacing: 12) {
                                     Text("\(idx + 1)")
                                         .font(.headline.monospacedDigit())
@@ -95,12 +95,9 @@ struct ConcernPage: View {
 
 @MainActor
 struct HomeFeedPage: View {
-    private let suppliedPath: Binding<[AppRoute]>?
-    var ownsNavigationStack: Bool
     @Environment(AppState.self) private var appState
     @Environment(\.openTiebaRoute) private var openRoute
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @State private var localPath: [AppRoute] = []
     @State private var navigationGate = ForumNavigationGate()
     @State private var likeForums: [Tieba_ForumRecommend_LikeForum] = []
     @State private var sortedForums: [Tieba_ForumRecommend_LikeForum] = []
@@ -113,12 +110,6 @@ struct HomeFeedPage: View {
     @State private var requests = RequestGeneration()
     @Bindable private var prefs = AppPreferences.shared
 
-    init(path: Binding<[AppRoute]>? = nil, ownsNavigationStack: Bool = true) {
-        suppliedPath = path
-        self.ownsNavigationStack = ownsNavigationStack
-    }
-
-    private var navigationPath: Binding<[AppRoute]> { suppliedPath ?? $localPath }
     private var currentUID: String { appState.account?.uid ?? "" }
 
     private var visibleSnapshot: ForumTabSnapshot {
@@ -173,17 +164,8 @@ struct HomeFeedPage: View {
         return [GridItem(.flexible(), spacing: 10), GridItem(.flexible())]
     }
 
-    @ViewBuilder
     var body: some View {
-        if ownsNavigationStack {
-            NavigationStack(path: navigationPath) {
-                content
-                    .modifier(NativeRootTabVisibility(isRoot: navigationPath.wrappedValue.isEmpty))
-                    .tiebaNavigationDestinations(path: navigationPath)
-            }
-        } else {
-            content
-        }
+        content
     }
 
     private var content: some View {
@@ -238,7 +220,6 @@ struct HomeFeedPage: View {
         }) {
             SignSettingsSheet()
         }
-        .dockModal(isPresented: showSignSettings)
         .onAppear { navigationGate.reset() }
         .task(id: currentUID) {
             await load(restoringCache: true)
@@ -294,7 +275,7 @@ struct HomeFeedPage: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 16) {
                     ForEach(forums, id: \.forumID) { forum in
-                        Button { navigate(to: .forum(forum.forumName)) } label: {
+                        Button { navigate(to: .forum(forum.forumName, preview: ForumPreview(history: forum))) } label: {
                             VStack(spacing: 6) {
                                 RemoteImage(url: tiebaImageURL(forum.avatar), allowsRetry: false)
                                     .frame(width: 48, height: 48)
@@ -345,16 +326,12 @@ struct HomeFeedPage: View {
 
     private func navigate(to route: AppRoute) {
         guard navigationGate.accept() else { return }
-        if ownsNavigationStack {
-            navigationPath.wrappedValue.append(route)
-        } else {
-            openRoute(route)
-        }
+        openRoute(route)
     }
 
     /// 普通按钮由当前栈显式追加一次，避免 List 行把网格内多个链接合并触发。
     private func forumRow(_ f: Tieba_ForumRecommend_LikeForum) -> some View {
-        Button { navigate(to: .forum(f.forumName)) } label: {
+        Button { navigate(to: .forum(f.forumName, preview: ForumPreview(forum: f))) } label: {
             HStack(spacing: 12) {
                 forumAvatar(f, side: 44, radius: 8)
                 VStack(alignment: .leading, spacing: 2) {
@@ -395,7 +372,7 @@ struct HomeFeedPage: View {
 
     /// 吧卡片（两列）：紧凑版——头像 + 吧名 + 等级（用户反馈：砍掉热帖行/箭头，优化空间）
     private func forumCard(_ f: Tieba_ForumRecommend_LikeForum) -> some View {
-        Button { navigate(to: .forum(f.forumName)) } label: {
+        Button { navigate(to: .forum(f.forumName, preview: ForumPreview(forum: f))) } label: {
             HStack(spacing: 10) {
                 forumAvatar(f, side: 42, radius: 11)
                 VStack(alignment: .leading, spacing: 6) {
@@ -503,12 +480,7 @@ struct HomeFeedPage: View {
         likeForums = snapshot.likeForums
         historyForums = snapshot.historyForums
         updateSortedForums()
-        for forum in likeForums {
-            ForumAvatarCache.shared.remember(name: forum.forumName, avatar: forum.avatar)
-        }
-        for forum in historyForums {
-            ForumAvatarCache.shared.remember(name: forum.forumName, avatar: forum.avatar)
-        }
+        ForumAvatarCache.shared.prewarm(directory: snapshot)
     }
 
     private func load(restoringCache: Bool = false) async {
@@ -620,7 +592,7 @@ struct ThreadStorePage: View {
         let info = item.info
         let route = AppRoute.thread(id: item.id, title: info.title ?? "", forumId: 0,
                                     onlyLz: prefs.storeAutoLz, desc: prefs.storeAutoDesc)
-        return NavigationLink(value: route) {
+        return TiebaRouteLink(value: route) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     if info.is_deleted?.value == "1" {
@@ -807,7 +779,9 @@ struct HistoryPageView: View {
     @ViewBuilder
     private func row(_ item: HistoryStore.Item) -> some View {
         if item.type == 1 {
-            NavigationLink(value: AppRoute.forum(item.id)) {
+            TiebaRouteLink(value: AppRoute.forum(item.id,
+                                                preview: ForumPreview(name: item.id, avatar: item.avatar,
+                                                                      intro: item.subtitle))) {
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.title.isEmpty ? item.id : item.title).font(.subheadline)
@@ -819,7 +793,7 @@ struct HistoryPageView: View {
                 }
             }
         } else {
-            NavigationLink(value: AppRoute.thread(id: Int64(item.id) ?? 0,
+            TiebaRouteLink(value: AppRoute.thread(id: Int64(item.id) ?? 0,
                                                   title: item.title, forumId: 0)) {
                 VStack(alignment: .leading, spacing: 2) {
                     EmoticonText(text: item.title.isEmpty ? item.id : item.title,
@@ -881,7 +855,7 @@ struct UserPostListPage: View {
         List {
             listNotice(isEmpty: posts.isEmpty)
             ForEach(Array(posts.enumerated()), id: \.offset) { _, post in
-                NavigationLink(value: AppRoute.thread(
+                TiebaRouteLink(value: AppRoute.thread(
                     id: Int64(bitPattern: post.threadID),
                     title: post.title,
                     forumId: Int64(bitPattern: post.forumID))) {
@@ -918,7 +892,7 @@ struct UserPostListPage: View {
         List {
             listNotice(isEmpty: replies.isEmpty)
             ForEach(Array(replies.enumerated()), id: \.offset) { _, reply in
-                NavigationLink(value: AppRoute.thread(
+                TiebaRouteLink(value: AppRoute.thread(
                     id: Int64(reply.threadId ?? "") ?? 0,
                     title: reply.title ?? "",
                     forumId: reply.forumId ?? 0)) {

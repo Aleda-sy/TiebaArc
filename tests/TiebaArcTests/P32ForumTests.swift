@@ -1,5 +1,5 @@
 import XCTest
-@testable import TiebaLite
+@testable import TiebaArc
 
 final class P32ForumTests: XCTestCase {
     private func thread(_ id: Int64, top: Int32 = 0) -> Tieba_ThreadInfo {

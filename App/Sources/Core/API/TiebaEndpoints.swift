@@ -116,17 +116,30 @@ enum TiebaEndpoints {
 
     /// 帖子内容 `/c/f/pb/page?cmd=302001&format=protobuf`
     /// - Parameters:
-    ///   - page: 页码；Android 首页固定传 0
+    ///   - page: 页码；普通排序首页传 0，热门首页在请求构造时归一为 1
     ///   - seeLz: 只看楼主（lz=1）
     ///   - sortType: 排序（r）
     static func pbPage(client: TiebaAPIClient, threadId: Int64, page: Int,
                        rn: Int = 15, forumId: Int64 = 0, seeLz: Bool = false,
                        sortType: Int32 = 0, postId: Int64 = 0) async throws -> Tieba_PbPage_PbPageResponseData {
+        let req = pbPageRequest(account: client.accountProvider(), threadId: threadId, page: page,
+                                rn: rn, forumId: forumId, seeLz: seeLz,
+                                sortType: sortType, postId: postId)
+        let resp: Tieba_PbPage_PbPageResponse = try await client.request(
+            path: "/c/f/pb/page", cmd: 302001,
+            requestData: req, responseType: Tieba_PbPage_PbPageResponse.self)
+        return resp.data
+    }
+
+    static func pbPageRequest(account: Account?, threadId: Int64, page: Int,
+                              rn: Int = 15, forumId: Int64 = 0, seeLz: Bool = false,
+                              sortType: Int32 = 0, postId: Int64 = 0) -> Tieba_PbPage_PbPageRequest {
         var data = Tieba_PbPage_PbPageRequestData()
-        data.common = CommonRequestBuilder.buildV12(account: client.accountProvider())
+        data.common = CommonRequestBuilder.buildV12(account: account)
         data.kz = threadId
         data.pid = postId
-        data.pn = Int32(page)
+        // 真实公开帖对照：r=2/pn=0 会静默回退正序，pn=1 才返回 sort_type=2。
+        data.pn = Int32(sortType == 2 && page == 0 ? 1 : page)
         data.r = sortType
         data.lz = seeLz ? 1 : 0
         data.forumID = forumId
@@ -163,10 +176,7 @@ enum TiebaEndpoints {
         data.withFloor = 1
         var req = Tieba_PbPage_PbPageRequest()
         req.data = data
-        let resp: Tieba_PbPage_PbPageResponse = try await client.request(
-            path: "/c/f/pb/page", cmd: 302001,
-            requestData: req, responseType: Tieba_PbPage_PbPageResponse.self)
-        return resp.data
+        return req
     }
 
     /// 楼中楼 `/c/f/pb/floor?cmd=302002&format=protobuf`（V22 通道，不发送 stoken part）

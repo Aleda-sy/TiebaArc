@@ -62,7 +62,7 @@ struct ForumDetailPage: View {
                             if !role.roleName.isEmpty { Text(role.roleName).font(.subheadline.weight(.semibold)) }
                             ForEach(Array(role.roleInfo.enumerated()), id: \.offset) { _, user in
                                 if let route = ForumDetailPresentation.userRoute(user) {
-                                    NavigationLink(value: route) { teamMember(user, role: role.roleName) }
+                                    TiebaRouteLink(value: route) { teamMember(user, role: role.roleName) }
                                 } else {
                                     teamMember(user, role: role.roleName)
                                 }
@@ -93,7 +93,7 @@ struct ForumDetailPage: View {
             }
             Section {
                 if let id = resolvedForumID {
-                    NavigationLink(value: AppRoute.forumRule(id: id)) { Label("吧规", systemImage: "doc.text") }
+                    TiebaRouteLink(value: AppRoute.forumRule(id: id)) { Label("吧规", systemImage: "doc.text") }
                 } else {
                     Label("吧规", systemImage: "doc.text").foregroundStyle(.secondary)
                 }
@@ -263,7 +263,7 @@ struct ForumRulePage: View {
                         Text("发布于 \(data.publishTime)")
                     }
                     if data.hasBazhu, let route = ForumDetailPresentation.userRoute(data.bazhu) {
-                        NavigationLink(value: route) {
+                        TiebaRouteLink(value: route) {
                             Text("吧主 \(data.bazhu.nameShow.isEmpty ? data.bazhu.userName : data.bazhu.nameShow)")
                         }
                     } else if data.hasBazhu {
@@ -352,7 +352,7 @@ struct TopicListPage: View {
 
     @ViewBuilder
     private func topicRow(_ t: Tieba_TopicList_NewTopicList, index: Int) -> some View {
-        NavigationLink(value: AppRoute.topicDetail(id: "\(t.topicID)", name: t.topicName)) {
+        TiebaRouteLink(value: AppRoute.topicDetail(id: "\(t.topicID)", name: t.topicName)) {
             HStack(alignment: .top, spacing: 12) {
                 if !t.topicImage.isEmpty {
                     RemoteImage(url: URL(string: t.topicImage))
@@ -492,7 +492,7 @@ struct TopicDetailPage: View {
     }
 
     private func threadRow(_ item: TopicDetailResponse.ThreadItem) -> some View {
-        NavigationLink(value: AppRoute.thread(id: Int64(item.thread_info?.tid?.value ?? 0),
+        TiebaRouteLink(value: AppRoute.thread(id: Int64(item.thread_info?.tid?.value ?? 0),
                                         title: item.thread_info?.title ?? "",
                                         forumId: Int64(item.thread_info?.forum_id?.value ?? 0))) {
             VStack(alignment: .leading, spacing: 6) {
@@ -609,7 +609,7 @@ struct FollowListView: View {
                                             systemImage: "person.2")
                         }
                         ForEach(users, id: \.id?.value) { u in
-                            NavigationLink(value: AppRoute.user(uid: u.id?.value ?? 0)) {
+                            TiebaRouteLink(value: AppRoute.user(uid: u.id?.value ?? 0)) {
                                 userRow(u)
                             }
                         }
@@ -732,7 +732,7 @@ struct UserLikeForumListPage: View {
                     UnavailableView(title: "暂无关注的吧", systemImage: "square.grid.2x2")
                 } else {
                     List(forums, id: \.id) { f in
-                        NavigationLink(value: AppRoute.forum(f.name ?? "")) {
+                        TiebaRouteLink(value: AppRoute.forum(f.name ?? "")) {
                             HStack(spacing: 12) {
                                 RemoteImage(url: URL(string: f.avatar ?? ""))
                                     .frame(width: 44, height: 44)

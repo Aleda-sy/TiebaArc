@@ -1,5 +1,5 @@
 import XCTest
-@testable import TiebaLite
+@testable import TiebaArc
 
 final class P30RenderingTests: XCTestCase {
     @MainActor

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""生成 TiebaLite.xcodeproj/project.pbxproj
+"""生成 TiebaArc.xcodeproj/project.pbxproj
 
 格式选择依据（本机 Xcode 26 实测）：
 - objectVersion=54 + compatibilityVersion="Xcode 9.3"：显式 PBXBuildFile/PBXFileReference 列表，
@@ -13,7 +13,7 @@ import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # ios/
-PROJECT = os.path.join(ROOT, "TiebaLite.xcodeproj")
+PROJECT = os.path.join(ROOT, "TiebaArc.xcodeproj")
 
 IDS = {
     "main_group": "AA1000000000000000000001",
@@ -82,7 +82,7 @@ def build_settings(config_name, target_level):
     a("\t\t\t\tDEVELOPMENT_TEAM = \"\";")
     a("\t\t\t\tENABLE_USER_SCRIPT_SANDBOXING = NO;")
     a("\t\t\t\tGENERATE_INFOPLIST_FILE = YES;")
-    a("\t\t\t\tINFOPLIST_KEY_CFBundleDisplayName = TiebaLite;")
+    a("\t\t\t\tINFOPLIST_KEY_CFBundleDisplayName = TiebaArc;")
     a("\t\t\t\tINFOPLIST_KEY_LSApplicationCategoryType = \"public.app-category.social-networking\";")
     a("\t\t\t\tINFOPLIST_KEY_NSAllowsArbitraryLoadsInWebContent = YES;")
     a("\t\t\t\tINFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;")
@@ -91,7 +91,7 @@ def build_settings(config_name, target_level):
     a("\t\t\t\tIPHONEOS_DEPLOYMENT_TARGET = 17.0;")
     a("\t\t\t\tLD_RUNPATH_SEARCH_PATHS = (\"$(inherited)\", \"@executable_path/Frameworks\");")
     a("\t\t\t\tMARKETING_VERSION = 1.0.0;")
-    a("\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = com.tieba.ioslite;")
+    a("\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = com.tieba.arc;")
     a("\t\t\t\tPRODUCT_NAME = \"$(TARGET_NAME)\";")
     a("\t\t\t\tSDKROOT = iphoneos;")
     a("\t\t\t\tSUPPORTS_MACCATALYST = NO;")
@@ -99,10 +99,10 @@ def build_settings(config_name, target_level):
     a("\t\t\t\tSWIFT_VERSION = 5.0;")
     a("\t\t\t\tTARGETED_DEVICE_FAMILY = \"1,2\";")
     if target_level:
-        a("\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = com.tieba.ioslite;")
+        a("\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = com.tieba.arc;")
         a("\t\t\t\tINFOPLIST_FILE = App/Resources/Info.plist;")
         a("\t\t\t\tALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;")
-        a("\t\t\t\tCODE_SIGN_ENTITLEMENTS = App/Resources/TiebaLite.entitlements;")
+        a("\t\t\t\tCODE_SIGN_ENTITLEMENTS = App/Resources/TiebaArc.entitlements;")
     else:
         a("\t\t\t\tALWAYS_SEARCH_USER_PATHS = NO;")
     return s
@@ -238,8 +238,8 @@ def main():
     a("/* Begin PBXFileReference section */")
     for f in filerefs:
         a(f)
-    a('\t\t%s /* TiebaLite.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TiebaLite.app; sourceTree = BUILT_PRODUCTS_DIR; };' % IDS["app_ref"])
-    a('\t\t%s /* TiebaLiteTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TiebaLiteTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };' % IDS["test_bundle_ref"])
+    a('\t\t%s /* TiebaArc.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TiebaArc.app; sourceTree = BUILT_PRODUCTS_DIR; };' % IDS["app_ref"])
+    a('\t\t%s /* TiebaArcTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TiebaArcTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };' % IDS["test_bundle_ref"])
     a('\t\t%s /* libSwiftProtobufCore.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libSwiftProtobufCore.a; sourceTree = BUILT_PRODUCTS_DIR; };' % IDS["rt_product_ref"])
     a("/* End PBXFileReference section */")
     a("")
@@ -261,7 +261,7 @@ def main():
         (IDS["app_group"], app_children, None, None),
         (IDS["res_group"], res_children, None, None),
         (IDS["protos_group"], proto_children, None, None),
-        (IDS["products_group"], [(IDS["app_ref"], "TiebaLite.app"), (IDS["test_bundle_ref"], "TiebaLiteTests.xctest"), (IDS["rt_product_ref"], "libSwiftProtobufCore.a")], "Products", None),
+        (IDS["products_group"], [(IDS["app_ref"], "TiebaArc.app"), (IDS["test_bundle_ref"], "TiebaArcTests.xctest"), (IDS["rt_product_ref"], "libSwiftProtobufCore.a")], "Products", None),
         (IDS["rt_group"], rt_children, None, None),
         (IDS["test_group"], test_children, None, None),
     ):
@@ -291,9 +291,9 @@ def main():
     a("")
 
     a("/* Begin PBXNativeTarget section */")
-    a("\t\t%s /* TiebaLite */ = {" % IDS["target"])
+    a("\t\t%s /* TiebaArc */ = {" % IDS["target"])
     a("\t\t\tisa = PBXNativeTarget;")
-    a("\t\t\tbuildConfigurationList = %s /* Build configuration list for PBXNativeTarget \"TiebaLite\" */;" % IDS["cfglist_target"])
+    a("\t\t\tbuildConfigurationList = %s /* Build configuration list for PBXNativeTarget \"TiebaArc\" */;" % IDS["cfglist_target"])
     a("\t\t\tbuildPhases = (")
     a("\t\t\t\t%s /* Sources */," % IDS["sources_phase"])
     a("\t\t\t\t%s /* Frameworks */," % IDS["frameworks_phase"])
@@ -304,16 +304,16 @@ def main():
     a("\t\t\tdependencies = (")
     a("\t\t\t\t%s /* PBXTargetDependency */," % IDS["rt_dep"])
     a("\t\t\t);")
-    a("\t\t\tname = TiebaLite;")
+    a("\t\t\tname = TiebaArc;")
     a("\t\t\tpackageProductDependencies = (")
     a("\t\t\t);")
-    a("\t\t\tproductName = TiebaLite;")
-    a("\t\t\tproductReference = %s /* TiebaLite.app */;" % IDS["app_ref"])
+    a("\t\t\tproductName = TiebaArc;")
+    a("\t\t\tproductReference = %s /* TiebaArc.app */;" % IDS["app_ref"])
     a('\t\t\tproductType = "com.apple.product-type.application";')
     a("\t\t};")
-    a("\t\t%s /* TiebaLiteTests */ = {" % IDS["test_target"])
+    a("\t\t%s /* TiebaArcTests */ = {" % IDS["test_target"])
     a("\t\t\tisa = PBXNativeTarget;")
-    a("\t\t\tbuildConfigurationList = %s /* Build configuration list for PBXNativeTarget \"TiebaLiteTests\" */;" % IDS["cfglist_test"])
+    a("\t\t\tbuildConfigurationList = %s /* Build configuration list for PBXNativeTarget \"TiebaArcTests\" */;" % IDS["cfglist_test"])
     a("\t\t\tbuildPhases = (")
     a("\t\t\t\t%s /* Sources */," % IDS["test_sources_phase"])
     a("\t\t\t\t%s /* Frameworks */," % IDS["test_frameworks_phase"])
@@ -324,11 +324,11 @@ def main():
     a("\t\t\tdependencies = (")
     a("\t\t\t\t%s /* PBXTargetDependency */," % IDS["test_dep"])
     a("\t\t\t);")
-    a("\t\t\tname = TiebaLiteTests;")
+    a("\t\t\tname = TiebaArcTests;")
     a("\t\t\tpackageProductDependencies = (")
     a("\t\t\t);")
-    a("\t\t\tproductName = TiebaLiteTests;")
-    a("\t\t\tproductReference = %s /* TiebaLiteTests.xctest */;" % IDS["test_bundle_ref"])
+    a("\t\t\tproductName = TiebaArcTests;")
+    a("\t\t\tproductReference = %s /* TiebaArcTests.xctest */;" % IDS["test_bundle_ref"])
     a('\t\t\tproductType = "com.apple.product-type.bundle.unit-test";')
     a("\t\t};")
     a("\t\t%s /* SwiftProtobufCore */ = {" % IDS["rt_target"])
@@ -357,7 +357,7 @@ def main():
     a("\t\t\tcontainerPortal = %s /* Project object */;" % IDS["project"])
     a("\t\t\tproxyType = 1;")
     a("\t\t\tremoteGlobalIDString = %s;" % IDS["target"])
-    a("\t\t\tremoteInfo = TiebaLite;")
+    a("\t\t\tremoteInfo = TiebaArc;")
     a("\t\t};")
     a("/* End PBXContainerItemProxy section */")
     a("")
@@ -374,7 +374,7 @@ def main():
     a("/* Begin PBXTargetDependency section */")
     a("\t\t%s /* PBXTargetDependency */ = {" % IDS["test_dep"])
     a("\t\t\tisa = PBXTargetDependency;")
-    a("\t\t\ttarget = %s /* TiebaLite */;" % IDS["target"])
+    a("\t\t\ttarget = %s /* TiebaArc */;" % IDS["target"])
     a("\t\t\ttargetProxy = %s /* PBXContainerItemProxy */;" % IDS["test_dep_proxy"])
     a("\t\t};")
     a("\t\t%s /* PBXTargetDependency */ = {" % IDS["rt_dep"])
@@ -404,7 +404,7 @@ def main():
     a("\t\t\t\t\t};")
     a("\t\t\t\t};")
     a("\t\t\t};")
-    a("\t\t\tbuildConfigurationList = %s /* Build configuration list for PBXProject \"TiebaLite\" */;" % IDS["cfglist_project"])
+    a("\t\t\tbuildConfigurationList = %s /* Build configuration list for PBXProject \"TiebaArc\" */;" % IDS["cfglist_project"])
     a('\t\t\tcompatibilityVersion = "Xcode 9.3";')
     a("\t\t\tdevelopmentRegion = en;")
     a("\t\t\thasScannedForEncodings = 0;")
@@ -417,8 +417,8 @@ def main():
     a('\t\t\tprojectDirPath = "";')
     a('\t\t\tprojectRoot = "";')
     a("\t\t\ttargets = (")
-    a("\t\t\t\t%s /* TiebaLite */," % IDS["target"])
-    a("\t\t\t\t%s /* TiebaLiteTests */," % IDS["test_target"])
+    a("\t\t\t\t%s /* TiebaArc */," % IDS["target"])
+    a("\t\t\t\t%s /* TiebaArcTests */," % IDS["test_target"])
     a("\t\t\t\t%s /* SwiftProtobufCore */," % IDS["rt_target"])
     a("\t\t\t);")
     a("\t\t};")
@@ -512,14 +512,14 @@ def main():
         a("\t\t\t\tENABLE_USER_SCRIPT_SANDBOXING = NO;")
         a("\t\t\t\tGENERATE_INFOPLIST_FILE = YES;")
         a("\t\t\t\tIPHONEOS_DEPLOYMENT_TARGET = 17.0;")
-        a("\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = com.tieba.ioslite.tests;")
+        a("\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = com.tieba.arc.tests;")
         a("\t\t\t\tPRODUCT_NAME = \"$(TARGET_NAME)\";")
         a("\t\t\t\tSDKROOT = iphoneos;")
         a("\t\t\t\tSUPPORTED_PLATFORMS = \"iphoneos iphonesimulator\";")
         a("\t\t\t\tSWIFT_VERSION = 5.0;")
         a("\t\t\t\tTARGETED_DEVICE_FAMILY = \"1,2\";")
-        a("\t\t\t\tTEST_TARGET_NAME = TiebaLite;")
-        a("\t\t\t\tTEST_HOST = \"$(BUILT_PRODUCTS_DIR)/TiebaLite.app/TiebaLite\";")
+        a("\t\t\t\tTEST_TARGET_NAME = TiebaArc;")
+        a("\t\t\t\tTEST_HOST = \"$(BUILT_PRODUCTS_DIR)/TiebaArc.app/TiebaArc\";")
         a("\t\t\t};")
         a("\t\t\tname = %s;" % name)
         a("\t\t};")
@@ -547,7 +547,7 @@ def main():
     a("")
 
     a("/* Begin XCConfigurationList section */")
-    a("\t\t%s /* Build configuration list for PBXProject \"TiebaLite\" */ = {" % IDS["cfglist_project"])
+    a("\t\t%s /* Build configuration list for PBXProject \"TiebaArc\" */ = {" % IDS["cfglist_project"])
     a("\t\t\tisa = XCConfigurationList;")
     a("\t\t\tbuildConfigurations = (")
     a("\t\t\t\t%s /* Debug */," % IDS["cfg_debug"])
@@ -556,7 +556,7 @@ def main():
     a("\t\t\tdefaultConfigurationIsVisible = 0;")
     a("\t\t\tdefaultConfigurationName = Release;")
     a("\t\t};")
-    a("\t\t%s /* Build configuration list for PBXNativeTarget \"TiebaLite\" */ = {" % IDS["cfglist_target"])
+    a("\t\t%s /* Build configuration list for PBXNativeTarget \"TiebaArc\" */ = {" % IDS["cfglist_target"])
     a("\t\t\tisa = XCConfigurationList;")
     a("\t\t\tbuildConfigurations = (")
     a("\t\t\t\t%s /* Debug */," % IDS["cfg_tdebug"])
@@ -565,7 +565,7 @@ def main():
     a("\t\t\tdefaultConfigurationIsVisible = 0;")
     a("\t\t\tdefaultConfigurationName = Release;")
     a("\t\t};")
-    a("\t\t%s /* Build configuration list for PBXNativeTarget \"TiebaLiteTests\" */ = {" % IDS["cfglist_test"])
+    a("\t\t%s /* Build configuration list for PBXNativeTarget \"TiebaArcTests\" */ = {" % IDS["cfglist_test"])
     a("\t\t\tisa = XCConfigurationList;")
     a("\t\t\tbuildConfigurations = (")
     a("\t\t\t\t%s /* Debug */," % IDS["cfg_test_debug"])

@@ -1,5 +1,5 @@
 import XCTest
-@testable import TiebaLite
+@testable import TiebaArc
 
 /// 真实网络冒烟测试（在 iOS 模拟器上执行）。
 /// 验证 protobuf/JSON 通道端到端可用：multipart 信封 + CommonRequest + 响应解码。

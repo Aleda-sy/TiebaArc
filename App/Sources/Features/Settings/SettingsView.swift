@@ -9,7 +9,7 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
-                NavigationLink(value: AppRoute.settingsPage(.account)) {
+                TiebaRouteLink(value: AppRoute.settingsPage(.account)) {
                     SettingsLabel("账号管理", systemImage: "person.crop.rectangle", tint: .blue)
                 }
             }
@@ -25,10 +25,10 @@ struct SettingsView: View {
             }
 
             Section("外观") {
-                NavigationLink(value: AppRoute.settingsPage(.theme)) {
+                TiebaRouteLink(value: AppRoute.settingsPage(.theme)) {
                     SettingsLabel("主题设置", systemImage: "paintpalette", tint: .purple)
                 }
-                NavigationLink(value: AppRoute.settingsPage(.font)) {
+                TiebaRouteLink(value: AppRoute.settingsPage(.font)) {
                     SettingsLabel("字体大小（\(FontScaleOption.label(for: prefs.fontScale))）",
                                   systemImage: "textformat.size", tint: .indigo)
                 }
@@ -36,10 +36,10 @@ struct SettingsView: View {
             }
 
             Section("屏蔽") {
-                NavigationLink(value: AppRoute.settingsPage(.blockedUsers)) {
+                TiebaRouteLink(value: AppRoute.settingsPage(.blockedUsers)) {
                     SettingsLabel("黑名单", systemImage: "person.crop.circle.badge.minus", tint: .red)
                 }
-                NavigationLink(value: AppRoute.settingsPage(.blockedKeywords)) {
+                TiebaRouteLink(value: AppRoute.settingsPage(.blockedKeywords)) {
                     SettingsLabel("屏蔽词管理", systemImage: "text.badge.minus", tint: .orange)
                 }
                 Toggle(isOn: $prefs.hideBlockedContent) {
@@ -52,7 +52,7 @@ struct SettingsView: View {
 
             if !prefs.safeMode {
                 Section("签到") {
-                    NavigationLink(value: AppRoute.settingsPage(.sign)) {
+                    TiebaRouteLink(value: AppRoute.settingsPage(.sign)) {
                         SettingsLabel("一键签到", systemImage: "checkmark.seal", tint: .green)
                     }
                 }
@@ -60,80 +60,71 @@ struct SettingsView: View {
 
             // 使用习惯（对齐 Android HabitSettingsPage）
             Section("使用习惯") {
-                Picker("图片加载", selection: $prefs.imageLoadMode) {
+                Picker(selection: $prefs.imageLoadMode) {
                     Text("智能加载").tag(0)
                     Text("全部原图").tag(1)
                     Text("全部不加载").tag(2)
+                } label: {
+                    SettingsLabel("图片加载", systemImage: "photo", tint: .blue)
                 }
-                Picker("图片水印", selection: $prefs.watermarkType) {
+                Picker(selection: $prefs.watermarkType) {
                     Text("无水印").tag(0)
                     Text("用户名水印").tag(1)
                     Text("吧名水印").tag(2)
+                } label: {
+                    SettingsLabel("图片水印", systemImage: "drop", tint: .teal)
                 }
-                Picker("启动首选页", selection: $prefs.startPage) {
+                Picker(selection: $prefs.startPage) {
                     Text("发现").tag(0)
                     Text("进吧").tag(1)
                     Text("通知").tag(2)
+                } label: {
+                    SettingsLabel("启动首选页", systemImage: "house", tint: .indigo)
                 }
-                Toggle("隐藏发现页", isOn: $prefs.hideExplore)
-                Toggle("隐藏吧简介和统计", isOn: $prefs.hideForumIntroAndStat)
-                Picker("吧页悬浮按钮", selection: $prefs.forumFabFunction) {
+                Toggle(isOn: $prefs.hideExplore) {
+                    SettingsLabel("隐藏发现页", systemImage: "safari", tint: .blue)
+                }
+                Toggle(isOn: $prefs.hideForumIntroAndStat) {
+                    SettingsLabel("隐藏吧简介和统计", systemImage: "chart.bar", tint: .teal)
+                }
+                Picker(selection: $prefs.forumFabFunction) {
                     ForEach(ForumFabFunction.allCases, id: \.self) { Text($0.label).tag($0) }
+                } label: {
+                    SettingsLabel("吧页悬浮按钮", systemImage: "plus.circle", tint: .green)
                 }
-                Toggle("同时显示用户名和昵称", isOn: $prefs.showBothUsernameAndNickname)
-                Toggle("收藏贴自动只看楼主", isOn: $prefs.storeAutoLz)
-                Toggle("收藏贴自动倒序", isOn: $prefs.storeAutoDesc)
-                Toggle("只推荐已关注的吧", isOn: $prefs.showFollowedOnly)
-                Toggle("夜间模式压暗缩略图", isOn: $prefs.imageDarkenWhenNightMode)
-                Toggle("显示最近访问吧", isOn: $prefs.showRecentForums)
+                Toggle(isOn: $prefs.showBothUsernameAndNickname) {
+                    SettingsLabel("同时显示用户名和昵称", systemImage: "person.text.rectangle", tint: .indigo)
+                }
+                Toggle(isOn: $prefs.storeAutoLz) {
+                    SettingsLabel("收藏贴自动只看楼主", systemImage: "person.crop.rectangle", tint: .orange)
+                }
+                Toggle(isOn: $prefs.storeAutoDesc) {
+                    SettingsLabel("收藏贴自动倒序", systemImage: "arrow.down", tint: .purple)
+                }
+                Toggle(isOn: $prefs.showFollowedOnly) {
+                    SettingsLabel("只推荐已关注的吧", systemImage: "heart", tint: .pink)
+                }
+                Toggle(isOn: $prefs.imageDarkenWhenNightMode) {
+                    SettingsLabel("夜间模式压暗缩略图", systemImage: "moon", tint: .indigo)
+                }
+                Toggle(isOn: $prefs.showRecentForums) {
+                    SettingsLabel("显示最近访问吧", systemImage: "clock", tint: .purple)
+                }
             }
 
             Section("其他") {
-                Toggle("隐藏媒体（图片/视频）", isOn: $prefs.hideMedia)
+                Toggle(isOn: $prefs.hideMedia) {
+                    SettingsLabel("隐藏媒体（图片/视频）", systemImage: "photo.on.rectangle", tint: .blue)
+                }
                 NotificationPermissionButton()
                 ClearCacheButton()
-                NavigationLink(value: AppRoute.settingsPage(.about)) {
+                TiebaRouteLink(value: AppRoute.settingsPage(.about)) {
                     SettingsLabel("关于", systemImage: "info.circle", tint: .gray)
                 }
             }
         }
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-private struct SettingsLabel: View {
-    let title: String
-    let systemImage: String
-    let tint: Color
-    let subtitle: String?
-
-    init(_ title: String, systemImage: String, tint: Color, subtitle: String? = nil) {
-        self.title = title
-        self.systemImage = systemImage
-        self.tint = tint
-        self.subtitle = subtitle
-    }
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: systemImage)
-                .font(.system(size: 15, weight: .medium))
-                .symbolRenderingMode(.monochrome)
-                .foregroundStyle(.white)
-                .frame(width: 29, height: 29)
-                .background(tint, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .foregroundStyle(.primary)
-                if let subtitle {
-                    Text(subtitle)
-                        .font(.caption2).foregroundStyle(.secondary)
-                }
-            }
-        }
-        .padding(.vertical, 2)
     }
 }
 
@@ -193,7 +184,7 @@ struct ClearCacheButton: View {
     @State private var cleared = false
 
     private static func calculateSize() async -> String {
-        let imageBytes = (try? await ImageCache.default.diskStorageSize) ?? 0
+        let imageBytes = (try? await KingfisherManager.shared.cache.diskStorageSize) ?? 0
         let originalBytes = (try? await PhotoImageCache.original.diskStorageSize) ?? 0
         var bytes = Int64(clamping: imageBytes) + Int64(clamping: originalBytes) + Int64(URLCache.shared.currentDiskUsage)
         let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
@@ -214,7 +205,7 @@ struct ClearCacheButton: View {
             Task {
                 URLCache.shared.removeAllCachedResponses()
                 EmoticonManager.shared.clearImageCache()
-                await ImageCache.default.clearCache()
+                await KingfisherManager.shared.cache.clearCache()
                 await PhotoImageCache.original.clearCache()
                 cacheSize = await Self.calculateSize()
                 cleared = true
@@ -251,35 +242,42 @@ struct ThemeSettingsView: View {
     var body: some View {
         Form {
             Section("跟随系统") {
-                Toggle("深色模式跟随系统", isOn: $prefs.followSystemNight)
+                Toggle(isOn: $prefs.followSystemNight) {
+                    SettingsLabel("深色模式跟随系统", systemImage: "circle.lefthalf.filled", tint: .indigo)
+                }
             }
 
             Section("深色主题样式") {
-                Picker("深色主题", selection: $prefs.darkTheme) {
+                Picker(selection: $prefs.darkTheme) {
                     ForEach([AppTheme.blueDark, .greyDark, .amoledDark]) { t in
-                        Text(t.displayName).tag(t.rawValue)
+                        SettingsLabel(t.displayName, systemImage: "moon.fill", tint: t.primary).tag(t.rawValue)
                     }
+                } label: {
+                    SettingsLabel("深色主题", systemImage: "paintpalette", tint: .purple)
                 }
                 .pickerStyle(.inline)
                 .labelsHidden()
             }
 
             Section("自定义主色") {
-                TextField("#RRGGBB（留空使用主题默认）", text: $customHex)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.characters)
-                Button("应用自定义主色") {
+                HStack(spacing: 12) {
+                    SettingsIconBadge(systemImage: "number", tint: .teal)
+                    TextField("#RRGGBB（留空使用主题默认）", text: $customHex)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.characters)
+                }
+                Button {
                     let hex = customHex.trimmingCharacters(in: .whitespaces)
                     if hex.range(of: "^#[0-9a-fA-F]{6}$", options: .regularExpression) != nil {
                         prefs.customPrimaryColor = hex
                     }
+                } label: {
+                    SettingsLabel("应用自定义主色", systemImage: "checkmark", tint: .green)
                 }
                 .disabled(customHex.range(of: "^#[0-9a-fA-F]{6}$", options: .regularExpression) == nil)
                 if !prefs.customPrimaryColor.isEmpty {
-                    HStack {
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(Color(hexString: prefs.customPrimaryColor))
-                            .frame(width: 22, height: 22)
+                    HStack(spacing: 12) {
+                        SettingsIconBadge(systemImage: "paintbrush.pointed", tint: Color(hexString: prefs.customPrimaryColor))
                         Text(prefs.customPrimaryColor).font(.footnote)
                         Spacer()
                         Button("清除") { prefs.customPrimaryColor = "" }
@@ -310,6 +308,7 @@ struct FontScaleView: View {
                         prefs.fontScale = scale
                     } label: {
                         HStack {
+                            SettingsIconBadge(systemImage: "textformat.size", tint: .indigo)
                             Text(FontScaleOption.label(for: scale))
                                 .font(.system(size: 16 * scale))
                             Spacer()
@@ -342,29 +341,39 @@ struct OKSignSettingsView: View {
     var body: some View {
         Form {
             Section("自动签到") {
-                Toggle("每日自动签到", isOn: $prefs.autoSign)
+                Toggle(isOn: $prefs.autoSign) {
+                    SettingsLabel("每日自动签到", systemImage: "calendar.badge.checkmark", tint: .green)
+                }
                 if prefs.autoSign {
-                    DatePicker("签到时间", selection: Binding(
+                    DatePicker(selection: Binding(
                         get: { Self.time(from: prefs.autoSignTime) },
                         set: { prefs.autoSignTime = Self.string(from: $0) }),
-                        displayedComponents: .hourAndMinute)
+                        displayedComponents: .hourAndMinute) {
+                        SettingsLabel("签到时间", systemImage: "clock", tint: .blue)
+                    }
                 }
             }
 
             Section("签到行为") {
-                Toggle("慢速模式（每吧随机 3.5-8s，更安全）", isOn: $prefs.oksignSlowMode)
-                Toggle("使用批量签到接口（msign）", isOn: $prefs.oksignUseOfficialOksign)
-                Toggle("失败自动停止", isOn: $prefs.oksignFailAutoStop)
+                Toggle(isOn: $prefs.oksignSlowMode) {
+                    SettingsLabel("慢速模式（每吧随机 3.5-8s，更安全）", systemImage: "speedometer", tint: .teal)
+                }
+                Toggle(isOn: $prefs.oksignUseOfficialOksign) {
+                    SettingsLabel("使用批量签到接口（msign）", systemImage: "square.stack.3d.up", tint: .blue)
+                }
+                Toggle(isOn: $prefs.oksignFailAutoStop) {
+                    SettingsLabel("失败自动停止", systemImage: "stop.circle", tint: .red)
+                }
             }
 
             Section {
                 Button {
                     Task { await runSign() }
                 } label: {
-                    if running {
-                        ProgressView().frame(maxWidth: .infinity)
-                    } else {
-                        Text("立即一键签到").frame(maxWidth: .infinity).bold()
+                    HStack {
+                        SettingsLabel("立即一键签到", systemImage: "checkmark.seal", tint: .green)
+                        Spacer()
+                        if running { ProgressView() }
                     }
                 }
                 .disabled(running || !appState.isLoggedIn)
@@ -443,15 +452,22 @@ struct BlockListPage: View {
         Form {
             if kind == .keywords {
             Section("添加屏蔽词") {
-                TextField("关键词（多个用空格分隔）", text: $newKeyword)
-                Toggle("按正则匹配", isOn: $isRegex)
-                Button("添加") {
+                HStack(spacing: 12) {
+                    SettingsIconBadge(systemImage: "text.badge.minus", tint: .orange)
+                    TextField("关键词（多个用空格分隔）", text: $newKeyword)
+                }
+                Toggle(isOn: $isRegex) {
+                    SettingsLabel("按正则匹配", systemImage: "curlybraces", tint: .purple)
+                }
+                Button {
                     let kws = isRegex ? [newKeyword] : newKeyword.split(whereSeparator: \.isWhitespace).map(String.init)
                     if blockManager.add(category: BlockManager.categoryBlackList, keywords: kws, isRegex: isRegex) {
                         newKeyword = ""
                     } else {
                         invalidKeyword = true
                     }
+                } label: {
+                    SettingsLabel("添加", systemImage: "plus", tint: .green)
                 }
                 .disabled(newKeyword.trimmingCharacters(in: .whitespaces).isEmpty)
             }
@@ -489,6 +505,9 @@ struct BlockListPage: View {
     @ViewBuilder
     private func row(_ b: BlockManager.Block) -> some View {
         HStack {
+            SettingsIconBadge(systemImage: b.type == BlockManager.typeForum ? "square.grid.2x2" :
+                                (b.type == BlockManager.typeUser ? "person.crop.circle" : "text.badge.minus"),
+                              tint: b.type == BlockManager.typeKeyword ? .orange : .red)
             VStack(alignment: .leading, spacing: 2) {
                 Text(b.keywords?.joined(separator: " ") ?? b.username ?? "").font(.subheadline)
                 Text(b.type == BlockManager.typeForum ? "贴吧" :
@@ -541,12 +560,14 @@ struct AccountManageView: View {
 
             if let account = appState.account {
                 Section("当前账号") {
-                    Button("复制 BDUSS") {
+                    Button {
                         UIPasteboard.general.string = account.bduss
+                    } label: {
+                        SettingsLabel("复制 BDUSS", systemImage: "doc.on.doc", tint: .blue)
                     }
                     // 修改用户名（Android AccountManagePage：跳百度网页）
-                    NavigationLink(value: AppRoute.settingsPage(.changeUsername)) {
-                        Text("修改用户名")
+                    TiebaRouteLink(value: AppRoute.settingsPage(.changeUsername)) {
+                        SettingsLabel("修改用户名", systemImage: "person.text.rectangle", tint: .indigo)
                     }
                 }
                 Section("小尾巴") {
@@ -554,7 +575,7 @@ struct AccountManageView: View {
                         showTailEditor = true
                     } label: {
                         HStack {
-                            Text("修改小尾巴")
+                            SettingsLabel("修改小尾巴", systemImage: "signature", tint: .teal)
                             Spacer()
                             Text(prefs.littleTail.isEmpty ? "未设置" : prefs.littleTail)
                                 .font(.caption).foregroundStyle(.secondary)
@@ -563,8 +584,10 @@ struct AccountManageView: View {
                     }
                 }
                 Section {
-                    Button("退出当前账号", role: .destructive) {
+                    Button(role: .destructive) {
                         appState.logout()
+                    } label: {
+                        SettingsLabel("退出当前账号", systemImage: "rectangle.portrait.and.arrow.right", tint: .red)
                     }
                 }
             }
@@ -607,8 +630,8 @@ struct AboutView: View {
                         Image(systemName: "b.circle.fill")
                             .font(.system(size: 64))
                             .foregroundStyle(Color.accentColor)
-                        Text("TiebaLite iOS").font(.headline)
-                        Text("v1.1 (P18)").font(.caption).foregroundStyle(.secondary)
+                        Text("TiebaArc").font(.headline)
+                        Text(versionText).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                 }
@@ -627,8 +650,21 @@ struct AboutView: View {
             }
 
             Section("致谢") {
-                Link("zzc10086/TiebaLite (Android)", destination: URL(string: "https://github.com/zzc10086/TiebaLite")!)
-                Link("makise2060/FluxTie", destination: URL(string: "https://github.com/makise2060/FluxTie")!)
+                Link(destination: URL(string: "https://github.com/Aur5411/TiebaApp")!) {
+                    SettingsLabel("Aur5411/TiebaApp", systemImage: "heart", tint: .pink)
+                }
+                Link(destination: URL(string: "https://github.com/zzc10086/TiebaLite")!) {
+                    SettingsLabel("zzc10086/TiebaLite (Android)", systemImage: "heart", tint: .pink)
+                }
+                Link(destination: URL(string: "https://github.com/makise2060/FluxTie")!) {
+                    SettingsLabel("makise2060/FluxTie", systemImage: "heart", tint: .pink)
+                }
+            }
+
+            Section("开源许可") {
+                Link(destination: URL(string: "https://www.gnu.org/licenses/gpl-3.0.html")!) {
+                    SettingsLabel("GNU GPL v3.0", systemImage: "doc.text", tint: .blue)
+                }
             }
 
             if prefs.showExperimentalFeatures {
@@ -643,6 +679,12 @@ struct AboutView: View {
         }
         .navigationTitle("关于")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var versionText: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
+        return "v\(version) (\(build))"
     }
 }
 

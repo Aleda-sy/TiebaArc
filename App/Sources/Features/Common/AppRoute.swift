@@ -1,10 +1,8 @@
 import SwiftUI
 
-/// 全局导航路由：所有 push 目标都通过 `NavigationLink(value:)` + 本枚举路由。
-///
-/// 每个独立栈的稳定根部均通过 tiebaNavigationDestinations() 注册值路由。
+/// Immutable route values are dispatched by the current native navigation controller.
 enum AppRoute: Hashable {
-    case forum(String)
+    case forum(String, preview: ForumPreview? = nil)
     case thread(id: Int64, title: String, forumId: Int64,
                 onlyLz: Bool = false, desc: Bool = false,
                 preview: ThreadPreview? = nil)
@@ -68,9 +66,12 @@ struct UserPreview: Hashable, Sendable {
 
 struct ThreadNavigationContext {
     let forumName: String
+    var forumAvatar: String = ""
 
     var forumRoute: AppRoute? {
         let name = forumName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty ? nil : .forum(name)
+        guard !name.isEmpty else { return nil }
+        let preview = forumAvatar.isEmpty ? nil : ForumPreview(name: name, avatar: forumAvatar)
+        return .forum(name, preview: preview)
     }
 }

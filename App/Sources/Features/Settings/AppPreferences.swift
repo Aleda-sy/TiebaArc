@@ -9,11 +9,13 @@ final class AppPreferences {
     static let shared = AppPreferences()
 
     // 持久化设施不是视图状态；不可变引用不参与 Observation。
-    private let d: UserDefaults = {
+    private let d: UserDefaults
+
+    private static func defaultStore() -> UserDefaults {
         #if DEBUG
         if P34ScenarioURLProtocol.enabled {
             // Offline UI acceptance must never change a real account's preferences.
-            let name = "com.tieba.ioslite.offline-acceptance"
+            let name = "com.tieba.arc.offline-acceptance"
             let defaults = UserDefaults(suiteName: name)!
             defaults.removePersistentDomain(forName: name)
             defaults.register(defaults: ["safeMode": false])
@@ -21,7 +23,7 @@ final class AppPreferences {
         }
         #endif
         return .standard
-    }()
+    }
 
     // MARK: - 主题
     var theme: String { didSet { d.set(theme, forKey: "theme") } }
@@ -89,14 +91,17 @@ final class AppPreferences {
     var storeAutoDesc: Bool { didSet { d.set(storeAutoDesc, forKey: "store_auto_desc") } }
     var showFollowedOnly: Bool { didSet { d.set(showFollowedOnly, forKey: "showFollowedOnly") } }
 
-    private init() {
+    private convenience init() { self.init(defaults: Self.defaultStore()) }
+
+    init(defaults: UserDefaults) {
+        d = defaults
         theme = d.string(forKey: "theme") ?? "tieba"
         darkTheme = d.string(forKey: "dark_theme") ?? "grey_dark"
         followSystemNight = d.object(forKey: "follow_system_night") as? Bool ?? true
         customPrimaryColor = d.string(forKey: "custom_primary_color") ?? ""
         fontScale = d.object(forKey: "fontScale") as? Double ?? 1.0
         hideMedia = d.object(forKey: "hideMedia") as? Bool ?? false
-        imageDarkenWhenNightMode = d.object(forKey: "imageDarkenWhenNightMode") as? Bool ?? true
+        imageDarkenWhenNightMode = d.object(forKey: "imageDarkenWhenNightMode") as? Bool ?? false
         listSingle = d.object(forKey: "listSingle") as? Bool ?? false
         safeMode = d.object(forKey: "safeMode") as? Bool ?? true
         incognitoMode = d.object(forKey: "incognitoMode") as? Bool ?? false

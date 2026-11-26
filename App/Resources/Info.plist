@@ -5,16 +5,17 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>TiebaLite</string>
+	<string>TiebaArc</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>com.tieba.ioslite</string>
+			<string>com.tieba.arc</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
+				<string>tiebaarc</string>
 				<string>tblite</string>
 			</array>
 		</dict>

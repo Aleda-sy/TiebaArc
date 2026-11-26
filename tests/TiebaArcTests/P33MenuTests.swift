@@ -1,5 +1,5 @@
 import XCTest
-@testable import TiebaLite
+@testable import TiebaArc
 
 final class P33MenuTests: XCTestCase {
     private struct Reason {

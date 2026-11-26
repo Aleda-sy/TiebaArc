@@ -26,9 +26,16 @@ final class PhotoTransitionState {
         else { sources.removeValue(forKey: id) }
     }
 
-    func attach(_ view: UIView, id: PhotoSourceID, photoID: String, radius: CGFloat) {
+    func attach(_ view: UIView, id: PhotoSourceID, photoID: String, radius: CGFloat,
+                darkeningOpacity: CGFloat = 0) {
         register(id, photoID: photoID)
-        views[id] = WeakPhotoSource(view: view, radius: radius)
+        let previous = views[id]
+        views[id] = WeakPhotoSource(view: view, radius: radius, darkeningOpacity: darkeningOpacity,
+                                   image: previous?.view === view ? previous?.image : nil)
+    }
+
+    func rememberSourceImage(_ image: UIImage, id: PhotoSourceID) {
+        views[id]?.image = image
     }
 
     func detach(_ view: UIView, id: PhotoSourceID) {
@@ -61,17 +68,21 @@ final class PhotoTransitionState {
             guard !hidden else { continue }
             guard PhotoHeroGeometry.isUsableSource(rect, visible: visible) else { continue }
             var image: UIImage?
+            var imageIncludesDarkening = false
             if capture {
-                image = ImageCache.default.retrieveImageInMemoryCache(forKey: item.url)
+                image = entry.image ?? KingfisherManager.shared.cache.retrieveImageInMemoryCache(forKey: item.url)
                     ?? PhotoImageCache.original.retrieveImageInMemoryCache(forKey: item.originUrl)
                 if image == nil {
+                    imageIncludesDarkening = entry.darkeningOpacity > 0
                     image = UIGraphicsImageRenderer(size: rect.size).image { context in
                         context.cgContext.translateBy(x: -rect.minX, y: -rect.minY)
                         window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
                     }
                 }
             }
-            return PhotoHeroSource(frame: rect, radius: entry.radius, image: image)
+            return PhotoHeroSource(frame: rect, radius: entry.radius, image: image,
+                                   darkeningOpacity: entry.darkeningOpacity,
+                                   imageIncludesDarkening: imageIncludesDarkening)
         }
         return nil
     }
@@ -95,13 +106,28 @@ final class PhotoTransitionState {
 private final class WeakPhotoSource {
     weak var view: UIView?
     let radius: CGFloat
-    init(view: UIView, radius: CGFloat) { self.view = view; self.radius = radius }
+    let darkeningOpacity: CGFloat
+    var image: UIImage?
+    init(view: UIView, radius: CGFloat, darkeningOpacity: CGFloat, image: UIImage?) {
+        self.view = view
+        self.radius = radius
+        self.darkeningOpacity = darkeningOpacity
+        self.image = image
+    }
 }
 
 struct PhotoHeroSource {
     let frame: CGRect
     let radius: CGFloat
     let image: UIImage?
+    let darkeningOpacity: CGFloat
+    let imageIncludesDarkening: Bool
+}
+
+enum PhotoHeroAppearance {
+    static func thumbnailDarkeningOpacity(enabled: Bool, isDark: Bool) -> CGFloat {
+        enabled && isDark ? 0.35 : 0
+    }
 }
 
 enum PhotoHeroGeometry {
@@ -120,8 +146,10 @@ enum PhotoHeroGeometry {
 
 extension View {
     func photoTransitionSource(_ id: PhotoSourceID, photoID: String,
-                               state: PhotoTransitionState?, radius: CGFloat = 12) -> some View {
-        background(PhotoSourceMarker(id: id, photoID: photoID, state: state, radius: radius)
+                               state: PhotoTransitionState?, radius: CGFloat = 12,
+                               darkeningOpacity: CGFloat = 0) -> some View {
+        background(PhotoSourceMarker(id: id, photoID: photoID, state: state, radius: radius,
+                                     darkeningOpacity: darkeningOpacity)
             .allowsHitTesting(false))
     }
 }
@@ -131,6 +159,7 @@ private struct PhotoSourceMarker: UIViewRepresentable {
     let photoID: String
     let state: PhotoTransitionState?
     let radius: CGFloat
+    let darkeningOpacity: CGFloat
 
     func makeUIView(context: Context) -> Marker {
         let view = Marker()
@@ -143,7 +172,7 @@ private struct PhotoSourceMarker: UIViewRepresentable {
         }
         view.id = id
         view.state = state
-        state?.attach(view, id: id, photoID: photoID, radius: radius)
+        state?.attach(view, id: id, photoID: photoID, radius: radius, darkeningOpacity: darkeningOpacity)
     }
     static func dismantleUIView(_ view: Marker, coordinator: ()) {
         if let id = view.id { view.state?.detach(view, id: id) }

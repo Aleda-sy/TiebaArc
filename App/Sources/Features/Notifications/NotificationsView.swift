@@ -2,7 +2,7 @@ import SwiftUI
 
 @MainActor
 struct NotificationsView: View {
-    @Binding var path: [AppRoute]
+    @Environment(\.openTiebaRoute) private var openRoute
     @Environment(AppState.self) private var appState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var blocker = BlockManager.shared
@@ -35,7 +35,6 @@ struct NotificationsView: View {
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
             Group {
                 if let uid {
                     feed(inbox.feed(for: tab, uid: uid), category: tab, uid: uid)
@@ -47,7 +46,6 @@ struct NotificationsView: View {
             .background(Color(.systemBackground))
             .navigationTitle("通知")
             .navigationBarTitleDisplayMode(.inline)
-            .modifier(NativeRootTabVisibility(isRoot: path.isEmpty))
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     if appState.isLoggedIn {
@@ -59,7 +57,7 @@ struct NotificationsView: View {
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink(value: AppRoute.search) {
+                    TiebaRouteLink(value: AppRoute.search) {
                         Image(systemName: "magnifyingglass")
                             .foregroundStyle(.primary)
                     }
@@ -67,16 +65,13 @@ struct NotificationsView: View {
                     .accessibilityLabel("搜索")
                 }
             }
-            .tiebaNavigationDestinations(path: $path)
             .task(id: Query(uid: uid, category: tab)) {
                 await inbox.loadIfNeeded(category: tab, uid: uid)
             }
             .onAppear { NotifyBadge.shared.count = 0 }
             .onChange(of: uid) { _, value in
-                path = []
                 inbox.prepare(uid: value)
             }
-        }
     }
 
     private func feed(_ state: NotificationInbox.Feed, category: MessageTab, uid: String) -> some View {
@@ -147,7 +142,7 @@ struct NotificationsView: View {
     private func messageRow(_ item: MessageListResponse.MessageInfo) -> some View {
         Button {
             if let tid = item.thread_id?.value, tid != 0 {
-                path.append(AppRoute.thread(id: tid, title: item.title ?? item.fname ?? "帖子", forumId: 0))
+                openRoute(.thread(id: tid, title: item.title ?? item.fname ?? "帖子", forumId: 0))
             }
         } label: {
             HStack(alignment: .top, spacing: 12) {

@@ -1,6 +1,6 @@
 import XCTest
 import UIKit
-@testable import TiebaLite
+@testable import TiebaArc
 
 final class P34LinkPhotoTests: XCTestCase {
     func testPlainThreadNumberAndMixedShareText() {

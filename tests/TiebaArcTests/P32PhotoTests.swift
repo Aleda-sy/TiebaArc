@@ -1,5 +1,5 @@
 import XCTest
-@testable import TiebaLite
+@testable import TiebaArc
 
 final class P32PhotoTests: XCTestCase {
     private func image(_ id: String) -> PicViewItem {

@@ -2,93 +2,86 @@ import SwiftUI
 
 @MainActor
 struct ProfileView: View {
-    @Binding var path: [AppRoute]
     @Environment(AppState.self) private var appState
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openTiebaRoute) private var openRoute
     @State private var showLogin = false
     @State private var profile: Tieba_Profile_ProfileResponseData?
     @State private var profileUID: String?
     @State private var requestGeneration = RequestGeneration()
 
     var body: some View {
-        NavigationStack(path: $path) {
-            List {
-                Section {
-                    if let account = appState.account {
-                        profileHeader(account)
-                    } else {
-                        loginHeader
-                    }
-                }
-                .listRowInsets(EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16))
-
+        List {
+            Section {
                 if let account = appState.account {
-                    let uid = Int64(account.uid) ?? 0
-                    Section("我的内容") {
-                        NavigationLink(value: AppRoute.userPosts(uid: uid, name: account.name, isThread: true)) {
-                            rowLabel("我的发帖", icon: "doc.text", color: .blue)
-                        }
-                        NavigationLink(value: AppRoute.userPosts(uid: uid, name: account.name, isThread: false)) {
-                            rowLabel("我的回帖", icon: "bubble.right", color: .teal)
-                        }
-                        NavigationLink(value: AppRoute.store) {
-                            rowLabel("我的收藏", icon: "star", color: .orange)
-                        }
-                        NavigationLink(value: AppRoute.history) {
-                            rowLabel("浏览历史", icon: "clock.arrow.circlepath", color: .purple)
-                        }
+                    profileHeader(account)
+                } else {
+                    loginHeader
+                }
+            }
+            .listRowInsets(EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16))
+
+            if let account = appState.account {
+                let uid = Int64(account.uid) ?? 0
+                Section("我的内容") {
+                    TiebaRouteLink(value: AppRoute.userPosts(uid: uid, name: account.name, isThread: true)) {
+                        rowLabel("我的发帖", icon: "doc.text", color: .blue)
                     }
-                    Section("关注与资料") {
-                        NavigationLink(value: AppRoute.myForums) {
-                            rowLabel("我的关注吧", icon: "square.grid.2x2", color: .indigo)
-                        }
-                        NavigationLink(value: AppRoute.following(uid: uid, isFollow: true)) {
-                            rowLabel("关注列表", icon: "person.2", color: .blue)
-                        }
-                        NavigationLink(value: AppRoute.following(uid: uid, isFollow: false)) {
-                            rowLabel("粉丝列表", icon: "person.2.wave.2", color: .pink)
-                        }
-                        NavigationLink(value: AppRoute.editProfile) {
-                            rowLabel("修改资料", icon: "pencil.line", color: .teal)
-                        }
+                    TiebaRouteLink(value: AppRoute.userPosts(uid: uid, name: account.name, isThread: false)) {
+                        rowLabel("我的回帖", icon: "bubble.right", color: .teal)
+                    }
+                    TiebaRouteLink(value: AppRoute.store) {
+                        rowLabel("我的收藏", icon: "star", color: .orange)
+                    }
+                    TiebaRouteLink(value: AppRoute.history) {
+                        rowLabel("浏览历史", icon: "clock.arrow.circlepath", color: .purple)
                     }
                 }
-
-                Section {
-                    NavigationLink(value: AppRoute.settings) {
-                        rowLabel("设置", icon: "gearshape", color: .secondary)
+                Section("关注与资料") {
+                    TiebaRouteLink(value: AppRoute.myForums) {
+                        rowLabel("我的关注吧", icon: "square.grid.2x2", color: .indigo)
                     }
-                    .tint(.primary)
-                    NavigationLink(value: AppRoute.service) {
-                        rowLabel("服务中心", icon: "headphones", color: .green)
+                    TiebaRouteLink(value: AppRoute.following(uid: uid, isFollow: true)) {
+                        rowLabel("关注列表", icon: "person.2", color: .blue)
                     }
-                    NavigationLink(value: AppRoute.settingsPage(.about)) {
-                        rowLabel("关于", icon: "info.circle", color: .secondary)
+                    TiebaRouteLink(value: AppRoute.following(uid: uid, isFollow: false)) {
+                        rowLabel("粉丝列表", icon: "person.2.wave.2", color: .pink)
                     }
-                }
-
-                if appState.isLoggedIn {
-                    Section {
-                        Button(role: .destructive) { appState.logout() } label: {
-                            rowLabel("退出登录", icon: "rectangle.portrait.and.arrow.right", color: .red)
-                        }
+                    TiebaRouteLink(value: AppRoute.editProfile) {
+                        rowLabel("修改资料", icon: "pencil.line", color: .teal)
                     }
                 }
             }
-            .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
-            .background(CommunityDesign.background)
-            .floatingScrollEdge([.top, .bottom])
-            .navigationTitle("我的")
-            .navigationBarTitleDisplayMode(.large)
-            .modifier(NativeRootTabVisibility(isRoot: path.isEmpty))
-            .tiebaNavigationDestinations(path: $path)
-            .sheet(isPresented: $showLogin) { LoginView() }
-            .dockModal(isPresented: showLogin)
-            .refreshable { await loadProfile() }
-            .task(id: appState.account?.uid) { await loadProfile() }
-            .onChange(of: appState.account?.uid) { _, _ in path = [] }
+
+            Section {
+                TiebaRouteLink(value: AppRoute.settings) {
+                    rowLabel("设置", icon: "gearshape", color: .gray)
+                }
+                .tint(.primary)
+                TiebaRouteLink(value: AppRoute.service) {
+                    rowLabel("服务中心", icon: "headphones", color: .green)
+                }
+                TiebaRouteLink(value: AppRoute.settingsPage(.about)) {
+                    rowLabel("关于", icon: "info.circle", color: .gray)
+                }
+            }
+
+            if appState.isLoggedIn {
+                Section {
+                    Button(role: .destructive) { appState.logout() } label: {
+                        rowLabel("退出登录", icon: "rectangle.portrait.and.arrow.right", color: .red)
+                    }
+                }
+            }
         }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(CommunityDesign.background)
+        .floatingScrollEdge([.top, .bottom])
+        .navigationTitle("我的")
+        .navigationBarTitleDisplayMode(.large)
+        .sheet(isPresented: $showLogin) { LoginView() }
+        .refreshable { await loadProfile() }
+        .task(id: appState.account?.uid) { await loadProfile() }
     }
 
     private func profileHeader(_ account: Account) -> some View {
@@ -97,7 +90,7 @@ struct ProfileView: View {
         let preview = UserPreview(account: account, user: user)
         return VStack(spacing: 20) {
             Button {
-                path.append(AppRoute.user(uid: uid, preview: preview))
+                openRoute(AppRoute.user(uid: uid, preview: preview))
             } label: {
                 HStack(spacing: 14) {
                     AvatarView(url: Tieba_ThreadInfo.portraitURL(preview.portrait), size: 64)
@@ -124,17 +117,17 @@ struct ProfileView: View {
 
             HStack(spacing: 0) {
                 Button {
-                    path.append(AppRoute.following(uid: uid, isFollow: true))
+                    openRoute(AppRoute.following(uid: uid, isFollow: true))
                 } label: { statItem("关注", user?.concernNum) }
                 .frame(maxWidth: .infinity)
                 Divider().frame(height: 28)
                 Button {
-                    path.append(AppRoute.following(uid: uid, isFollow: false))
+                    openRoute(AppRoute.following(uid: uid, isFollow: false))
                 } label: { statItem("粉丝", user?.fansNum) }
                 .frame(maxWidth: .infinity)
                 Divider().frame(height: 28)
                 Button {
-                    path.append(AppRoute.userPosts(uid: uid, name: account.name, isThread: true))
+                    openRoute(AppRoute.userPosts(uid: uid, name: account.name, isThread: true))
                 } label: { statItem("发帖", user?.postNum) }
                 .frame(maxWidth: .infinity)
             }
@@ -162,7 +155,7 @@ struct ProfileView: View {
     }
 
     private func rowLabel(_ title: String, icon: String, color: Color) -> some View {
-        CommunityIconLabel(title: title, systemImage: icon, tint: color)
+        SettingsLabel(title, systemImage: icon, tint: color)
     }
 
     private func statItem(_ title: String, _ value: Int32?) -> some View {
@@ -229,7 +222,7 @@ struct MyForumsView: View {
                 UnavailableView(title: "暂无关注的吧", systemImage: "square.grid.2x2")
             } else {
                 List(forums) { f in
-                    NavigationLink(value: AppRoute.forum(f.name)) {
+                    TiebaRouteLink(value: AppRoute.forum(f.name)) {
                         HStack(spacing: 10) {
                             AvatarView(url: tiebaImageURL(f.avatar), size: 36)
                             VStack(alignment: .leading, spacing: 2) {

@@ -161,23 +161,23 @@ struct UserProfilePage: View {
             // 操作区（对齐 Android：TA的帖子、互动分析、拉黑；自己时列表已在 tab 内不再重复）
             Section {
                 if !isSelfProfile {
-                    NavigationLink(value: AppRoute.userPosts(uid: uid, name: displayName(data), isThread: true)) {
+                    TiebaRouteLink(value: AppRoute.userPosts(uid: uid, name: displayName(data), isThread: true)) {
                         CommunityIconLabel(title: "TA 的主题贴", systemImage: "doc.text")
                     }
-                    NavigationLink(value: AppRoute.userPosts(uid: uid, name: displayName(data), isThread: false)) {
+                    TiebaRouteLink(value: AppRoute.userPosts(uid: uid, name: displayName(data), isThread: false)) {
                         CommunityIconLabel(title: "TA 的回复", systemImage: "bubble.right")
                     }
-                    NavigationLink(value: AppRoute.following(uid: uid, isFollow: true)) {
+                    TiebaRouteLink(value: AppRoute.following(uid: uid, isFollow: true)) {
                         CommunityIconLabel(title: "关注 \(shortNum(Int64(data.user.concernNum)))", systemImage: "person.badge.plus")
                     }
-                    NavigationLink(value: AppRoute.following(uid: uid, isFollow: false)) {
+                    TiebaRouteLink(value: AppRoute.following(uid: uid, isFollow: false)) {
                         CommunityIconLabel(title: "粉丝 \(shortNum(Int64(data.user.fansNum)))", systemImage: "person.2")
                     }
-                    NavigationLink(value: AppRoute.userForums(uid: uid)) {
+                    TiebaRouteLink(value: AppRoute.userForums(uid: uid)) {
                         CommunityIconLabel(title: "TA 关注的吧", systemImage: "square.grid.2x2")
                     }
                 }
-                NavigationLink(value: AppRoute.analysis(uid: uid, name: displayName(data))) {
+                TiebaRouteLink(value: AppRoute.analysis(uid: uid, name: displayName(data))) {
                     CommunityIconLabel(title: "发言分析", systemImage: "chart.bar", tint: .teal)
                 }
                 if !isSelfProfile {
@@ -200,7 +200,7 @@ struct UserProfilePage: View {
             if !isSelfProfile, !data.postList.isEmpty {
                 Section("最近发帖") {
                     ForEach(Array(data.postList.enumerated()), id: \.offset) { _, post in
-                        NavigationLink(value: AppRoute.thread(id: Int64(bitPattern: post.threadID),
+                        TiebaRouteLink(value: AppRoute.thread(id: Int64(bitPattern: post.threadID),
                                                              title: post.title,
                                                              forumId: Int64(bitPattern: post.forumID))) {
                             VStack(alignment: .leading, spacing: 4) {
@@ -326,7 +326,7 @@ struct UserProfilePage: View {
                         .frame(maxWidth: .infinity).padding(.vertical, 8)
                 }
                 ForEach(Array(upPosts.prefix(20).enumerated()), id: \.offset) { _, post in
-                    NavigationLink(value: AppRoute.thread(id: Int64(bitPattern: post.threadID),
+                    TiebaRouteLink(value: AppRoute.thread(id: Int64(bitPattern: post.threadID),
                                                          title: post.title,
                                                          forumId: Int64(bitPattern: post.forumID))) {
                         VStack(alignment: .leading, spacing: 4) {
@@ -353,7 +353,7 @@ struct UserProfilePage: View {
                         .frame(maxWidth: .infinity).padding(.vertical, 8)
                 }
                 ForEach(Array(upReplies.prefix(20).enumerated()), id: \.offset) { _, reply in
-                    NavigationLink(value: AppRoute.thread(id: Int64(reply.threadId ?? "") ?? 0,
+                    TiebaRouteLink(value: AppRoute.thread(id: Int64(reply.threadId ?? "") ?? 0,
                                                          title: reply.title ?? "",
                                                          forumId: reply.forumId ?? 0)) {
                         VStack(alignment: .leading, spacing: 4) {
@@ -375,7 +375,7 @@ struct UserProfilePage: View {
                         .frame(maxWidth: .infinity).padding(.vertical, 8)
                 }
                 ForEach(upForums) { f in
-                    NavigationLink(value: AppRoute.forum(f.name)) {
+                    TiebaRouteLink(value: AppRoute.forum(f.name)) {
                         HStack(spacing: 10) {
                             AvatarView(url: tiebaImageURL(f.avatar), size: 32)
                             Text(f.name).font(.subheadline)

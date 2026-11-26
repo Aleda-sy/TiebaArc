@@ -92,7 +92,6 @@ struct SearchPage: View {
         .task(id: suggestionQuery) { await loadSuggestions() }
         .onAppear { history = SearchStore.all() }
         .sheet(isPresented: $showOpenLink) { OpenLinkSheet(onOpen: openRoute) }
-        .dockModal(isPresented: showOpenLink)
     }
 
     private var searchBar: some View {
@@ -189,7 +188,7 @@ struct SearchPage: View {
     @ViewBuilder
     private var searchStatus: some View {
         if scope == .user, let uid = Int64(keyword.trimmingCharacters(in: .whitespacesAndNewlines)), uid > 0 {
-            NavigationLink(value: AppRoute.user(uid: uid)) {
+            TiebaRouteLink(value: AppRoute.user(uid: uid)) {
                 Label("查看 UID \(uid) 的个人主页", systemImage: "person.crop.circle.badge.magnifyingglass")
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16).padding(.vertical, 14)
@@ -240,7 +239,7 @@ struct SearchPage: View {
                 switch resultScope {
                 case .thread:
                     ForEach(Array(threadResults.enumerated()), id: \.offset) { _, t in
-                        NavigationLink(value: AppRoute.thread(
+                        TiebaRouteLink(value: AppRoute.thread(
                             id: Int64(t.tid?.value ?? "0") ?? 0,
                             title: t.title ?? "",
                             forumId: Int64(t.forum_id?.value ?? "0") ?? 0)) {
@@ -270,7 +269,7 @@ struct SearchPage: View {
                     }
                 case .forum:
                     ForEach(Array(forumResults.enumerated()), id: \.offset) { _, f in
-                        NavigationLink(value: AppRoute.forum(f.forum_name ?? "")) {
+                        TiebaRouteLink(value: AppRoute.forum(f.forum_name ?? "")) {
                             HStack(spacing: 12) {
                                 RemoteImage(url: URL(string: f.avatar ?? ""))
                                     .frame(width: 44, height: 44)
@@ -297,7 +296,7 @@ struct SearchPage: View {
                     }
                 case .user:
                     ForEach(Array(userResults.enumerated()), id: \.offset) { _, u in
-                        NavigationLink(value: AppRoute.user(uid: Int64(u.id?.value ?? "0") ?? 0)) {
+                        TiebaRouteLink(value: AppRoute.user(uid: Int64(u.id?.value ?? "0") ?? 0)) {
                             HStack(spacing: 12) {
                                 AvatarView(url: Tieba_ThreadInfo.portraitURL(u.portrait ?? ""), size: 44)
                                 VStack(alignment: .leading, spacing: 2) {

@@ -7,7 +7,6 @@ extension View {
                      transition: PhotoTransitionState) -> some View {
         background(PhotoModalPresenter(presentation: presentation, transition: transition)
             .frame(width: 0, height: 0))
-            .dockModal(isPresented: presentation.wrappedValue != nil)
     }
 }
 
@@ -113,11 +112,13 @@ private final class PhotoModalController: UIViewController {
                                         onSelection: { [weak self] id in self?.sourceState.select(photoID: id) },
                                         onClose: { [weak self] in self?.dismiss(animated: true) },
                                         onPagerReady: { [weak self] pager in self?.pager = pager },
-                                        onDismissPan: { [weak self] pan in self?.hero.handle(pan) })
+                                        onDismissPan: { [weak self] pan in self?.hero.handle(pan) },
+                                        showsBackground: false)
         let host = UIHostingController(rootView: content)
         self.host = host
         addChild(host)
         host.view.frame = view.bounds
+        host.view.backgroundColor = .clear
         host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(host.view)
         host.didMove(toParent: self)
@@ -206,9 +207,11 @@ private final class PhotoHeroAnimator: NSObject, UIViewControllerAnimatedTransit
     let interactive: Bool
     var onComplete: (Bool) -> Void = { _ in }
     private var imageView: UIImageView?
+    private var darkeningView: UIView?
     private var startFrame = CGRect.zero
     private var targetFrame = CGRect.zero
     private var targetRadius: CGFloat = 0
+    private var sourceDarkeningOpacity: CGFloat = 0
     private var hasSource = false
     private var viewportHeight: CGFloat = 1
     private var settleCompleted = false
@@ -238,7 +241,10 @@ private final class PhotoHeroAnimator: NSObject, UIViewControllerAnimatedTransit
         }
         let window = container.window ?? modal.presentingViewController?.view.window
         let source = window.flatMap { modal.sourceState.source(for: item, in: $0, capture: presenting) }
-        let image = modal.pager?.currentPage?.transitionImage ?? source?.image
+        let pageImage = modal.pager?.currentPage?.transitionImage
+        let image = pageImage ?? source?.image
+        let imageIncludesDarkening = pageImage == nil && source?.imageIncludesDarkening == true
+        sourceDarkeningOpacity = source?.darkeningOpacity ?? 0
         let backdrop = UIView(frame: bounds)
         backdrop.backgroundColor = .black
         container.addSubview(backdrop)
@@ -271,14 +277,26 @@ private final class PhotoHeroAnimator: NSObject, UIViewControllerAnimatedTransit
         }
         snapshot.frame = startFrame
         snapshot.alpha = image == nil ? 0 : 1
+        let darkening = UIView(frame: snapshot.bounds)
+        darkening.backgroundColor = .black
+        darkening.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        darkening.alpha = presenting && !imageIncludesDarkening ? sourceDarkeningOpacity : 0
+        snapshot.addSubview(darkening)
+        darkeningView = darkening
         backdrop.alpha = presenting ? 0 : 1
-        modal.view.alpha = 0
+        // Only controls remain in this transparent host while the Hero owns the image.
+        modal.pager?.view.alpha = 0
+        modal.view.backgroundColor = .clear
+        modal.view.alpha = presenting ? 0 : 1
+        container.bringSubviewToFront(modal.view)
         let duration = transitionDuration(using: context)
         let animations = {
             backdrop.alpha = self.presenting ? 1 : 0
+            modal.view.alpha = self.presenting ? 1 : 0
             if !self.interactive {
                 snapshot.frame = self.targetFrame
                 snapshot.layer.cornerRadius = self.presenting ? 0 : self.targetRadius
+                darkening.alpha = self.presenting ? 0 : self.sourceDarkeningOpacity
                 if !self.presenting && !self.hasSource { snapshot.alpha = 0 }
             }
         }
@@ -290,12 +308,17 @@ private final class PhotoHeroAnimator: NSObject, UIViewControllerAnimatedTransit
             // A successful dismissal must not reveal the departing full-screen viewer again.
             let modalRemainsVisible = self.presenting ? !cancelled : cancelled
             UIView.performWithoutAnimation {
-                if modalRemainsVisible { modal.view.alpha = 1 }
+                if modalRemainsVisible {
+                    modal.view.backgroundColor = .black
+                    modal.pager?.view.alpha = 1
+                    modal.view.alpha = 1
+                }
                 context.completeTransition(!cancelled)
             }
             snapshot.removeFromSuperview()
             backdrop.removeFromSuperview()
             self.imageView = nil
+            self.darkeningView = nil
             self.onComplete(cancelled)
         }
         let completion: (Bool) -> Void = { _ in
@@ -327,6 +350,7 @@ private final class PhotoHeroAnimator: NSObject, UIViewControllerAnimatedTransit
             imageView.frame = destination
             imageView.layer.cornerRadius = cancelled ? 0 : self.targetRadius
             imageView.alpha = !cancelled && !self.hasSource ? 0 : 1
+            self.darkeningView?.alpha = cancelled ? 0 : self.sourceDarkeningOpacity
         } completion: { _ in
             self.settleCompleted = true
             self.finishIfReady()

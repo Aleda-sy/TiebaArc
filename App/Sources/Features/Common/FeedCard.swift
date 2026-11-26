@@ -10,6 +10,7 @@ struct RemoteImage: View {
     // 显式限定 SwiftUI.ContentMode 保持调用点 .fill/.fit 语义不变
     var contentMode: SwiftUI.ContentMode = .fill
     var allowsRetry = true
+    var onImageLoaded: ((UIImage) -> Void)? = nil
 
     /// 手动重试计数（点按后强制重新发起）
     @State private var attempt = 0
@@ -22,6 +23,7 @@ struct RemoteImage: View {
                         CommunityDesign.subtleFill
                     }
                     .onFailure { _ in failed = true }
+                    .onSuccess { onImageLoaded?($0.image) }
                     .retry(DelayRetryStrategy(maxRetryCount: 1, retryInterval: .seconds(1)))
                     .resizable()
                     .aspectRatio(contentMode: contentMode)
@@ -89,9 +91,11 @@ struct FeedNavigationContext {
                                        forumAvatar: forumAvatar))
     }
 
-    func forumRoute(for thread: Tieba_ThreadInfo) -> AppRoute? {
-        guard currentForumName == nil, !thread.forumName.isEmpty else { return nil }
-        return .forum(thread.forumName)
+    func forumRoute(for thread: Tieba_ThreadInfo, cachedAvatar: String = "") -> AppRoute? {
+        guard currentForumName == nil else { return nil }
+        let preview = ForumPreview(thread: thread, cachedAvatar: cachedAvatar)
+        guard !preview.name.isEmpty else { return nil }
+        return .forum(preview.name, preview: preview.id == 0 && preview.avatar.isEmpty ? nil : preview)
     }
 
     func photoItems(for thread: Tieba_ThreadInfo, mode: Int = 0) -> [PicViewItem] {
@@ -141,7 +145,7 @@ struct FeedCard: View {
         let summary = TiebaTextParser.feedSummary(thread.richAbstract.previewText, showingMedia: showsCover)
         Group {
             if presentation.imageDestination == .thread {
-                waterfallCard(photos: photos, videoThumbnail: videoThumbnail, summary: summary, showsCover: showsCover)
+                regularCard(photos: photos, videoThumbnail: videoThumbnail, summary: summary, showsCover: showsCover)
             } else {
                 compactCard(photos: photos, videoThumbnail: videoThumbnail, summary: summary, showsCover: showsCover)
             }
@@ -150,13 +154,12 @@ struct FeedCard: View {
         .sheet(isPresented: $showShare) {
             ThreadShareSheet(text: TiebaShareText.thread(title: thread.title, tid: thread.tid))
         }
-        .dockModal(isPresented: showShare)
     }
 
     private func compactCard(photos: [PicViewItem], videoThumbnail: URL?, summary: String, showsCover: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             header
-            NavigationLink(value: navigationContext.threadRoute(
+            TiebaRouteLink(value: navigationContext.threadRoute(
                 for: thread, forumAvatar: ForumAvatarCache.shared.url(for: thread.forumName)?.absoluteString ?? "")) {
                 VStack(alignment: .leading, spacing: 12) {
                     content(summary: summary)
@@ -166,7 +169,7 @@ struct FeedCard: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("feed.thread.\(thread.tid)")
-            // Images are sibling controls, never descendants of the thread NavigationLink.
+            // Media and thread controls own separate, explicitly bounded hit regions.
             if showsCover { coverImage(photos: photos, videoThumbnail: videoThumbnail) }
             actionBar
         }
@@ -177,15 +180,30 @@ struct FeedCard: View {
         .contentShape(Rectangle())
     }
 
-    private func waterfallCard(photos: [PicViewItem], videoThumbnail: URL?, summary: String, showsCover: Bool) -> some View {
-        NavigationLink(value: navigationContext.threadRoute(
+    private func regularCard(photos: [PicViewItem], videoThumbnail: URL?, summary: String, showsCover: Bool) -> some View {
+        TiebaRouteLink(value: navigationContext.threadRoute(
             for: thread, forumAvatar: ForumAvatarCache.shared.url(for: thread.forumName)?.absoluteString ?? "")) {
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
+                    AvatarView(url: thread.authorAvatarURL, size: 30, allowsRetry: false)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(displayAuthorName)
+                            .font(.subheadline.weight(.medium))
+                            .lineLimit(1)
+                            .foregroundStyle(.primary)
+                        HStack(spacing: 6) {
+                            if !thread.forumName.isEmpty { Text(thread.forumName + "吧").lineLimit(1) }
+                            Text(thread.relativeTime).lineLimit(1)
+                        }
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                content(summary: summary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 if showsCover {
-                    let media = thread.media.first
-                    let ratio = FeedWaterfallMetrics.imageRatio(width: CGFloat(media?.width ?? 0),
-                                                               height: CGFloat(media?.height ?? 0))
-                    mediaFrame(ratio: ratio) { size in
+                    mediaFrame(ratio: 16.0 / 9, maxHeight: 180) { size in
                         RemoteImage(url: photos.first.flatMap { URL(string: $0.url) } ?? videoThumbnail,
                                     allowsRetry: false)
                             .frame(width: size.width, height: size.height)
@@ -194,40 +212,20 @@ struct FeedCard: View {
                             .overlay { mediaDecoration(isVideo: photos.isEmpty && videoThumbnail != nil,
                                                       photoCount: photos.count) }
                     }
+                    .clipShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
+                    .contentShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
                 }
-                VStack(alignment: .leading, spacing: 12) {
-                    content(summary: summary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                    HStack(spacing: 6) {
-                        AvatarView(url: thread.authorAvatarURL, size: 24, allowsRetry: false)
-                        Text(displayAuthorName)
-                            .font(.caption)
-                            .lineLimit(1)
-                            .foregroundStyle(.secondary)
-                        Spacer(minLength: 0)
-                    }
-                    HStack(spacing: 6) {
-                        if !thread.forumName.isEmpty {
-                            Text(thread.forumName + "吧")
-                                .lineLimit(1)
-                        }
-                        Text(thread.relativeTime).lineLimit(1)
-                    }
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    HStack {
-                        Label(shortNum(Int64(thread.replyNum)), systemImage: "bubble.right")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Spacer(minLength: 116)
-                    }
-                    .frame(height: 44)
+                HStack {
+                    Label(shortNum(Int64(thread.replyNum)), systemImage: "bubble.right")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 116)
                 }
-                .padding(.horizontal, 12)
-                .padding(.top, 12)
-                .padding(.bottom, 4)
+                .frame(height: 44)
             }
+            .padding(.horizontal, 12)
+            .padding(.top, 12)
+            .padding(.bottom, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color(.secondarySystemGroupedBackground))
             .contentShape(Rectangle())
@@ -248,12 +246,12 @@ struct FeedCard: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            NavigationLink(value: AppRoute.user(uid: thread.authorID != 0 ? thread.authorID : thread.author.id)) {
+            TiebaRouteLink(value: AppRoute.user(uid: thread.authorID != 0 ? thread.authorID : thread.author.id)) {
                 AvatarView(url: thread.authorAvatarURL, size: 36, allowsRetry: false)
             }
             .buttonStyle(.plain)
             VStack(alignment: .leading, spacing: 2) {
-                NavigationLink(value: navigationContext.threadRoute(for: thread)) {
+                TiebaRouteLink(value: navigationContext.threadRoute(for: thread)) {
                     Text(displayAuthorName)
                         .font(.subheadline.weight(.medium))
                         .lineLimit(1)
@@ -263,8 +261,9 @@ struct FeedCard: View {
                 .buttonStyle(.plain)
                 HStack(spacing: 6) {
                     if !thread.forumName.isEmpty {
-                        if let route = navigationContext.forumRoute(for: thread) {
-                            NavigationLink(value: route) {
+                        if let route = navigationContext.forumRoute(
+                            for: thread, cachedAvatar: ForumAvatarCache.shared.url(for: thread.forumName)?.absoluteString ?? "") {
+                            TiebaRouteLink(value: route) {
                                 CommunityBadge(title: thread.forumName)
                                     .lineLimit(1)
                             }
@@ -380,7 +379,7 @@ struct FeedCard: View {
                 }
                 if thread.isNoTitle != 1 && !thread.title.isEmpty {
                     EmoticonText(text: thread.title, font: .headline, pointSize: 17,
-                                 lineLimit: presentation == .waterfall ? 2 : 3, parseHTML: false)
+                                 lineLimit: presentation == .regularGrid ? 2 : 3, parseHTML: false)
                 }
                 if !summary.isEmpty {
                     // Android FeedCard：abstractText.emoticonString（内联表情）
@@ -420,7 +419,7 @@ struct FeedCard: View {
             .contentShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
         } else if let vThumb = videoThumbnail {
             mediaFrame(ratio: 16.0 / 9, maxHeight: 220) { size in
-                NavigationLink(value: navigationContext.threadRoute(for: thread)) {
+                TiebaRouteLink(value: navigationContext.threadRoute(for: thread)) {
                     RemoteImage(url: vThumb, contentMode: .fill, allowsRetry: false)
                         .frame(width: size.width, height: size.height)
                         .clipped()
@@ -458,7 +457,7 @@ struct FeedCard: View {
 
     private func mediaDecoration(isVideo: Bool, photoCount: Int) -> some View {
         ZStack(alignment: .topTrailing) {
-            Color.black.opacity(colorScheme == .dark && prefs.imageDarkenWhenNightMode ? 0.35 : 0)
+            Color.black.opacity(Double(thumbnailDarkeningOpacity))
             if isVideo {
                 Image(systemName: "play.circle.fill")
                     .font(.title2)
@@ -477,18 +476,26 @@ struct FeedCard: View {
         .allowsHitTesting(false)
     }
 
+    private var thumbnailDarkeningOpacity: CGFloat {
+        PhotoHeroAppearance.thumbnailDarkeningOpacity(enabled: prefs.imageDarkenWhenNightMode,
+                                                       isDark: colorScheme == .dark)
+    }
+
     private func photoButton(item: PicViewItem, items: [PicViewItem], index: Int, size: CGSize) -> some View {
         Button {
             photoTransition.begin(at: PhotoSourceID(postID: UInt64(bitPattern: thread.tid), index: index))
             photoPresentation = navigationContext.presentation(items: items, thread: thread, index: index)
         } label: {
-            RemoteImage(url: URL(string: item.url), allowsRetry: false)
+            RemoteImage(url: URL(string: item.url), allowsRetry: false, onImageLoaded: { image in
+                photoTransition.rememberSourceImage(image, id: PhotoSourceID(postID: UInt64(bitPattern: thread.tid), index: index))
+            })
                 .frame(width: size.width, height: size.height)
                 .clipped()
                 .contentShape(Rectangle())
                 .photoTransitionSource(PhotoSourceID(postID: UInt64(bitPattern: thread.tid), index: index),
                                        photoID: item.id,
-                                       state: photoTransition, radius: CommunityDesign.imageRadius)
+                                       state: photoTransition, radius: CommunityDesign.imageRadius,
+                                       darkeningOpacity: thumbnailDarkeningOpacity)
                 .overlay { mediaDecoration(isVideo: false, photoCount: 0) }
         }
         .buttonStyle(.plain)
@@ -501,13 +508,13 @@ struct FeedCard: View {
 
     private var actionBar: some View {
         HStack {
-            NavigationLink(value: navigationContext.threadRoute(for: thread)) {
+            Button { showShare = true } label: {
                 Label(shortNum(thread.shareNum), systemImage: "arrowshape.turn.up.right")
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            NavigationLink(value: navigationContext.threadRoute(for: thread)) {
+            TiebaRouteLink(value: navigationContext.threadRoute(for: thread)) {
                 Label(shortNum(Int64(thread.replyNum)), systemImage: "bubble.right")
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .contentShape(Rectangle())
@@ -524,9 +531,7 @@ struct FeedCard: View {
 }
 
 /// 帖子列表（发现页/吧页/搜索结果共用）。
-/// 行内跳转用 `NavigationLink(value:)`——必须依赖所在栈已注册的
-/// `navigationDestination(for: AppRoute.self)`，**不要**在 push 页里自建
-/// 未绑定的 NavigationPath（那会导致点击完全无效）。
+/// Route controls use the host-provided environment action in every presentation.
 struct ThreadListView: View {
     let threads: [Tieba_ThreadInfo]
     var currentForumName: String? = nil
@@ -540,6 +545,7 @@ struct ThreadListView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @ObservedObject private var blocker = BlockManager.shared
     @State private var visibleRows: [BlockManager.ThreadProjection]?
+    @State private var regularWidth: CGFloat = 744
 
     private struct ProjectionInputs: Equatable {
         let threads: [Tieba_ThreadInfo]
@@ -551,7 +557,7 @@ struct ThreadListView: View {
     var body: some View {
         Group {
             if horizontalSizeClass == .regular {
-                waterfallRows
+                regularRows
             } else {
                 compactRows
             }
@@ -561,6 +567,7 @@ struct ThreadListView: View {
                                        hideBlockedContent: prefs.hideBlockedContent), initial: true) { _, input in
             visibleRows = blocker.projectThreads(input.threads, blockVideo: input.blockVideo,
                                                   hideBlockedContent: input.hideBlockedContent)
+            ForumAvatarCache.shared.prewarm(threads: input.threads)
         }
     }
 
@@ -580,16 +587,19 @@ struct ThreadListView: View {
         }
     }
 
-    private var waterfallRows: some View {
-        LazyVStack(spacing: FeedWaterfallMetrics.gap) {
-            FeedWaterfallLayout {
+    private var regularRows: some View {
+        LazyVStack(spacing: FeedGridMetrics.gap) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: FeedGridMetrics.gap,
+                                                         alignment: .top),
+                                     count: FeedGridMetrics.columnCount(for: regularWidth)),
+                      spacing: FeedGridMetrics.gap) {
                 ForEach(visibleRows ?? []) { row in
                     if row.blocked {
                         BlockedContentRow()
                             .background(CommunityDesign.readingBackground,
                                         in: RoundedRectangle(cornerRadius: CommunityDesign.cardRadius))
                     } else {
-                        card(for: row, presentation: .waterfall)
+                        card(for: row, presentation: .regularGrid)
                     }
                 }
             }
@@ -597,8 +607,15 @@ struct ThreadListView: View {
                 LoadMoreFooter(action: onLoadMore)
             }
         }
-        .padding(.horizontal, FeedWaterfallMetrics.horizontalMargin)
-        .padding(.vertical, FeedWaterfallMetrics.gap)
+        .padding(.horizontal, FeedGridMetrics.horizontalMargin)
+        .padding(.vertical, FeedGridMetrics.gap)
+        .background {
+            GeometryReader { geometry in
+                Color.clear.onChange(of: geometry.size.width, initial: true) { _, width in
+                    regularWidth = width
+                }
+            }
+        }
     }
 
     private func card(for row: BlockManager.ThreadProjection, presentation: FeedCardPresentation) -> some View {

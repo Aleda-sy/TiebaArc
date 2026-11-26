@@ -1,6 +1,6 @@
 import XCTest
 import UIKit
-@testable import TiebaLite
+@testable import TiebaArc
 
 final class P35PhotoTests: XCTestCase {
     func testDismissAcceptsDownwardDiagonalsButLeavesHorizontalPagingAlone() {

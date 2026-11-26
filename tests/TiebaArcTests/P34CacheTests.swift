@@ -1,6 +1,6 @@
 import XCTest
 import SwiftProtobuf
-@testable import TiebaLite
+@testable import TiebaArc
 
 final class P34CacheTests: XCTestCase {
     func testDiskSnapshotSeparatesAccountsGuestsAndTabs() async throws {

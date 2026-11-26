@@ -224,7 +224,7 @@ struct InlineVideoPlayer: View {
 
 // MARK: - 帖子详情页
 
-/// Android ThreadSortType 的 PbPage.r 值；floorSortType 只控制楼中楼预览排序。
+/// PbPage.r 的排序值；热门首页还需要 pn=1，由请求构造器处理。
 enum ThreadReplyOrder: Int32, CaseIterable, Hashable, Identifiable {
     case ascending = 0
     case descending = 1
@@ -254,11 +254,17 @@ struct ThreadReplyFilter: Hashable {
     var order: ThreadReplyOrder = .ascending
 
     /// 首楼独立置顶，回复继续使用服务端顺序，倒序/热门均不在本地反转或重排。
-    static func posts(from data: Tieba_PbPage_PbPageResponseData, pinFirstFloor: Bool) -> [Tieba_Post] {
+    static func posts(from data: Tieba_PbPage_PbPageResponseData, pinFirstFloor: Bool,
+                      knownFloors: [UInt64: UInt32] = [:],
+                      retainingFirstFloor: Tieba_Post? = nil) -> [Tieba_Post] {
         var posts = uniqueItems(data.postList, existingIDs: [], id: \.id)
+        // 热门回复省略 floor；只恢复已经由服务端确认的楼层号，不能把排名当楼层。
+        for index in posts.indices where posts[index].floor == 0 {
+            posts[index].floor = knownFloors[posts[index].id] ?? 0
+        }
         guard pinFirstFloor else { return posts }
         let firstFloorIndex = posts.firstIndex { $0.floor == 1 }
-        guard var firstFloor = firstFloorIndex.map({ posts[$0] })
+        guard var firstFloor = retainingFirstFloor ?? firstFloorIndex.map({ posts[$0] })
                 ?? (data.hasFirstFloorPost && data.firstFloorPost.id != 0 ? data.firstFloorPost : nil) else {
             return posts
         }
@@ -286,9 +292,8 @@ struct ThreadPage: View {
     @ObservedObject private var blocker = BlockManager.shared
     @Bindable private var prefs = AppPreferences.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.bottomDock) private var bottomDock
     @State private var posts: [Tieba_Post] = []
+    @State private var knownFloors: [UInt64: UInt32] = [:]
     @State private var resolvedTitle = ""
     @State private var threadAuthorID: Int64 = 0
     @State private var forumName = ""
@@ -337,9 +342,10 @@ struct ThreadPage: View {
             .navigationBarTitleDisplayMode(.inline)
             // 导航栏中央吧名：点击进对应贴吧（Android 顶栏吧名可点对齐）
             .toolbar {
-                if let route = ThreadNavigationContext(forumName: displayForumName).forumRoute {
+                if let route = ThreadNavigationContext(forumName: displayForumName,
+                                                       forumAvatar: forumAvatar.isEmpty ? (preview?.forumAvatar ?? "") : forumAvatar).forumRoute {
                     ToolbarItem(placement: .principal) {
-                        NavigationLink(value: route) {
+                        TiebaRouteLink(value: route) {
                             HStack(spacing: 6) {
                                 forumToolbarAvatar
                                 Text(displayForumName)
@@ -355,16 +361,9 @@ struct ThreadPage: View {
                     }
                 }
             }
-            .threadBottomDock(threadID: threadID,
-                              postID: Int64(bitPattern: posts.first?.id ?? 0),
-                              isLiked: threadAgree?.hasAgree_p == 1,
-                              count: threadAgree?.agreeNum ?? 0,
-                              visible: showsReplyControls,
-                              presented: showReply || showReport || showShare || showJumpPage || photoPresentation != nil,
-                              reply: { showReply = true })
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if showsReplyControls, horizontalSizeClass != .compact || bottomDock == nil {
-                    legacyReplyBar
+                if showsReplyControls {
+                    replyBar
                 }
             }
             .toolbar {
@@ -557,27 +556,40 @@ struct ThreadPage: View {
         .accessibilityHidden(true)
     }
 
-    private var legacyReplyBar: some View {
-        HStack(spacing: 12) {
-            Button { showReply = true } label: {
-                Label("回复", systemImage: "arrowshape.turn.up.left")
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
+    private var replyBar: some View {
+        Group {
+            if #available(iOS 26, *) {
+                GlassEffectContainer(spacing: 12) { replyBarControls }
+            } else {
+                replyBarControls
             }
-            LikeButton(threadId: threadID,
-                       postId: Int64(bitPattern: posts.first?.id ?? 0),
-                       isLiked: threadAgree?.hasAgree_p == 1,
-                       count: threadAgree?.agreeNum ?? 0, floating: true, toolbar: true)
         }
         .font(.subheadline)
         .foregroundStyle(.primary)
         .buttonStyle(.plain)
-        .padding(.horizontal, 16)
-        .frame(height: 44)
-        .modifier(LegacyReplySurface())
         .frame(maxWidth: 500)
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
+    }
+
+    private var replyBarControls: some View {
+        HStack(spacing: 12) {
+            Button { showReply = true } label: {
+                Label("回复", systemImage: "arrowshape.turn.up.left")
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .contentShape(Capsule())
+            }
+            .modifier(ThreadReplySurface())
+            .accessibilityIdentifier("dock.reply")
+            LikeButton(threadId: threadID,
+                       postId: Int64(bitPattern: posts.first(where: { $0.floor == 1 })?.id ?? 0),
+                       isLiked: threadAgree?.hasAgree_p == 1,
+                       count: threadAgree?.agreeNum ?? 0, floating: true, toolbar: true)
+                .padding(.horizontal, 8)
+                .modifier(ThreadReplySurface())
+                .accessibilityIdentifier("dock.agree")
+        }
     }
 
     private func toggleStore() async {
@@ -708,9 +720,9 @@ struct ThreadPage: View {
 
     @ViewBuilder
     private var content: some View {
-        if (loadedFilter != filter && errorText == nil) || (posts.isEmpty && isLoading) {
+        if loadedFilter == nil && errorText == nil {
             loadingPreview
-        } else if let err = errorText, posts.isEmpty || loadedFilter != filter {
+        } else if let err = errorText, loadedFilter == nil {
             UnavailableView(title: "加载失败", systemImage: "wifi.exclamationmark",
                                 description: err, retry: { Task { await reload() } })
         } else {
@@ -726,7 +738,7 @@ struct ThreadPage: View {
                                 .padding(.bottom, 16)
                                 .accessibilityAddTraits(.isHeader)
                         }
-                        if let errorText {
+                        if let errorText, !isRefreshingReplies {
                             Button(errorText) { Task { await reload() } }
                                 .font(.footnote).padding(12)
                         }
@@ -736,7 +748,7 @@ struct ThreadPage: View {
                             Divider()
                         }
                         // 正序时支持向上补齐更早页（Android「加载上一页」）
-                        if filter.order == .ascending, lowestPage > 0 {
+                        if !isRefreshingReplies, filter.order == .ascending, lowestPage > 0 {
                             Button {
                                 Task { await loadPrev() }
                             } label: {
@@ -751,16 +763,16 @@ struct ThreadPage: View {
                             }
                             .buttonStyle(.plain)
                         }
-                        if !posts.contains(where: { $0.floor == 1 }) {
+                        if !displayedPosts.contains(where: { $0.floor == 1 }) {
                             replyFilters
                             Divider()
                         }
-                        ForEach(Array(posts.enumerated()), id: \.element.id) { idx, post in
-                            let floor = floorNumber(post, index: idx)
+                        ForEach(displayedPosts, id: \.id) { post in
+                            let floor = Int(post.floor)
                             let visibility = blocker.visibility(
                                 authorID: post.authorID != 0 ? post.authorID : post.author.id,
                                 authorName: post.author.name.isEmpty ? post.author.nameShow : post.author.name,
-                                comment: floor > 1 ? post.content.map(\.text).joined() : nil,
+                                comment: floor != 1 ? post.content.map(\.text).joined() : nil,
                                 hideBlocked: prefs.hideBlockedContent || immersive)
                             switch visibility {
                             case .visible:
@@ -776,7 +788,20 @@ struct ThreadPage: View {
                                 Divider()
                             }
                         }
-                        if !isLoading, pageCursor.hasMore {
+                        if isRefreshingReplies {
+                            VStack(spacing: 12) {
+                                if let errorText {
+                                    Text(errorText).font(.footnote).foregroundStyle(.secondary)
+                                    Button("重新加载回复") { Task { await reload() } }
+                                } else {
+                                    ProgressView("正在加载回复…")
+                                }
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(24)
+                            .accessibilityIdentifier("thread.replyRefresh")
+                        }
+                        if !isRefreshingReplies, !isLoading, pageCursor.hasMore {
                             if paginationFailed {
                                 Button("加载下一页失败，重试") { Task { await loadMore() } }
                                     .font(.footnote).padding(16).disabled(isLoadingMore)
@@ -808,9 +833,12 @@ struct ThreadPage: View {
         resolvedTitle.isEmpty ? TiebaTextParser.normalized(title) : resolvedTitle
     }
 
-    /// 楼层号：Android 用 Post.floor
-    private func floorNumber(_ post: Tieba_Post, index: Int) -> Int {
-        post.floor > 0 ? Int(post.floor) : index + 1
+    private var isRefreshingReplies: Bool {
+        loadedFilter != nil && loadedFilter != filter
+    }
+
+    private var displayedPosts: [Tieba_Post] {
+        isRefreshingReplies ? posts.filter { $0.floor == 1 } : posts
     }
 
     // MARK: 投票（对应 Android PollWidget + ThreadUiIntent.PollThread）
@@ -893,26 +921,33 @@ struct ThreadPage: View {
         do {
             let data = try await fetchPosts(page: page, filter: requestedFilter)
             guard canCommit(generation, filter: requestedFilter) else { return }
-            posts = ThreadReplyFilter.posts(from: data, pinFirstFloor: page <= 1)
+            let isFilterChange = loadedFilter != nil && loadedFilter != requestedFilter
+            let retainedFirstFloor = isFilterChange ? posts.first(where: { $0.floor == 1 }) : nil
+            posts = ThreadReplyFilter.posts(from: data, pinFirstFloor: page <= 1,
+                                             knownFloors: knownFloors,
+                                             retainingFirstFloor: retainedFirstFloor)
             posts.resolveAuthors(AuthorResolver.map(data.userList + [data.thread.author]))
+            rememberFloors(in: posts)
             loadedFilter = requestedFilter
-            if !data.forum.name.isEmpty { forumName = data.forum.name }
-            if !data.forum.avatar.isEmpty { forumAvatar = data.forum.avatar }
-            ForumAvatarCache.shared.remember(name: displayForumName, avatar: forumAvatar)
-            threadAgree = data.thread.agree
-            resolvedTitle = data.thread.title
-            threadAuthorID = data.thread.author.id != 0 ? data.thread.author.id : data.thread.authorID
-            if resolvedForumId == 0 {
-                resolvedForumId = forumId != 0 ? forumId : data.forum.id
+            if !isFilterChange {
+                if !data.forum.name.isEmpty { forumName = data.forum.name }
+                if !data.forum.avatar.isEmpty { forumAvatar = data.forum.avatar }
+                ForumAvatarCache.shared.remember(name: displayForumName, avatar: forumAvatar)
+                threadAgree = data.thread.agree
+                resolvedTitle = data.thread.title
+                threadAuthorID = data.thread.author.id != 0 ? data.thread.author.id : data.thread.authorID
+                if resolvedForumId == 0 {
+                    resolvedForumId = forumId != 0 ? forumId : data.forum.id
+                }
+                // 投票信息属于首楼，切换回复筛选不重置已加载的主题内容。
+                let poll = data.thread.pollInfo
+                pollInfo = (!poll.options.isEmpty || !poll.title.isEmpty) ? poll : nil
             }
             lowestPage = page
             pageCursor = ThreadPageCursor()
             pageCursor.commit(requestedPage: page, responseCurrentPage: Int(data.page.currentPage),
                               hasMore: data.page.hasMore_p != 0)
             errorText = nil
-            // 投票信息（Android resolvePollInfo：options 非空即视为投票帖）
-            let poll = data.thread.pollInfo
-            pollInfo = (!poll.options.isEmpty || !poll.title.isEmpty) ? poll : nil
             // 记录浏览历史（对齐 Android HistoryUtil.recordThread）
             HistoryStore.record(type: 2, id: "\(threadID)", title: displayTitle,
                                 subtitle: forumName, avatar: "")
@@ -933,8 +968,9 @@ struct ThreadPage: View {
             let requestedPage = pageCursor.requestedPage(forNextPage: true)
             let data = try await fetchPosts(page: requestedPage, filter: requestedFilter)
             guard canCommit(generation, filter: requestedFilter) else { return }
-            var more = data.postList
+            var more = ThreadReplyFilter.posts(from: data, pinFirstFloor: false, knownFloors: knownFloors)
             more.resolveAuthors(AuthorResolver.map(data.userList + [data.thread.author]))
+            rememberFloors(in: more)
             posts += uniqueItems(more, existingIDs: Set(posts.map(\.id)), id: \.id)
             pageCursor.commit(requestedPage: requestedPage, responseCurrentPage: Int(data.page.currentPage),
                               hasMore: data.page.hasMore_p != 0)
@@ -959,6 +995,7 @@ struct ThreadPage: View {
             guard canCommit(generation, filter: requestedFilter) else { return }
             var earlier = data.postList
             earlier.resolveAuthors(AuthorResolver.map(data.userList + [data.thread.author]))
+            rememberFloors(in: earlier)
             posts = uniqueItems(earlier, existingIDs: Set(posts.map(\.id)), id: \.id) + posts
             lowestPage = previousPage
         } catch {
@@ -977,12 +1014,18 @@ struct ThreadPage: View {
         !Task.isCancelled && requestGeneration.isCurrent(generation) && self.filter == filter
     }
 
+    private func rememberFloors(in posts: [Tieba_Post]) {
+        for post in posts where post.floor > 0 {
+            knownFloors[post.id] = post.floor
+        }
+    }
+
     @ViewBuilder
     private func postCard(_ post: Tieba_Post, floor: Int) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             // 作者行
             HStack(spacing: 8) {
-                NavigationLink(value: AppRoute.user(uid: post.authorID != 0 ? post.authorID : post.author.id)) {
+                TiebaRouteLink(value: AppRoute.user(uid: post.authorID != 0 ? post.authorID : post.author.id)) {
                     AvatarView(url: post.authorAvatarURL, size: 38)
                 }
                 .buttonStyle(.plain)
@@ -1009,7 +1052,7 @@ struct ThreadPage: View {
                     .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text("\(floor)楼")
+                Text(floor > 0 ? "\(floor)楼" : "回复")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                 Menu {
@@ -1020,7 +1063,7 @@ struct ThreadPage: View {
                         .contentShape(Rectangle())
                 }
                 .foregroundStyle(.secondary)
-                .accessibilityLabel("\(floor)楼更多操作")
+                .accessibilityLabel(floor > 0 ? "\(floor)楼更多操作" : "回复更多操作")
             }
             // 图片点击进查看器：手势挂在每张图片自身（Android PbContentRender 对齐），
             // 不再用整层透明 overlay（会拦截文字点击且与渲染条件不一致）
@@ -1042,7 +1085,7 @@ struct ThreadPage: View {
                             if visibility == .blocked {
                                 BlockedContentRow()
                             } else {
-                            NavigationLink(value: floorRoute(post, floor: floor)) {
+                            TiebaRouteLink(value: floorRoute(post, floor: floor)) {
                                 EmoticonText(text: sub.content.previewText,
                                              font: .footnote, pointSize: 13,
                                              color: .primary, lineLimit: 2,
@@ -1053,7 +1096,7 @@ struct ThreadPage: View {
                             }
                         }
                         if post.subPostNumber > 3 {
-                            NavigationLink(value: floorRoute(post, floor: floor)) {
+                            TiebaRouteLink(value: floorRoute(post, floor: floor)) {
                                 Label("查看全部 \(post.subPostNumber) 条回复", systemImage: "chevron.right")
                                     .font(.footnote.weight(.medium)).foregroundStyle(Color.accentColor)
                             }
@@ -1070,12 +1113,12 @@ struct ThreadPage: View {
                                isLiked: post.agree.hasAgree_p == 1,
                                count: post.agree.agreeNum)
                     if post.subPostNumber > 0 {
-                        NavigationLink(value: floorRoute(post, floor: floor)) {
+                        TiebaRouteLink(value: floorRoute(post, floor: floor)) {
                             Label("\(post.subPostNumber) 条回复", systemImage: "bubble.right")
                                 .font(.caption)
                         }
                     } else {
-                        NavigationLink(value: floorRoute(post, floor: floor)) {
+                        TiebaRouteLink(value: floorRoute(post, floor: floor)) {
                             Label("回复", systemImage: "bubble.right")
                                 .font(.caption)
                         }
@@ -1748,11 +1791,11 @@ struct ReplySheet: View {
 
 /// 点赞按钮：调用 MINI 通道 `/c/c/agree/opAgree`（需登录）
 @MainActor
-private struct LegacyReplySurface: ViewModifier {
+private struct ThreadReplySurface: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func body(content: Content) -> some View {
-        if #available(iOS 26, *), !reduceTransparency {
+        if #available(iOS 26, *) {
             content.glassEffect(.regular.interactive(), in: .capsule)
         } else {
             content
@@ -1823,7 +1866,6 @@ struct LikeButton: View {
         } message: {
             Text(alertText ?? "")
         }
-        .dockModal(isPresented: alertText != nil)
     }
 
     private func toggle() async {

@@ -1,6 +1,6 @@
-# TiebaLite iOS（ios 分支）
+# TiebaArc（ios 分支）
 
-百度贴吧第三方客户端 TiebaLite 的 **iOS 原生实现**（SwiftUI）。与 `main` 分支的
+基于 TiebaApp / TiebaLite / FluxTie 的独立 **iOS 原生客户端**（SwiftUI 业务页 + UIKit 导航壳）。与 `main` 分支的
 Android 版共用同一套贴吧协议（protobuf 端点、签名算法、设备指纹），协议层 1:1 移植。
 
 ![发现页](docs/explore_screenshot.png)
@@ -55,7 +55,7 @@ cd ios
 # 1) 生成 Xcode 工程（源文件增删后重跑；proto 变更后先跑 generate_protos.sh）
 python3 scripts/gen_project.py
 
-# 2) 构建 adhoc 签名的 ipa（产物 ios/build/TiebaLite-adhoc.ipa）
+# 2) 构建 adhoc 签名的 ipa（产物 ios/build/TiebaArc-adhoc.ipa）
 ./scripts/build_ipa.sh
 ```
 
@@ -68,7 +68,7 @@ AltStore/Sideloadly 等工具重签）。
 
 ```
 ios/
-  TiebaLite.xcodeproj/        # scripts/gen_project.py 生成（勿手改）
+  TiebaArc.xcodeproj/         # scripts/gen_project.py 生成（勿手改）
   App/Sources/
     Core/Device/              # helios 设备指纹（1:1 移植，JDK 真实向量测试 7/7）
     Core/API/                 # 签名/multipart 信封/CommonRequest/端点/登录
@@ -97,8 +97,10 @@ ios/
 ## 测试
 
 ```bash
-xcodebuild -project TiebaLite.xcodeproj -scheme TiebaLite \
-  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' test
+xcodebuild -project TiebaArc.xcodeproj -scheme TiebaArc \
+  -destination 'platform=iOS Simulator,name=iPhone 17' \
+  -parallel-testing-enabled NO -skip-testing:TiebaArcTests/NetworkSmokeTests \
+  CODE_SIGNING_ALLOWED=NO test
 ```
 
 - `HeliosHasherTests`：7 个向量与 Temurin 17 运行 Android 同源 Java 的输出逐字节一致
@@ -108,5 +110,5 @@ xcodebuild -project TiebaLite.xcodeproj -scheme TiebaLite \
 
 ## 许可
 
-与上游 TiebaApp 相同（见仓库根 LICENSE）。仅供学习研究，勿用于生产环境；
+GPL-3.0，与上游 TiebaApp 相同（见仓库根 LICENSE）。保留对 TiebaLite、FluxTie、TiebaApp 的开源致谢。仅供学习研究，勿用于生产环境；
 API 协议归属百度所有。

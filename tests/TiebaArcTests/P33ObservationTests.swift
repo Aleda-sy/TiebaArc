@@ -1,10 +1,10 @@
 import XCTest
 import Observation
-@testable import TiebaLite
+@testable import TiebaArc
 
 final class P33ObservationTests: XCTestCase {
     func testDisplayNamePolicyReadsDefaultsOnlyAtInitialization() throws {
-        let suite = "TiebaLite.P33ObservationTests.\(UUID().uuidString)"
+        let suite = "TiebaArc.P33ObservationTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set(true, forKey: "show_both_username_and_nickname")
@@ -69,7 +69,7 @@ final class P33ObservationTests: XCTestCase {
     }
 
     func testDisplayNamePolicySupportsConcurrentReadersAndWriters() throws {
-        let suite = "TiebaLite.P33ObservationTests.\(UUID().uuidString)"
+        let suite = "TiebaArc.P33ObservationTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let policy = DisplayNamePolicy(defaults: defaults)

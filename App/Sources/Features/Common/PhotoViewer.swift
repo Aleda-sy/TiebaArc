@@ -20,24 +20,27 @@ struct NativePhotoViewer: View {
     private let onClose: (() -> Void)?
     private let onPagerReady: (PhotoPagerController) -> Void
     private let onDismissPan: (UIPanGestureRecognizer) -> Void
+    private let showsBackground: Bool
     @State private var dismissalActive = false
 
     init(initialItems: [PicViewItem], initialIndex: Int, context: PicPageContext? = nil,
          onSelection: @escaping (String) -> Void = { _ in },
          onClose: (() -> Void)? = nil,
          onPagerReady: @escaping (PhotoPagerController) -> Void = { _ in },
-         onDismissPan: @escaping (UIPanGestureRecognizer) -> Void = { _ in }) {
+         onDismissPan: @escaping (UIPanGestureRecognizer) -> Void = { _ in },
+         showsBackground: Bool = true) {
         _gallery = State(initialValue: PhotoGallerySnapshot(items: initialItems, index: initialIndex))
         self.context = context
         self.onSelection = onSelection
         self.onClose = onClose
         self.onPagerReady = onPagerReady
         self.onDismissPan = onDismissPan
+        self.showsBackground = showsBackground
     }
 
     var body: some View {
         ZStack(alignment: .top) {
-            Color.black.ignoresSafeArea()
+            if showsBackground { Color.black.ignoresSafeArea() }
             if !gallery.items.isEmpty {
                 NativePhotoPager(items: gallery.items, index: gallery.index, reduceMotion: reduceMotion,
                                  onReady: onPagerReady, onDismissPan: onDismissPan,
@@ -498,7 +501,7 @@ private struct PhotoShareSheet: UIViewControllerRepresentable {
 
 enum PhotoImageCache {
     // Separate namespace excludes pre-P32 thumbnails re-encoded by the default serializer.
-    static let original = ImageCache(name: "tieba.photo.original.v1")
+    static let original = ImageCache(name: "com.tieba.arc.photo.original.v1")
     static let serializer: DefaultCacheSerializer = {
         var serializer = DefaultCacheSerializer()
         serializer.preferCacheOriginalData = true

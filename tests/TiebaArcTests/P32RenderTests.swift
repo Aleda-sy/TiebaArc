@@ -1,5 +1,5 @@
 import XCTest
-@testable import TiebaLite
+@testable import TiebaArc
 
 final class P32RenderTests: XCTestCase {
     func testCardThreadRouteUsesThreadBusinessIDAndMetadata() {
@@ -31,7 +31,7 @@ final class P32RenderTests: XCTestCase {
 
     @MainActor
     func testForumBlockPersistsAndRemovalPreservesOtherBlockTypes() throws {
-        let suite = "TiebaLite.P32RenderTests.\(UUID().uuidString)"
+        let suite = "TiebaArc.P32RenderTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let blocks = BlockManager(defaults: defaults)
@@ -53,7 +53,7 @@ final class P32RenderTests: XCTestCase {
 
     @MainActor
     func testForumBlocksDoNotBecomeUserOrCommentKeywordBlocks() throws {
-        let suite = "TiebaLite.P32RenderTests.\(UUID().uuidString)"
+        let suite = "TiebaArc.P32RenderTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let blocks = BlockManager(defaults: defaults)
