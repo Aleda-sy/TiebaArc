@@ -36,7 +36,6 @@ def main() -> None:
     if not SOURCE.is_file():
         raise SystemExit(f"Missing icon reference: {SOURCE}")
     reference = Image.open(SOURCE).convert("RGBA").resize(SIZE, Image.Resampling.LANCZOS)
-    foreground = background_cutout(reference)
 
     # Preserve the reference's pale-blue crescent as a separate editable overlay.
     rgb = reference.convert("RGB")
@@ -49,6 +48,8 @@ def main() -> None:
     )
     arc = Image.new("RGBA", SIZE, (130, 184, 255, 0))
     arc.putalpha(arc_mask)
+    foreground = background_cutout(reference)
+    foreground.putalpha(ImageChops.subtract(foreground.getchannel("A"), arc_mask))
 
     LAYERS.mkdir(parents=True, exist_ok=True)
     (APP_ICON).mkdir(parents=True, exist_ok=True)
@@ -57,6 +58,7 @@ def main() -> None:
     reference.save(APP_ICON / "AppIcon-Light.png", optimize=True)
     dark = Image.new("RGBA", SIZE, (27, 30, 36, 255))
     dark.alpha_composite(foreground)
+    dark.alpha_composite(arc)
     dark.convert("RGB").save(APP_ICON / "AppIcon-Dark.png", optimize=True)
     tinted = Image.new("RGBA", SIZE, (255, 255, 255, 0))
     tinted.putalpha(foreground.getchannel("A"))

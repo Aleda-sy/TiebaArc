@@ -1,0 +1,55 @@
+name: Build TiebaArc IPA
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: xcode-27
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Show Apple toolchain
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+          xcrun simctl list runtimes
+
+      - name: Generate Xcode project
+        run: python3 scripts/gen_project.py
+
+      - name: Run offline unit tests
+        run: ./scripts/test_offline.sh
+
+      - name: Build and verify adhoc IPA
+        run: |
+          ./scripts/build_ipa.sh
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' build/DerivedData/Build/Products/Release-iphoneos/TiebaArc.app/Info.plist)" = "com.tieba.arc"
+          if unzip -l build/TiebaArc-adhoc.ipa | grep -Eiq '\.(mp4|mov|m4v)$'; then
+            echo "Release IPA unexpectedly contains test video media" >&2
+            exit 1
+          fi
+          shasum -a 256 build/TiebaArc-adhoc.ipa > build/TiebaArc-adhoc.ipa.sha256
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TiebaArc-adhoc
+          path: |
+            build/TiebaArc-adhoc.ipa
+            build/TiebaArc-adhoc.ipa.sha256
+          if-no-files-found: error
+
+      - name: Publish tagged release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" build/TiebaArc-adhoc.ipa build/TiebaArc-adhoc.ipa.sha256 --generate-notes
