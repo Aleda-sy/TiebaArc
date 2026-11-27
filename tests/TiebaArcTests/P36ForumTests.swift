@@ -3,6 +3,19 @@ import SwiftProtobuf
 @testable import TiebaArc
 
 final class P36ForumTests: XCTestCase {
+    func testForumDisplayNameAddsOneSuffixWithoutChangingTheRoute() {
+        XCTAssertEqual(forumDisplayName("minecraft"), "minecraft吧")
+        XCTAssertEqual(forumDisplayName("新百合"), "新百合吧")
+        XCTAssertEqual(forumDisplayName("  minecraft吧 \n"), "minecraft吧")
+        XCTAssertEqual(forumDisplayName(" \n"), "")
+        XCTAssertEqual(forumDisplayName("", fallback: "帖子"), "帖子")
+        let context = ThreadNavigationContext(forumName: "minecraft", forumAvatar: "")
+        guard case let .forum(name, _) = context.forumRoute else {
+            return XCTFail("Expected a forum route")
+        }
+        XCTAssertEqual(name, "minecraft")
+    }
+
     func testDirectoryPreviewKeepsAvatarLevelAndIntro() {
         var forum = Tieba_ForumRecommend_LikeForum()
         forum.forumID = 36

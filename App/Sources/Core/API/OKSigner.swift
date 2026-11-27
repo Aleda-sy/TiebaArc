@@ -267,7 +267,7 @@ enum OKSigner {
                 let current = try client.checkedAccount(expectedUID: account.uid)
                 progress.currentForum = forum.name
                 progress.currentIndex = progress.signedCount + 1
-                progress.stage = "正在签第 \(progress.currentIndex)/\(progress.total) 个吧：\(forum.name)"
+                progress.stage = "正在签第 \(progress.currentIndex)/\(progress.total) 个吧：\(forumDisplayName(forum.name))"
                 onProgress(progress)
                 do {
                     let request = OKSignRequest.single(name: forum.name, id: forum.id, tbs: current.tbs,
@@ -279,7 +279,7 @@ enum OKSigner {
                 } catch {
                     _ = try client.checkedAccount(expectedUID: account.uid)
                     progress.failureCount += 1
-                    progress.errorText = "\(forum.name)吧：\(error.localizedDescription)"
+                    progress.errorText = "\(forumDisplayName(forum.name))：\(error.localizedDescription)"
                     if failAutoStop {
                         progress.signedCount += 1
                         progress.finished = true

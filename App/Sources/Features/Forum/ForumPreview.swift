@@ -1,5 +1,11 @@
 import Foundation
 
+func forumDisplayName(_ rawName: String, fallback: String = "") -> String {
+    let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !name.isEmpty else { return fallback }
+    return name.hasSuffix("吧") ? name : name + "吧"
+}
+
 /// A route carries only immutable display metadata, never an account or response object.
 struct ForumPreview: Hashable, Sendable {
     let id: Int64

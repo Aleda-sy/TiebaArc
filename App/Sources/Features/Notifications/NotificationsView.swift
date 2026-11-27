@@ -162,7 +162,7 @@ struct NotificationsView: View {
                             .fixedSize()
                     }
                     if let fname = item.fname, !fname.isEmpty {
-                        CommunityBadge(title: fname)
+                        CommunityBadge(title: forumDisplayName(fname))
                     }
                     if let content = item.content, !content.isEmpty {
                         EmoticonText(text: content, font: .body, pointSize: 17, lineLimit: 5)

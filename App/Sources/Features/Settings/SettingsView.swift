@@ -525,7 +525,8 @@ struct BlockListPage: View {
                                 (b.type == BlockManager.typeUser ? "person.crop.circle" : "text.badge.minus"),
                               tint: b.type == BlockManager.typeKeyword ? .orange : .red)
             VStack(alignment: .leading, spacing: 2) {
-                Text(b.keywords?.joined(separator: " ") ?? b.username ?? "").font(.subheadline)
+                let name = b.keywords?.joined(separator: " ") ?? b.username ?? ""
+                Text(b.type == BlockManager.typeForum ? forumDisplayName(name) : name).font(.subheadline)
                 Text(b.type == BlockManager.typeForum ? "贴吧" :
                         (b.type == BlockManager.typeUser ? (b.uid ?? "用户") : (b.isRegex ? "正则" : "关键词")))
                     .font(.caption2).foregroundStyle(.secondary)

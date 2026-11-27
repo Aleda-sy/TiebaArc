@@ -306,7 +306,7 @@ struct GeneralTabListPage: View {
                     .refreshable { await load() }
                 }
             }
-            .navigationTitle(tab.name.isEmpty ? forumName : tab.name)
+            .navigationTitle(tab.name.isEmpty ? forumDisplayName(forumName) : tab.name)
             .navigationBarTitleDisplayMode(.inline)
             .task { if threads.isEmpty { await load() } }
         }

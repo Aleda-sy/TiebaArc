@@ -194,7 +194,7 @@ struct FeedCard: View {
                             .lineLimit(1)
                             .foregroundStyle(.primary)
                         HStack(spacing: 6) {
-                            if !thread.forumName.isEmpty { Text(thread.forumName + "吧").lineLimit(1) }
+                            if !thread.forumName.isEmpty { Text(forumDisplayName(thread.forumName)).lineLimit(1) }
                             Text(thread.relativeTime).lineLimit(1)
                         }
                         .font(.caption2)
@@ -266,12 +266,12 @@ struct FeedCard: View {
                         if let route = navigationContext.forumRoute(
                             for: thread, cachedAvatar: ForumAvatarCache.shared.url(for: thread.forumName)?.absoluteString ?? "") {
                             TiebaRouteLink(value: route) {
-                                CommunityBadge(title: thread.forumName)
+                                CommunityBadge(title: forumDisplayName(thread.forumName))
                                     .lineLimit(1)
                             }
                             .buttonStyle(.plain)
                         } else {
-                            CommunityBadge(title: thread.forumName)
+                            CommunityBadge(title: forumDisplayName(thread.forumName))
                                 .lineLimit(1)
                         }
                     }

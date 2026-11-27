@@ -8,7 +8,7 @@ final class P40NavigationTests: XCTestCase {
         let host = TiebaHostingController(rootView: AnyView(
             Text("body")
                 .navigationTitle("")
-                .nativeLeadingTitle("minecraft")
+                .nativeLeadingTitle(forumDisplayName("minecraft"))
                 .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("搜索") {} } }
         ))
         host.route = .forum("minecraft")
@@ -24,7 +24,7 @@ final class P40NavigationTests: XCTestCase {
         navigation.view.layoutIfNeeded()
         let item = try XCTUnwrap(host.navigationItem.leftBarButtonItems?.first)
         let titleView = try XCTUnwrap(item.customView as? NativeLeadingTitleView)
-        XCTAssertEqual(titleView.titleLabel.text, "minecraft")
+        XCTAssertEqual(titleView.titleLabel.text, "minecraft吧")
         XCTAssertGreaterThan(titleView.bounds.width, 0)
         XCTAssertGreaterThanOrEqual(titleView.bounds.height, 32)
         XCTAssertNotNil(titleView.window)

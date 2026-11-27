@@ -250,7 +250,7 @@ struct SearchPage: View {
                                 }
                                 HStack(spacing: 8) {
                                     if let f = t.forum_name, !f.isEmpty {
-                                        Text(f).font(.caption2).foregroundStyle(.blue)
+                                        Text(forumDisplayName(f)).font(.caption2).foregroundStyle(.blue)
                                     }
                                     if let n = t.post_num?.value {
                                         Text("回复 \(n)").font(.caption2).foregroundStyle(.secondary)
@@ -275,7 +275,7 @@ struct SearchPage: View {
                                     .frame(width: 44, height: 44)
                                     .clipShape(RoundedRectangle(cornerRadius: 8))
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(f.forum_name_show ?? f.forum_name ?? "")
+                                    Text(forumDisplayName(f.forum_name_show ?? "", fallback: forumDisplayName(f.forum_name ?? "")))
                                         .font(.subheadline.weight(.medium))
                                     if let s = f.slogan, !s.isEmpty {
                                         EmoticonText(text: s, font: .caption, pointSize: 12, color: .secondary, lineLimit: 1)

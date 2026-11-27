@@ -38,6 +38,12 @@ struct ForumPage: View {
         self.preview = preview
     }
 
+    private var forumTitle: String {
+        let name = displayedForum.flatMap { $0.name.isEmpty ? nil : $0.name }
+            ?? preview.flatMap { $0.name.isEmpty ? nil : $0.name } ?? forumName
+        return forumDisplayName(name)
+    }
+
     private var currentUID: String { appState.account?.uid ?? "" }
     private var displayedForum: Tieba_FrsPage_ForumInfo? { metadataUID == currentUID ? forum : nil }
     private var displayedTabs: [Tieba_FrsTabInfo] { metadataUID == currentUID ? generalTabs : [] }
@@ -64,12 +70,12 @@ struct ForumPage: View {
         forumFeed
         .background(Color(.systemBackground))
         .navigationTitle("")
-        .nativeLeadingTitle(forumName)
+        .nativeLeadingTitle(forumTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if horizontalSizeClass != .regular {
             ToolbarItem(placement: .principal) {
-                Text(forumName)
+                Text(forumTitle)
                     .font(.headline)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
@@ -161,7 +167,7 @@ struct ForumPage: View {
                 if let f = displayedForum { Task { await toggleFollow(f, follow: false) } }
             }
         } message: {
-            Text("确定不再关注 \(forumName) 吗？")
+            Text("确定不再关注 \(forumTitle) 吗？")
         }
         .sheet(isPresented: $showNewPost) {
             ReplySheet(threadId: 0, forumId: displayedForum?.id ?? 0, forumName: forumName,
@@ -220,8 +226,7 @@ struct ForumPage: View {
             HStack(alignment: .center, spacing: 12) {
                 forumAvatar
                 HStack(alignment: .firstTextBaseline, spacing: 7) {
-                    Text(displayedForum.flatMap { $0.name.isEmpty ? nil : $0.name }
-                         ?? preview.flatMap { $0.name.isEmpty ? nil : $0.name } ?? forumName)
+                    Text(forumTitle)
                         .font(.title2.weight(.bold))
                         .foregroundStyle(.primary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -346,13 +351,13 @@ struct ForumPage: View {
                                                             forumName: forumName)
                 guard currentUID == uid else { return }
                 updateForumLocally { $0.isLike = 1 }  // Int32 协议字段
-                toast = "已关注 \(forumName)"
+                toast = "已关注 \(forumTitle)"
             } else {
                 _ = try await TiebaWriteEndpoints.unlikeForum(forumId: Int64(forum.id),
                                                               forumName: forumName)
                 guard currentUID == uid else { return }
                 updateForumLocally { $0.isLike = 0 }
-                toast = "已取消关注 \(forumName)"
+                toast = "已取消关注 \(forumTitle)"
             }
         } catch {
             guard currentUID == uid else { return }

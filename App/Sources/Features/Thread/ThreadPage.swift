@@ -285,9 +285,9 @@ struct ThreadPage: View {
     var body: some View {
         ZStack { content }
             .background(Color(.systemBackground))
-            .navigationTitle(horizontalSizeClass == .regular ? "" : (forumName.isEmpty ? "帖子" : forumName))
+            .navigationTitle(horizontalSizeClass == .regular ? "" : forumDisplayName(displayForumName, fallback: "帖子"))
             .navigationBarTitleDisplayMode(.inline)
-            .nativeLeadingTitle(displayForumName.isEmpty ? "帖子" : displayForumName,
+            .nativeLeadingTitle(forumDisplayName(displayForumName, fallback: "帖子"),
                                 action: regularForumAction)
             // 导航栏中央吧名：点击进对应贴吧（Android 顶栏吧名可点对齐）
             .toolbar {
@@ -298,7 +298,7 @@ struct ThreadPage: View {
                         TiebaRouteLink(value: route) {
                             HStack(spacing: 6) {
                                 forumToolbarAvatar
-                                Text(displayForumName)
+                                Text(forumDisplayName(displayForumName))
                                     .font(.subheadline.weight(.semibold))
                                     .lineLimit(1)
                                 Image(systemName: "chevron.right")
@@ -661,7 +661,7 @@ struct ThreadPage: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(preview?.authorName.isEmpty == false ? .primary : .secondary)
                         if !displayForumName.isEmpty {
-                            Text(displayForumName).font(.caption).foregroundStyle(.secondary)
+                            Text(forumDisplayName(displayForumName)).font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     Spacer()

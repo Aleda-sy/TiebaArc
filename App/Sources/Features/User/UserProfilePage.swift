@@ -211,7 +211,7 @@ struct UserProfilePage: View {
                                 }
                                 HStack(spacing: 8) {
                                     if !post.forumName.isEmpty {
-                                        Text(post.forumName).font(.caption2).foregroundStyle(.blue)
+                                        Text(forumDisplayName(post.forumName)).font(.caption2).foregroundStyle(.blue)
                                     }
                                     Text(relativeTime(fromUnixSeconds: Int64(post.createTime)))
                                         .font(.caption2).foregroundStyle(.secondary)
@@ -338,7 +338,7 @@ struct UserProfilePage: View {
                             }
                             HStack(spacing: 8) {
                                 if !post.forumName.isEmpty {
-                                    Text(post.forumName).font(.caption2).foregroundStyle(.blue)
+                                    Text(forumDisplayName(post.forumName)).font(.caption2).foregroundStyle(.blue)
                                 }
                                 Text(relativeTime(fromUnixSeconds: Int64(post.createTime)))
                                     .font(.caption2).foregroundStyle(.secondary)
@@ -360,7 +360,7 @@ struct UserProfilePage: View {
                             EmoticonText(text: reply.content ?? "", font: .body, pointSize: 17, lineLimit: 3)
                             HStack(spacing: 8) {
                                 if let fname = reply.forumName, !fname.isEmpty {
-                                    Text(fname).font(.caption2).foregroundStyle(.blue)
+                                    Text(forumDisplayName(fname)).font(.caption2).foregroundStyle(.blue)
                                 }
                                 Text(relativeTime(fromUnixSeconds: reply.createTime ?? 0))
                                     .font(.caption2).foregroundStyle(.secondary)

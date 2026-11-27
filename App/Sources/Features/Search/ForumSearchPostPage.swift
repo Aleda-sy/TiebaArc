@@ -72,7 +72,7 @@ struct ForumSearchPostPage: View {
             filterBar.adaptiveReadingWidth()
             content
         }
-        .navigationTitle("\(forumName) 吧内搜索")
+        .navigationTitle("\(forumDisplayName(forumName))内搜索")
         .navigationBarTitleDisplayMode(.inline)
         .background(Color(.systemBackground).ignoresSafeArea())
         .onAppear { history = SearchStore.all() }
@@ -82,7 +82,7 @@ struct ForumSearchPostPage: View {
     private var searchBar: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("在 \(forumName) 吧内搜索", text: $keyword)
+            TextField("在 \(forumDisplayName(forumName))内搜索", text: $keyword)
                 .textFieldStyle(.plain)
                 .submitLabel(.search)
                 .autocorrectionDisabled()

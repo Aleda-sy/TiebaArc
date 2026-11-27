@@ -102,7 +102,7 @@ struct ForumDetailPage: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(CommunityDesign.background)
-        .navigationTitle(forumName.isEmpty ? "吧详情" : forumName)
+        .navigationTitle(displayForumName)
         .navigationBarTitleDisplayMode(.inline)
         .task(id: "\(forumId)-\(forumName)-\(appState.account?.uid ?? "")") { await load() }
         .refreshable { await load() }
@@ -110,7 +110,7 @@ struct ForumDetailPage: View {
 
     private var displayForumName: String {
         let name = info?.forumName ?? ""
-        return name.isEmpty ? (forumName.isEmpty ? "吧详情" : forumName) : name
+        return forumDisplayName(name.isEmpty ? forumName : name, fallback: "吧详情")
     }
 
     private func teamMember(_ user: Tieba_BawuRoleInfoPub, role: String) -> some View {

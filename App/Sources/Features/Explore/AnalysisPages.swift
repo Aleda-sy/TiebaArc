@@ -121,7 +121,7 @@ struct PostAnalysisPage: View {
                         HStack {
                             Text("\(idx + 1)").font(.caption.monospacedDigit())
                                 .foregroundStyle(idx < 3 ? .red : .secondary).frame(width: 20)
-                            Text(b.key).font(.footnote).lineLimit(1)
+                            Text(forumDisplayName(b.key)).font(.footnote).lineLimit(1)
                             Spacer()
                             Text("\(b.count)").font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
                         }

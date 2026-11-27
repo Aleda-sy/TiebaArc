@@ -37,7 +37,7 @@ struct HotPage: View {
                                         }
                                         HStack(spacing: 8) {
                                             if !t.forumName.isEmpty {
-                                                Text(t.forumName).font(.caption2).foregroundStyle(.blue)
+                                                Text(forumDisplayName(t.forumName)).font(.caption2).foregroundStyle(.blue)
                                             }
                                             Label(shortNum(Int64(t.agreeNum)), systemImage: "hand.thumbsup")
                                                 .font(.caption2).foregroundStyle(.secondary)
@@ -306,7 +306,7 @@ struct HomeFeedPage: View {
                                 RemoteImage(url: tiebaImageURL(forum.avatar), allowsRetry: false)
                                     .frame(width: 48, height: 48)
                                     .clipShape(RoundedRectangle(cornerRadius: 12))
-                                Text(forum.forumName)
+                                Text(forumDisplayName(forum.forumName))
                                     .font(.caption2)
                                     .foregroundStyle(.primary)
                                     .lineLimit(2, reservesSpace: true)
@@ -366,7 +366,7 @@ struct HomeFeedPage: View {
                             Image(systemName: "pin.fill")
                                 .font(.caption2).foregroundStyle(.orange)
                         }
-                        Text(f.forumName)
+                        Text(forumDisplayName(f.forumName))
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(.primary)
                             .lineLimit(2)
@@ -407,7 +407,7 @@ struct HomeFeedPage: View {
                             Image(systemName: "pin.fill")
                                 .font(.caption2).foregroundStyle(.orange)
                         }
-                        Text(f.forumName)
+                        Text(forumDisplayName(f.forumName))
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.primary)
                             .lineLimit(2, reservesSpace: true)
@@ -459,7 +459,7 @@ struct HomeFeedPage: View {
         Group {
             Button {
                 prefs.togglePinnedForum(f.forumName)
-                toast = prefs.isPinnedForum(f.forumName) ? "已置顶 \(f.forumName)" : "已取消置顶"
+                toast = prefs.isPinnedForum(f.forumName) ? "已置顶 \(forumDisplayName(f.forumName))" : "已取消置顶"
             } label: {
                 Label(prefs.isPinnedForum(f.forumName) ? "取消置顶" : "置顶",
                       systemImage: "pin")
@@ -493,7 +493,7 @@ struct HomeFeedPage: View {
             isLoading = false
             likeForums.removeAll { $0.forumID == f.forumID }
             updateSortedForums()
-            toast = "已取消关注 \(f.forumName)"
+            toast = "已取消关注 \(forumDisplayName(f.forumName))"
             await TabSnapshotStore.shared.saveForums(
                 ForumTabSnapshot(likeForums: likeForums, historyForums: historyForums), uid: uid)
         } catch {
@@ -635,7 +635,7 @@ struct ThreadStorePage: View {
                 }
                 HStack(spacing: 8) {
                     if let name = info.forum_name, !name.isEmpty {
-                        Text(name).font(.caption2).foregroundStyle(.blue)
+                        Text(forumDisplayName(name)).font(.caption2).foregroundStyle(.blue)
                     }
                     if let last = info.last_time?.value, !last.isEmpty {
                         Text(last).font(.caption2).foregroundStyle(.secondary)
@@ -816,7 +816,7 @@ struct HistoryPageView: View {
                                                                       intro: item.subtitle))) {
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(item.title.isEmpty ? item.id : item.title).font(.subheadline)
+                        Text(forumDisplayName(item.title.isEmpty ? item.id : item.title)).font(.subheadline)
                         Text(relativeTime(fromUnixSeconds: Int64(item.timestamp)))
                             .font(.caption2).foregroundStyle(.secondary)
                     }
@@ -832,7 +832,7 @@ struct HistoryPageView: View {
                                  font: .subheadline, pointSize: 15, color: .primary, lineLimit: 2)
                     HStack {
                         if !item.subtitle.isEmpty {
-                            Text(item.subtitle).font(.caption2).foregroundStyle(.blue)
+                            Text(forumDisplayName(item.subtitle)).font(.caption2).foregroundStyle(.blue)
                         }
                         Text(relativeTime(fromUnixSeconds: Int64(item.timestamp)))
                             .font(.caption2).foregroundStyle(.secondary)
@@ -903,7 +903,7 @@ struct UserPostListPage: View {
                         }
                         HStack(spacing: 8) {
                             if !post.forumName.isEmpty {
-                                Text(post.forumName).font(.caption2).foregroundStyle(.blue)
+                                Text(forumDisplayName(post.forumName)).font(.caption2).foregroundStyle(.blue)
                             }
                             Text(relativeTime(fromUnixSeconds: Int64(post.createTime)))
                                 .font(.caption2).foregroundStyle(.secondary)
@@ -935,7 +935,7 @@ struct UserPostListPage: View {
                             .lineSpacing(3)
                         HStack(spacing: 8) {
                             if let fname = reply.forumName, !fname.isEmpty {
-                                Text(fname).font(.caption2).foregroundStyle(.blue)
+                                Text(forumDisplayName(fname)).font(.caption2).foregroundStyle(.blue)
                             }
                             Text(relativeTime(fromUnixSeconds: reply.createTime ?? 0))
                                 .font(.caption2).foregroundStyle(.secondary)
