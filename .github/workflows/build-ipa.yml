@@ -1,9 +1,8 @@
-name: Build TiebaArc IPA
+name: TiebaArc Dev Build
 
 on:
   push:
     branches: [main]
-    tags: ["v*"]
     paths-ignore:
       - README.md
       - "docs/**"
@@ -50,12 +49,9 @@ jobs:
           test -f "$IPA_PATH"
           test -f "$SHA_PATH"
           (cd build && shasum -a 256 -c "$(basename "$SHA_PATH")")
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            bash scripts/validate_release_tag.sh "$GITHUB_REF_NAME" "$APP_VERSION"
-          fi
           echo "TIEBAARC_IPA_PATH=$IPA_PATH" >> "$GITHUB_ENV"
           echo "TIEBAARC_SHA_PATH=$SHA_PATH" >> "$GITHUB_ENV"
-          echo "TIEBAARC_ARTIFACT_NAME=TiebaArc-${APP_VERSION}-adhoc" >> "$GITHUB_ENV"
+          echo "TIEBAARC_ARTIFACT_NAME=TiebaArc-dev-${APP_VERSION}-adhoc" >> "$GITHUB_ENV"
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4

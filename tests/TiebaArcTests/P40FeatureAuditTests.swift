@@ -50,6 +50,23 @@ final class P40FeatureAuditTests: XCTestCase {
         XCTAssertNil(release.ipaURL)
     }
 
+    func testAutomaticUpdatePromptsOnlyForNewerNonIgnoredVersions() {
+        let pageURL = URL(string: "https://github.com/Tesget512/TiebaArc/releases")!
+        let release = AboutRelease(tagName: "v1.0.2", pageURL: pageURL, assets: [])
+        XCTAssertTrue(release.shouldPrompt(currentVersion: "1.0.1", ignoredVersion: ""))
+        XCTAssertFalse(release.shouldPrompt(currentVersion: "1.0.2", ignoredVersion: ""))
+        XCTAssertFalse(release.shouldPrompt(currentVersion: "1.1.0", ignoredVersion: ""))
+        XCTAssertFalse(release.shouldPrompt(currentVersion: "1.0.1", ignoredVersion: "1.0.2"))
+
+        let next = AboutRelease(tagName: "v1.0.3", pageURL: pageURL, assets: [])
+        XCTAssertTrue(next.shouldPrompt(currentVersion: "1.0.1", ignoredVersion: "1.0.2"))
+
+        for tag in ["v1.1.0-beta", "v1..3", "nightly", "v2.+0"] {
+            let invalid = AboutRelease(tagName: tag, pageURL: pageURL, assets: [])
+            XCTAssertFalse(invalid.shouldPrompt(currentVersion: "1.0.2", ignoredVersion: ""), tag)
+        }
+    }
+
     func testProfileDraftPreservesPreviouslyUnloadedFields() {
         var user = Tieba_User()
         user.name = "username"

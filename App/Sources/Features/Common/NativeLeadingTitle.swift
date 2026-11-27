@@ -4,6 +4,7 @@ import UIKit
 @MainActor
 final class NativeLeadingTitleView: UIControl {
     let titleLabel = UILabel()
+    private static let navigationLayoutAllowance: CGFloat = 20
     private let chevron = UIImageView(image: UIImage(systemName: "chevron.right"))
     private var widthConstraint: NSLayoutConstraint!
     private var heightConstraint: NSLayoutConstraint!
@@ -24,6 +25,9 @@ final class NativeLeadingTitleView: UIControl {
         titleLabel.textColor = .label
         titleLabel.numberOfLines = 1
         titleLabel.lineBreakMode = .byTruncatingTail
+        titleLabel.adjustsFontSizeToFitWidth = true
+        titleLabel.minimumScaleFactor = 0.75
+        titleLabel.allowsDefaultTighteningForTruncation = true
         titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         chevron.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 10, weight: .semibold)
         chevron.tintColor = .secondaryLabel
@@ -61,8 +65,15 @@ final class NativeLeadingTitleView: UIControl {
     }
 
     override var intrinsicContentSize: CGSize {
-        CGSize(width: min(maximumWidth, titleLabel.intrinsicContentSize.width + (action == nil ? 0 : 15)),
-               height: max(32, titleLabel.intrinsicContentSize.height))
+        let labelSize = titleLabel.intrinsicContentSize
+        let accessoryWidth: CGFloat = action == nil ? 0 : 15
+        // The shared iPad navigation row can give the custom item less than its requested width.
+        let preferredWidth = ceil(labelSize.width) + accessoryWidth + Self.navigationLayoutAllowance
+        return CGSize(width: min(maximumWidth, preferredWidth), height: max(32, ceil(labelSize.height)))
+    }
+
+    override func sizeThatFits(_ size: CGSize) -> CGSize {
+        intrinsicContentSize
     }
 
     override func layoutSubviews() {

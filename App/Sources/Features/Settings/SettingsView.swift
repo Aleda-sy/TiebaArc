@@ -634,7 +634,8 @@ struct AccountManageView: View {
 // MARK: - 关于
 
 struct AboutView: View {
-    @State private var updater = AboutUpdateModel()
+    @Environment(AppState.self) private var appState
+    private var updater: AboutUpdateModel { appState.aboutUpdater }
     @State private var showShare = false
 
     var body: some View {
@@ -654,12 +655,12 @@ struct AboutView: View {
                     Spacer()
                 }
             } footer: {
-                Text("从 TiebaApp Fork 并独立演进的 iOS 原生第三方客户端。非百度官方应用，仅供学习与交流。")
+                Text("基于 SwiftUI 与 UIKit 构建的 iOS / iPadOS 原生第三方百度贴吧客户端")
             }
 
             Section("版本与更新") {
                 Button {
-                    Task { await updater.check(currentVersion: currentVersion) }
+                    Task { await updater.check(currentVersion: AboutVersion.installed) }
                 } label: {
                     if updater.isChecking {
                         Label("正在检查更新…", systemImage: "arrow.clockwise")
@@ -669,9 +670,11 @@ struct AboutView: View {
                 }
                 .disabled(updater.isChecking)
 
-                Text(updater.statusMessage)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                if let message = updater.statusMessage {
+                    Text(message)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
 
                 if let release = updater.release, release.ipaURL != nil {
                     Button {
@@ -704,6 +707,10 @@ struct AboutView: View {
                 Link(destination: licenseURL) {
                     SettingsLabel("GNU GPL v3.0 开源协议", systemImage: "doc.text", tint: .green)
                 }
+            }
+
+            Section("贡献者") {
+                SettingsLabel("Codex · 开发协作", systemImage: "terminal", tint: .indigo)
             }
 
             Section("致谢") {
@@ -742,13 +749,9 @@ struct AboutView: View {
         }
     }
 
-    private var currentVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.1"
-    }
-
     private var versionText: String {
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
-        return "v\(currentVersion) (\(build))"
+        return "v\(AboutVersion.installed) (\(build))"
     }
 
     private var projectURL: URL { URL(string: "https://github.com/Tesget512/TiebaArc")! }
@@ -784,7 +787,18 @@ extension Color {
 // MARK: - About page release updates
 
 struct AboutVersion: Equatable {
+    static var installed: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+    }
+
     let rawValue: String
+
+    var isNumeric: Bool {
+        let parts = rawValue.split(separator: ".", omittingEmptySubsequences: false)
+        return !parts.isEmpty && parts.allSatisfy { part in
+            !part.isEmpty && part.utf8.allSatisfy { (48...57).contains($0) } && Int(part) != nil
+        }
+    }
 
     private var components: [Int] {
         rawValue.split(separator: ".").compactMap { Int($0) }
@@ -829,6 +843,15 @@ struct AboutRelease: Decodable {
     }
 
     var version: AboutVersion { AboutVersion(tagName) }
+
+    func shouldPrompt(currentVersion: String, ignoredVersion: String) -> Bool {
+        let current = AboutVersion(currentVersion)
+        guard version.isNumeric, current.isNumeric,
+              version.compare(to: current) == .orderedDescending else { return false }
+        let ignored = AboutVersion(ignoredVersion)
+        return !ignored.isNumeric || version.compare(to: ignored) != .orderedSame
+    }
+
     var ipaURL: URL? {
         assets.first(where: {
             $0.name.hasPrefix("TiebaArc-") && $0.name.hasSuffix("-adhoc.ipa")
@@ -842,7 +865,7 @@ final class AboutUpdateModel {
     private(set) var release: AboutRelease?
     private(set) var isChecking = false
     private(set) var isDownloading = false
-    private(set) var statusMessage = "检查 GitHub Releases 获取最新版本"
+    private(set) var statusMessage: String?
     private(set) var downloadedIPAURL: URL?
 
     private let session: URLSession
@@ -852,23 +875,25 @@ final class AboutUpdateModel {
         self.session = session
     }
 
-    func check(currentVersion: String) async {
-        guard !isChecking else { return }
+    @discardableResult
+    func check(currentVersion: String, reportsStatus: Bool = true) async -> AboutRelease? {
+        guard !isChecking else { return nil }
         isChecking = true
         defer { isChecking = false }
 
         do {
-            var request = URLRequest(url: releaseEndpoint)
+            var request = URLRequest(url: releaseEndpoint, timeoutInterval: 15)
             request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
             request.setValue("TiebaArc iOS app", forHTTPHeaderField: "User-Agent")
             let (data, response) = try await session.data(for: request)
+            try Task.checkCancellation()
             guard let response = response as? HTTPURLResponse else {
                 throw AboutUpdateError.invalidResponse
             }
             guard response.statusCode != 404 else {
                 release = nil
-                statusMessage = "暂无已发布版本，可前往 GitHub Releases 查看"
-                return
+                if reportsStatus { statusMessage = "暂无已发布版本" }
+                return nil
             }
             guard (200..<300).contains(response.statusCode) else {
                 throw AboutUpdateError.httpStatus(response.statusCode)
@@ -876,17 +901,24 @@ final class AboutUpdateModel {
 
             let result = try JSONDecoder().decode(AboutRelease.self, from: data)
             release = result
-            let comparison = AboutVersion(currentVersion).compare(to: result.version)
-            if comparison == .orderedAscending {
-                statusMessage = "发现新版本 v\(result.version.rawValue)"
-            } else if comparison == .orderedDescending {
-                statusMessage = "当前版本高于最新公开版本 (v\(result.version.rawValue))"
-            } else {
-                statusMessage = "当前已是最新版本 (v\(currentVersion))"
+            if reportsStatus {
+                let message: String
+                switch AboutVersion(currentVersion).compare(to: result.version) {
+                case .orderedAscending:
+                    message = "发现新版本 v\(result.version.rawValue)"
+                case .orderedDescending:
+                    message = "当前版本高于最新公开版本 (v\(result.version.rawValue))"
+                case .orderedSame:
+                    message = "当前已是最新版本 (v\(currentVersion))"
+                }
+                statusMessage = result.ipaURL == nil ? message + "，该版本暂无 IPA 附件" : message
             }
-            if result.ipaURL == nil { statusMessage += "，该版本暂无 IPA 资产" }
+            return result
         } catch {
-            statusMessage = "检查更新失败：\(error.localizedDescription)"
+            if reportsStatus, !Task.isCancelled {
+                statusMessage = "检查更新失败：\(error.localizedDescription)"
+            }
+            return nil
         }
     }
 

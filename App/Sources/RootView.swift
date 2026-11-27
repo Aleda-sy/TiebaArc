@@ -11,6 +11,9 @@ struct RootView: View {
     private let notifyBadge = NotifyBadge.shared
     @State private var photoRoute: ExternalRoute?
     @State private var router: TiebaNavigationRouter
+    @State private var availableUpdate: AboutRelease?
+    @AppStorage("updates.lastAutomaticCheck") private var lastAutomaticUpdateCheck = 0.0
+    @AppStorage("updates.ignoredVersion") private var ignoredUpdateVersion = ""
 
     struct ExternalRoute: Identifiable {
         let id = UUID()
@@ -108,6 +111,19 @@ struct RootView: View {
                 break
             }
         }
+        .alert("发现新版本", isPresented: Binding(
+            get: { availableUpdate != nil },
+            set: { if !$0 { availableUpdate = nil } }
+        ), presenting: availableUpdate) { release in
+            Button("查看更新") { open(.settingsPage(.about)) }
+            Button("忽略此版本") { ignoredUpdateVersion = release.version.rawValue }
+            Button("稍后", role: .cancel) {}
+        } message: { release in
+            Text("TiebaArc v\(release.version.rawValue) 已发布。")
+        }
+        .task(id: scenePhase) {
+            if scenePhase == .active { await checkForUpdate() }
+        }
         .task(id: appState.account?.uid) {
             let uid = appState.account?.uid ?? ""
             async let warm: Void = TabSnapshotStore.shared.prewarm(uid: uid)
@@ -126,6 +142,24 @@ struct RootView: View {
                     await NotifyScheduler.pollOnce()
                 }
             }
+        }
+    }
+
+    private func checkForUpdate() async {
+        #if DEBUG
+        guard !P34ScenarioURLProtocol.enabled,
+              ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        #endif
+        let now = Date().timeIntervalSince1970
+        let timeSinceLastCheck = now - lastAutomaticUpdateCheck
+        guard availableUpdate == nil, !appState.aboutUpdater.isChecking,
+              timeSinceLastCheck >= 86_400 || timeSinceLastCheck < 0 else { return }
+        let currentVersion = AboutVersion.installed
+        let release = await appState.aboutUpdater.check(currentVersion: currentVersion, reportsStatus: false)
+        guard !Task.isCancelled else { return }
+        lastAutomaticUpdateCheck = now
+        if let release, release.shouldPrompt(currentVersion: currentVersion, ignoredVersion: ignoredUpdateVersion) {
+            availableUpdate = release
         }
     }
 

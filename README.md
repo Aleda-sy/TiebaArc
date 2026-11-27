@@ -4,10 +4,10 @@
 
 <h1 align="center">TiebaArc</h1>
 
-<p align="center">面向 iPhone 与 iPad 的原生百度贴吧第三方客户端。</p>
+<p align="center">基于 SwiftUI 与 UIKit 构建的 iOS / iPadOS 原生第三方百度贴吧客户端</p>
 
 <p align="center">
-  <a href="https://github.com/Tesget512/TiebaArc/actions/workflows/build-ipa.yml"><img alt="Build TiebaArc IPA" src="https://github.com/Tesget512/TiebaArc/actions/workflows/build-ipa.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/Tesget512/TiebaArc/actions/workflows/build-ipa.yml"><img alt="TiebaArc Dev Build" src="https://github.com/Tesget512/TiebaArc/actions/workflows/build-ipa.yml/badge.svg?branch=main"></a>
   <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0-blue">
   <img alt="Platform" src="https://img.shields.io/badge/platform-iOS%20%7C%20iPadOS-4477E0">
   <img alt="Minimum OS" src="https://img.shields.io/badge/iOS-17%2B-555">
@@ -66,7 +66,7 @@ python3 scripts/gen_project.py
 
 构建会依据 App 版本输出 `build/TiebaArc-<版本号>-adhoc.ipa` 及对应的 `.sha256` 文件。把两个文件放在同一目录，可用 `shasum -a 256 -c <文件名>.sha256` 校验。
 
-推送版本标签后，Actions 校验标签与 App 版本，并将 IPA 和 SHA-256 文件保存为构建产物。发布者可以下载并校验这两个文件，再手动上传至 GitHub Release。
+Actions **Dev Build** 提供开发构建产物。正式发布时在本地运行上述构建命令，将生成的 IPA 和 SHA-256 文件手动上传至对应版本的 GitHub Release。
 
 离线测试会通过 `simctl` 从当前可用设备中动态选择 iPhone Simulator：
 
@@ -85,6 +85,11 @@ python3 scripts/gen_project.py
 - [affaan-m/ECC](https://github.com/affaan-m/ECC) 的 `liquid-glass-design`：Liquid Glass 设计参考。
 - [Kingfisher](https://github.com/onevcat/Kingfisher)：图片加载与缓存，许可证见 `ThirdParty/Kingfisher/LICENSE`。
 - [SwiftProtobuf](https://github.com/apple/swift-protobuf)：生成的消息与 Protobuf 运行时；运行时许可证见 `ThirdParty/SwiftProtobufRuntime/LICENSE`。
+
+## 贡献者（Contributors）
+
+- [Tesget512](https://github.com/Tesget512) · 项目维护
+- Codex · 开发协作
 
 ## 开源协议与免责声明
 

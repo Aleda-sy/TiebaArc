@@ -4,7 +4,7 @@
 - 统一完成修改后运行 `python3 scripts/gen_project.py`，清理项目的 Release DerivedData，再用 `./scripts/build_ipa.sh` 和 `./scripts/test_offline.sh` 验收。Release 要求退出码 0 且零告警，离线测试动态选取可用 iPhone 模拟器，仅跳过 `NetworkSmokeTests`。
 - UI 变更用模拟器点击关键路径快速确认。用 `simctl bootstatus` 等可检查退出码的方式等待就绪。常规界面验收不挂 LLDB、不写抽帧脚本。阶段改动与核心验收结论在 `docs/CHANGELOG.md` 用 10 行以内记录。
 - Release 构建使用当前 Xcode 的 SDK，先禁用 Xcode 签名，再自内向外手动 ad-hoc 签名。脚本校验签名、包名 `com.tieba.arc`、版本、描述文件及测试视频，并输出版本化 IPA 和 SHA-256。测试媒体和虚构演示素材仅用于测试或 DEBUG。
-- GitHub Actions 使用 `xcode-27` 和动态模拟器。CI 不依赖本机路径、SDK 版本或代理。推送 `v<version>` 标签时，版本须与包内 `CFBundleShortVersionString` 一致。
+- GitHub Actions Dev Build 使用 `xcode-27`，离线测试动态选择模拟器。CI 不依赖本机路径、SDK 版本或代理。正式发布从本地构建和上传，发布标签须与包内 `CFBundleShortVersionString` 一致。
 - 本地 GitHub HTTP 请求显式使用 `http://127.0.0.1:7890`。仅在用户明确授权后修改远端。重写历史须先保留备份引用，再使用带预期远端提交的 `--force-with-lease`。
 - 凭据、用户数据、录屏、产物、临时日志和本地 IDE 或 Agent 状态不进入 Git。机器专用说明可写入本地忽略的 `AGENTS.local.md`。
 

@@ -286,9 +286,12 @@ final class TiebaHostingController: UIHostingController<AnyView> {
                     if #available(iOS 26, *) { item.hidesSharedBackground = true }
                     leadingTitleItem = item
                 }
-                if let leadingTitleItem,
-                   navigationItem.leftBarButtonItems?.first !== leadingTitleItem {
-                    navigationItem.leftBarButtonItems = [leadingTitleItem]
+                if let leadingTitleItem {
+                    let preferredWidth = titleView.intrinsicContentSize.width
+                    if leadingTitleItem.width != preferredWidth { leadingTitleItem.width = preferredWidth }
+                    if navigationItem.leftBarButtonItems?.first !== leadingTitleItem {
+                        navigationItem.leftBarButtonItems = [leadingTitleItem]
+                    }
                 }
             }
             if navigationItem.title?.isEmpty == false { navigationItem.title = "" }

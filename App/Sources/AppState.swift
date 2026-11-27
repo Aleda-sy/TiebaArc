@@ -15,6 +15,7 @@ final class AppState {
     }
     var allAccounts: [Account] = []
     let signInManager = SignInManager()
+    let aboutUpdater = AboutUpdateModel()
 
     // 持久化设施不是视图状态；不可变引用不参与 Observation。
     private let store = AccountStore()
