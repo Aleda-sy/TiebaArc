@@ -50,7 +50,7 @@
 
 | 平台 | 最低版本 | 分发 |
 | --- | --- | --- |
-| iPhone | iOS 17 | Xcode 构建；Release workflow 提供 adhoc IPA |
+| iPhone | iOS 17 | Xcode 构建，GitHub Releases 提供 adhoc IPA |
 | iPad | iPadOS 17 | 自适应阅读布局与多栏信息流 |
 
 IPA 使用 ad-hoc 签名，不包含开发者描述文件，不能直接安装在普通设备上。使用者需通过自己的开发者签名或侧载工具重新签名。
@@ -65,6 +65,8 @@ python3 scripts/gen_project.py
 ```
 
 构建会依据 App 版本输出 `build/TiebaArc-<版本号>-adhoc.ipa` 及对应的 `.sha256` 文件。把两个文件放在同一目录，可用 `shasum -a 256 -c <文件名>.sha256` 校验。
+
+推送版本标签后，Actions 校验标签与 App 版本，并将 IPA 和 SHA-256 文件保存为构建产物。发布者可以下载并校验这两个文件，再手动上传至 GitHub Release。
 
 离线测试会通过 `simctl` 从当前可用设备中动态选择 iPhone Simulator：
 

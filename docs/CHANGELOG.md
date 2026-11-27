@@ -3,8 +3,8 @@
 ## 1.0.1
 
 - 「关于」支持检查 GitHub Releases、下载和分享 IPA，优先选用版本化安装包。
-- Release 产物包含版本号及 SHA-256 校验文件。标签版本须与包内 App 版本一致。
-- 独立仓保留分层图标、DEBUG 虚构演示和 iPhone／iPad 截图。CI 在 `xcode-27` 运行离线测试和打包。
+- Release 产物包含版本号及 SHA-256 校验文件。标签版本须与包内 App 版本一致。Actions 提供下载产物，Release 附件由发布者手动上传。
+- 独立仓保留分层图标、DEBUG 虚构演示和 iPhone／iPad 截图。CI 在 `xcode-27` 打包，PR 和手动勾选时运行离线测试；仅修改 README、文档或许可证的主分支推送跳过构建。
 
 ## P30–P40 演进
 
