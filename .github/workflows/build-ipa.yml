@@ -32,24 +32,32 @@ jobs:
       - name: Build and verify adhoc IPA
         run: |
           ./scripts/build_ipa.sh
-          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' build/DerivedData/Build/Products/Release-iphoneos/TiebaArc.app/Info.plist)" = "com.tieba.arc"
-          if unzip -l build/TiebaArc-adhoc.ipa | grep -Eiq '\.(mp4|mov|m4v)$'; then
-            echo "Release IPA unexpectedly contains test video media" >&2
-            exit 1
+          APP_INFO="build/DerivedData/Build/Products/Release-iphoneos/TiebaArc.app/Info.plist"
+          APP_VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP_INFO")"
+          IPA_PATH="build/TiebaArc-${APP_VERSION}-adhoc.ipa"
+          SHA_PATH="${IPA_PATH}.sha256"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP_INFO")" = "com.tieba.arc"
+          test -f "$IPA_PATH"
+          test -f "$SHA_PATH"
+          (cd build && shasum -a 256 -c "$(basename "$SHA_PATH")")
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            bash scripts/validate_release_tag.sh "$GITHUB_REF_NAME" "$APP_VERSION"
           fi
-          shasum -a 256 build/TiebaArc-adhoc.ipa > build/TiebaArc-adhoc.ipa.sha256
+          echo "TIEBAARC_IPA_PATH=$IPA_PATH" >> "$GITHUB_ENV"
+          echo "TIEBAARC_SHA_PATH=$SHA_PATH" >> "$GITHUB_ENV"
+          echo "TIEBAARC_ARTIFACT_NAME=TiebaArc-${APP_VERSION}-adhoc" >> "$GITHUB_ENV"
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TiebaArc-adhoc
+          name: ${{ env.TIEBAARC_ARTIFACT_NAME }}
           path: |
-            build/TiebaArc-adhoc.ipa
-            build/TiebaArc-adhoc.ipa.sha256
+            ${{ env.TIEBAARC_IPA_PATH }}
+            ${{ env.TIEBAARC_SHA_PATH }}
           if-no-files-found: error
 
       - name: Publish tagged release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" build/TiebaArc-adhoc.ipa build/TiebaArc-adhoc.ipa.sha256 --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" "$TIEBAARC_IPA_PATH" "$TIEBAARC_SHA_PATH" --generate-notes

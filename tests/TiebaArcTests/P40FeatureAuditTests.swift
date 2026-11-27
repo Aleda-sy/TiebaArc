@@ -10,12 +10,38 @@ final class P40FeatureAuditTests: XCTestCase {
     }
 
     func testAboutReleaseFindsExpectedIPAAsset() throws {
-        let json = #"{"tag_name":"v1.0.1","html_url":"https://github.com/Tesget512/TiebaArc/releases/tag/v1.0.1","assets":[{"name":"TiebaArc-adhoc.ipa","browser_download_url":"https://github.com/Tesget512/TiebaArc/releases/download/v1.0.1/TiebaArc-adhoc.ipa"},{"name":"TiebaArc-adhoc.ipa.sha256","browser_download_url":"https://github.com/Tesget512/TiebaArc/releases/download/v1.0.1/TiebaArc-adhoc.ipa.sha256"}]}"#
+        let json = #"""
+        {
+          "tag_name": "v1.0.1",
+          "html_url": "https://github.com/Tesget512/TiebaArc/releases/tag/v1.0.1",
+          "assets": [
+            {
+              "name": "legacy.ipa",
+              "browser_download_url": "https://github.com/Tesget512/TiebaArc/releases/download/v1.0.1/legacy.ipa"
+            },
+            {
+              "name": "TiebaArc-1.0.1-adhoc.ipa.sha256",
+              "browser_download_url": "https://github.com/Tesget512/TiebaArc/releases/download/v1.0.1/TiebaArc-1.0.1-adhoc.ipa.sha256"
+            },
+            {
+              "name": "TiebaArc-1.0.1-adhoc.ipa",
+              "browser_download_url": "https://github.com/Tesget512/TiebaArc/releases/download/v1.0.1/TiebaArc-1.0.1-adhoc.ipa"
+            }
+          ]
+        }
+        """#
         let release = try JSONDecoder().decode(AboutRelease.self, from: Data(json.utf8))
 
         XCTAssertEqual(release.version.rawValue, "1.0.1")
-        XCTAssertEqual(release.ipaURL?.lastPathComponent, "TiebaArc-adhoc.ipa")
+        XCTAssertEqual(release.ipaURL?.lastPathComponent, "TiebaArc-1.0.1-adhoc.ipa")
         XCTAssertEqual(release.pageURL.absoluteString, "https://github.com/Tesget512/TiebaArc/releases/tag/v1.0.1")
+    }
+
+    func testAboutReleaseFallsBackToGenericIPAAsset() throws {
+        let json = #"{"tag_name":"v1.0.1","html_url":"https://github.com/Tesget512/TiebaArc/releases/tag/v1.0.1","assets":[{"name":"TiebaArc-adhoc.ipa.sha256","browser_download_url":"https://github.com/Tesget512/TiebaArc/releases/download/v1.0.1/TiebaArc-adhoc.ipa.sha256"},{"name":"legacy.ipa","browser_download_url":"https://github.com/Tesget512/TiebaArc/releases/download/v1.0.1/legacy.ipa"}]}"#
+        let release = try JSONDecoder().decode(AboutRelease.self, from: Data(json.utf8))
+
+        XCTAssertEqual(release.ipaURL?.lastPathComponent, "legacy.ipa")
     }
 
     func testAboutReleaseWithoutIPADoesNotOfferDownload() throws {

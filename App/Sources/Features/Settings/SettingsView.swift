@@ -829,7 +829,11 @@ struct AboutRelease: Decodable {
     }
 
     var version: AboutVersion { AboutVersion(tagName) }
-    var ipaURL: URL? { assets.first(where: { $0.name == "TiebaArc-adhoc.ipa" })?.downloadURL }
+    var ipaURL: URL? {
+        assets.first(where: {
+            $0.name.hasPrefix("TiebaArc-") && $0.name.hasSuffix("-adhoc.ipa")
+        })?.downloadURL ?? assets.first(where: { $0.name.lowercased().hasSuffix(".ipa") })?.downloadURL
+    }
 }
 
 @MainActor

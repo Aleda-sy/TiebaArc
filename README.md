@@ -57,12 +57,14 @@ IPA 使用 ad-hoc 签名，不包含开发者描述文件，不能直接安装�
 
 ## 构建
 
-需要 macOS、支持 iOS 17 的 Xcode 与 Python 3。构建使用当前 Xcode 提供的 iOS SDK，不固定 SDK 版本；工程不依赖 Swift Package Manager。
+需要 macOS、Xcode 26 或更新版本与 Python 3。构建使用当前 Xcode 提供的 iOS SDK，工程不依赖 Swift Package Manager。
 
 ```bash
 python3 scripts/gen_project.py
 ./scripts/build_ipa.sh
 ```
+
+构建会依据 App 版本输出 `build/TiebaArc-<版本号>-adhoc.ipa` 及对应的 `.sha256` 文件。把两个文件放在同一目录，可用 `shasum -a 256 -c <文件名>.sha256` 校验。
 
 离线测试会通过 `simctl` 从当前可用设备中动态选择 iPhone Simulator：
 
@@ -70,7 +72,7 @@ python3 scripts/gen_project.py
 ./scripts/test_offline.sh
 ```
 
-如需重新生成 Protobuf 源码，先运行 `./scripts/bootstrap_tools.sh`，再运行 `./scripts/generate_protos.sh`。输出位于 `build/TiebaArc-adhoc.ipa`。
+如需重新生成 Protobuf 源码，先运行 `./scripts/bootstrap_tools.sh`，再运行 `./scripts/generate_protos.sh`。
 
 ## 参考项目与致谢
 
