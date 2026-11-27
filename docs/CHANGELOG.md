@@ -2,6 +2,7 @@
 
 ## Current
 
+- About page checks GitHub Releases, downloads the IPA to local cache and shares it with sideloading tools; app version is v1.0.1 (build 1).
 - Standalone TiebaArc identity (`com.tieba.arc`) with an iOS 17+ SwiftUI app and UIKit navigation shell.
 - 1024px editable icon layers and Light, Dark, and Tinted app icon variants; no Icon Composer document is included.
 - Forum, feed, profile, thread, media, search, sign-in, safety, offline-cache and iPad layouts are implemented in the native client.

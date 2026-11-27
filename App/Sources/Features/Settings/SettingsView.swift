@@ -1,4 +1,7 @@
+import Foundation
+import Observation
 import SwiftUI
+import UIKit
 import UserNotifications
 
 /// 设置中心（对应 Android `SettingsPage` 及其子页）。
@@ -631,16 +634,20 @@ struct AccountManageView: View {
 // MARK: - 关于
 
 struct AboutView: View {
+    @State private var updater = AboutUpdateModel()
+    @State private var showShare = false
+
     var body: some View {
         Form {
             Section {
                 HStack {
                     Spacer()
                     VStack(spacing: 8) {
-                        Image("TiebaArcMark")
+                        Image("TiebaArcAboutIcon")
                             .resizable()
                             .scaledToFit()
                             .frame(width: 72, height: 72)
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                         Text("TiebaArc").font(.headline)
                         Text(versionText).font(.caption).foregroundStyle(.secondary)
                     }
@@ -648,6 +655,55 @@ struct AboutView: View {
                 }
             } footer: {
                 Text("从 TiebaApp Fork 并独立演进的 iOS 原生第三方客户端。非百度官方应用，仅供学习与交流。")
+            }
+
+            Section("版本与更新") {
+                Button {
+                    Task { await updater.check(currentVersion: currentVersion) }
+                } label: {
+                    if updater.isChecking {
+                        Label("正在检查更新…", systemImage: "arrow.clockwise")
+                    } else {
+                        Label("检查更新", systemImage: "arrow.clockwise")
+                    }
+                }
+                .disabled(updater.isChecking)
+
+                Text(updater.statusMessage)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+
+                if let release = updater.release, release.ipaURL != nil {
+                    Button {
+                        Task {
+                            await updater.downloadIPA()
+                            if updater.downloadedIPAURL != nil { showShare = true }
+                        }
+                    } label: {
+                        if updater.isDownloading {
+                            Label("正在下载 IPA…", systemImage: "arrow.down.circle")
+                        } else {
+                            Label("下载并分享最新 IPA", systemImage: "square.and.arrow.down")
+                        }
+                    }
+                    .disabled(updater.isDownloading)
+                }
+
+                Link(destination: releasesURL) {
+                    SettingsLabel("在 GitHub Releases 查看下载", systemImage: "arrow.up.right.square", tint: .blue)
+                }
+            }
+
+            Section("开源项目信息") {
+                Link(destination: projectURL) {
+                    SettingsLabel("Tesget512/TiebaArc", systemImage: "chevron.left.forwardslash.chevron.right", tint: .blue)
+                }
+                Link(destination: developerURL) {
+                    SettingsLabel("开发者 · Tesget512", systemImage: "person.crop.circle", tint: .indigo)
+                }
+                Link(destination: licenseURL) {
+                    SettingsLabel("GNU GPL v3.0 开源协议", systemImage: "doc.text", tint: .green)
+                }
             }
 
             Section("致谢") {
@@ -676,22 +732,29 @@ struct AboutView: View {
                     SettingsLabel("SwiftProtobuf · Apache-2.0", systemImage: "shippingbox", tint: .green)
                 }
             }
-
-            Section("开源许可") {
-                Link(destination: URL(string: "https://www.gnu.org/licenses/gpl-3.0.html")!) {
-                    SettingsLabel("GNU GPL v3.0", systemImage: "doc.text", tint: .blue)
-                }
-            }
         }
         .navigationTitle("关于")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showShare) {
+            if let fileURL = updater.downloadedIPAURL {
+                IPAActivitySheet(fileURL: fileURL)
+            }
+        }
+    }
+
+    private var currentVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.1"
     }
 
     private var versionText: String {
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
-        return "v\(version) (\(build))"
+        return "v\(currentVersion) (\(build))"
     }
+
+    private var projectURL: URL { URL(string: "https://github.com/Tesget512/TiebaArc")! }
+    private var developerURL: URL { URL(string: "https://github.com/Tesget512")! }
+    private var licenseURL: URL { URL(string: "https://www.gnu.org/licenses/gpl-3.0.html")! }
+    private var releasesURL: URL { URL(string: "https://github.com/Tesget512/TiebaArc/releases")! }
 }
 
 // MARK: - 颜色扩展（主题自定义主色用）
@@ -716,4 +779,166 @@ extension Color {
         let b = Double(value & 0xFF) / 255.0
         self.init(red: r, green: g, blue: b)
     }
+}
+
+// MARK: - About page release updates
+
+struct AboutVersion: Equatable {
+    let rawValue: String
+
+    private var components: [Int] {
+        rawValue.split(separator: ".").compactMap { Int($0) }
+    }
+
+    init(_ value: String) {
+        rawValue = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "^v", with: "", options: .regularExpression)
+    }
+
+    func compare(to other: AboutVersion) -> ComparisonResult {
+        let left = components
+        let right = other.components
+        for index in 0..<max(left.count, right.count) {
+            let lhs = index < left.count ? left[index] : 0
+            let rhs = index < right.count ? right[index] : 0
+            if lhs != rhs { return lhs < rhs ? .orderedAscending : .orderedDescending }
+        }
+        return .orderedSame
+    }
+}
+
+struct AboutRelease: Decodable {
+    struct Asset: Decodable {
+        let name: String
+        let downloadURL: URL
+
+        enum CodingKeys: String, CodingKey {
+            case name
+            case downloadURL = "browser_download_url"
+        }
+    }
+
+    let tagName: String
+    let pageURL: URL
+    let assets: [Asset]
+
+    enum CodingKeys: String, CodingKey {
+        case tagName = "tag_name"
+        case pageURL = "html_url"
+        case assets
+    }
+
+    var version: AboutVersion { AboutVersion(tagName) }
+    var ipaURL: URL? { assets.first(where: { $0.name == "TiebaArc-adhoc.ipa" })?.downloadURL }
+}
+
+@MainActor
+@Observable
+final class AboutUpdateModel {
+    private(set) var release: AboutRelease?
+    private(set) var isChecking = false
+    private(set) var isDownloading = false
+    private(set) var statusMessage = "检查 GitHub Releases 获取最新版本"
+    private(set) var downloadedIPAURL: URL?
+
+    private let session: URLSession
+    private let releaseEndpoint = URL(string: "https://api.github.com/repos/Tesget512/TiebaArc/releases/latest")!
+
+    init(session: URLSession = .shared) {
+        self.session = session
+    }
+
+    func check(currentVersion: String) async {
+        guard !isChecking else { return }
+        isChecking = true
+        defer { isChecking = false }
+
+        do {
+            var request = URLRequest(url: releaseEndpoint)
+            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+            request.setValue("TiebaArc iOS app", forHTTPHeaderField: "User-Agent")
+            let (data, response) = try await session.data(for: request)
+            guard let response = response as? HTTPURLResponse else {
+                throw AboutUpdateError.invalidResponse
+            }
+            guard response.statusCode != 404 else {
+                release = nil
+                statusMessage = "暂无已发布版本，可前往 GitHub Releases 查看"
+                return
+            }
+            guard (200..<300).contains(response.statusCode) else {
+                throw AboutUpdateError.httpStatus(response.statusCode)
+            }
+
+            let result = try JSONDecoder().decode(AboutRelease.self, from: data)
+            release = result
+            let comparison = AboutVersion(currentVersion).compare(to: result.version)
+            if comparison == .orderedAscending {
+                statusMessage = "发现新版本 v\(result.version.rawValue)"
+            } else if comparison == .orderedDescending {
+                statusMessage = "当前版本高于最新公开版本 (v\(result.version.rawValue))"
+            } else {
+                statusMessage = "当前已是最新版本 (v\(currentVersion))"
+            }
+            if result.ipaURL == nil { statusMessage += "，该版本暂无 IPA 资产" }
+        } catch {
+            statusMessage = "检查更新失败：\(error.localizedDescription)"
+        }
+    }
+
+    func downloadIPA() async {
+        guard !isDownloading, let release, let ipaURL = release.ipaURL else { return }
+        isDownloading = true
+        downloadedIPAURL = nil
+        defer { isDownloading = false }
+
+        do {
+            let (temporaryURL, response) = try await session.download(from: ipaURL)
+            guard let response = response as? HTTPURLResponse,
+                  (200..<300).contains(response.statusCode) else {
+                throw AboutUpdateError.downloadFailed
+            }
+
+            let directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("TiebaArc/Downloads", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let destination = directory.appendingPathComponent("TiebaArc-v\(release.version.rawValue).ipa")
+            try? FileManager.default.removeItem(at: destination)
+            try FileManager.default.moveItem(at: temporaryURL, to: destination)
+            downloadedIPAURL = destination
+            statusMessage = "IPA 已下载，可通过分享面板交给侧载工具"
+        } catch {
+            statusMessage = "下载失败：\(error.localizedDescription)"
+        }
+    }
+}
+
+private enum AboutUpdateError: LocalizedError {
+    case invalidResponse
+    case httpStatus(Int)
+    case downloadFailed
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidResponse: "GitHub 返回了无效响应"
+        case .httpStatus(let status): "GitHub 请求失败 (HTTP \(status))"
+        case .downloadFailed: "下载服务器返回了无效响应"
+        }
+    }
+}
+
+struct IPAActivitySheet: UIViewControllerRepresentable {
+    let fileURL: URL
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let controller = UIActivityViewController(activityItems: [fileURL], applicationActivities: nil)
+        if let popover = controller.popoverPresentationController {
+            popover.sourceView = controller.view
+            popover.sourceRect = CGRect(x: controller.view.bounds.midX, y: controller.view.bounds.midY,
+                                        width: 1, height: 1)
+        }
+        return controller
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

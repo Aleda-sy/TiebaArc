@@ -2,6 +2,28 @@ import XCTest
 @testable import TiebaArc
 
 final class P40FeatureAuditTests: XCTestCase {
+    func testAboutVersionComparisonUsesNumericComponents() {
+        XCTAssertEqual(AboutVersion("1.0.10").compare(to: AboutVersion("1.0.9")), .orderedDescending)
+        XCTAssertEqual(AboutVersion("v1.0.1").compare(to: AboutVersion("1.0.0")), .orderedDescending)
+        XCTAssertEqual(AboutVersion("1.0.0").compare(to: AboutVersion("1.0.1")), .orderedAscending)
+        XCTAssertEqual(AboutVersion("1.0.0").compare(to: AboutVersion("1.0.0.0")), .orderedSame)
+    }
+
+    func testAboutReleaseFindsExpectedIPAAsset() throws {
+        let json = #"{"tag_name":"v1.0.1","html_url":"https://github.com/Tesget512/TiebaArc/releases/tag/v1.0.1","assets":[{"name":"TiebaArc-adhoc.ipa","browser_download_url":"https://github.com/Tesget512/TiebaArc/releases/download/v1.0.1/TiebaArc-adhoc.ipa"},{"name":"TiebaArc-adhoc.ipa.sha256","browser_download_url":"https://github.com/Tesget512/TiebaArc/releases/download/v1.0.1/TiebaArc-adhoc.ipa.sha256"}]}"#
+        let release = try JSONDecoder().decode(AboutRelease.self, from: Data(json.utf8))
+
+        XCTAssertEqual(release.version.rawValue, "1.0.1")
+        XCTAssertEqual(release.ipaURL?.lastPathComponent, "TiebaArc-adhoc.ipa")
+        XCTAssertEqual(release.pageURL.absoluteString, "https://github.com/Tesget512/TiebaArc/releases/tag/v1.0.1")
+    }
+
+    func testAboutReleaseWithoutIPADoesNotOfferDownload() throws {
+        let json = #"{"tag_name":"v1.0.1","html_url":"https://github.com/Tesget512/TiebaArc/releases/tag/v1.0.1","assets":[]}"#
+        let release = try JSONDecoder().decode(AboutRelease.self, from: Data(json.utf8))
+        XCTAssertNil(release.ipaURL)
+    }
+
     func testProfileDraftPreservesPreviouslyUnloadedFields() {
         var user = Tieba_User()
         user.name = "username"
