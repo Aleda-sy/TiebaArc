@@ -1,18 +1,21 @@
-# Changelog
+# 更新记录
 
-## Current
+## 1.0.1
 
-- About page checks GitHub Releases, downloads the IPA to local cache and shares it with sideloading tools; app version is v1.0.1 (build 1).
-- Standalone TiebaArc identity (`com.tieba.arc`) with an iOS 17+ SwiftUI app and UIKit navigation shell.
-- 1024px editable icon layers and Light, Dark, and Tinted app icon variants; no Icon Composer document is included.
-- Forum, feed, profile, thread, media, search, sign-in, safety, offline-cache and iPad layouts are implemented in the native client.
-- Release packaging uses ad-hoc signing; CI builds and tests on the GitHub-hosted `xcode-27` runner.
-- Local-only fictional demo scenarios support README screenshots and are compiled only in DEBUG builds.
+- 「关于」支持检查 GitHub Releases、下载和分享 IPA，优先选用版本化安装包。
+- Release 产物包含版本号及 SHA-256 校验文件。标签版本须与包内 App 版本一致。
+- 独立仓保留分层图标、DEBUG 虚构演示和 iPhone／iPad 截图。CI 在 `xcode-27` 运行离线测试和打包。
 
-## Recent milestones
+## P30–P40 演进
 
-- P40: theme modes, reply-risk gate, app-lifetime sign-in, search parsing and photo sharing improvements.
-- P39: iPad dense masonry layout, full-image initial fitting and tab reselect scroll/refresh behavior.
-- P38: removed the fabricated forum header image, added native video playback and tab reselect actions.
-- P37: corrected dark-mode controls and forum navigation presentation.
-- P36: established the TiebaArc bundle identity and UIKit navigation shell.
+- **P30**：恢复原生 Tab 导航与独立导航栈，统一社区页面、富文本和表情渲染。
+- **P31**：简化滚动和工具栏，完善信息流正文摘要、媒体占位和原生帖子底栏。
+- **P32**：修复跨页路由，以 UIKit 看图器替换旧组件，补齐 iPad 适配。
+- **P33**：统一值路由，完善缩放看图、菜单状态和屏蔽内容处理。
+- **P34**：修复进吧连续压栈，新增关注吧首屏缓存和 UIKit Hero 图片转场。
+- **P35**：引入紧凑宽度底栏变形及 iPad 瀑布流，修复单图命中区，补齐回复筛选和列表点赞。
+- **P36**：更名 TiebaArc，改用 UIKit 导航壳，接入吧首屏快照并修正热门排序协议。
+- **P37**：修复深色按钮与开关对比度，恢复列表披露箭头，改善未登录引导和转场。
+- **P38**：去除头像拉伸头图，接入 AVPlayer，新增重按当前 Tab 回顶或刷新与列表分享。
+- **P39**：采用系统 Tab 栏显隐，优化 iPad 顶栏和紧排网格，默认全览图片，修复批量签到。
+- **P40**：修复搜吧，支持后台批量签到，增加回帖风险提示和图片长按分享，简化主题与设置。
