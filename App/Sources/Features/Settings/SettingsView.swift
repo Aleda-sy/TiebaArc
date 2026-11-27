@@ -637,27 +637,43 @@ struct AboutView: View {
                 HStack {
                     Spacer()
                     VStack(spacing: 8) {
-                        Image(systemName: "b.circle.fill")
-                            .font(.system(size: 64))
-                            .foregroundStyle(Color.accentColor)
+                        Image("TiebaArcMark")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 72, height: 72)
                         Text("TiebaArc").font(.headline)
                         Text(versionText).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                 }
             } footer: {
-                Text("iOS 原生重写版，协议 1:1 对齐 Android 主分支。仅供学习研究。")
+                Text("从 TiebaApp Fork 并独立演进的 iOS 原生第三方客户端。非百度官方应用，仅供学习与交流。")
             }
 
             Section("致谢") {
                 Link(destination: URL(string: "https://github.com/Aur5411/TiebaApp")!) {
                     SettingsLabel("Aur5411/TiebaApp", systemImage: "heart", tint: .pink)
                 }
-                Link(destination: URL(string: "https://github.com/zzc10086/TiebaLite")!) {
-                    SettingsLabel("zzc10086/TiebaLite (Android)", systemImage: "heart", tint: .pink)
+                Link(destination: URL(string: "https://github.com/HuanCheng65/TiebaLite")!) {
+                    SettingsLabel("HuanCheng65/TiebaLite", systemImage: "heart", tint: .pink)
                 }
                 Link(destination: URL(string: "https://github.com/makise2060/FluxTie")!) {
                     SettingsLabel("makise2060/FluxTie", systemImage: "heart", tint: .pink)
+                }
+                Link(destination: URL(string: "https://github.com/n0099/tbclient.protobuf")!) {
+                    SettingsLabel("n0099/tbclient.protobuf", systemImage: "curlybraces", tint: .indigo)
+                }
+                Link(destination: URL(string: "https://github.com/infinityf4p/TiebaPure-iOS")!) {
+                    SettingsLabel("infinityf4p/TiebaPure-iOS", systemImage: "iphone", tint: .blue)
+                }
+                Link(destination: URL(string: "https://github.com/affaan-m/ECC")!) {
+                    SettingsLabel("ECC · Liquid Glass reference", systemImage: "square.stack.3d.up", tint: .cyan)
+                }
+                Link(destination: URL(string: "https://github.com/onevcat/Kingfisher")!) {
+                    SettingsLabel("Kingfisher · MIT", systemImage: "photo", tint: .orange)
+                }
+                Link(destination: URL(string: "https://github.com/apple/swift-protobuf")!) {
+                    SettingsLabel("SwiftProtobuf · Apache-2.0", systemImage: "shippingbox", tint: .green)
                 }
             }
 

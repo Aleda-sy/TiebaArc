@@ -7,23 +7,58 @@ import os
 /// Opt-in, entirely offline data for exercising the production navigation and decoders.
 enum P34Scenario {
     private static let signScenario = ProcessInfo.processInfo.arguments.contains("-p39SignScenario")
-    static let account = Account(uid: "340034", name: "P34 预览用户",
+    static let account = Account(uid: "340034", name: "林间来信",
                                  portrait: imageURL("avatar"),
                                  bduss: signScenario ? "p39-fixture-bduss" : "",
                                  stoken: signScenario ? "p39-fixture-stoken" : "",
                                  tbs: signScenario ? "p39-fixture-tbs" : "",
                                  zid: "", cookie: "")
     static let forumNames = [
-        "新百合", "minecraft", "植物大战僵尸", "我的世界基岩版大型建筑与生存交流",
-        "原神", "崩坏星穹铁道", "摄影", "旅行", "游戏王", "数码", "电影", "读书",
-        "音乐", "模型", "高达", "明日方舟", "星露谷物语", "泰拉瑞亚", "塞尔达传说",
-        "三体", "足球", "篮球", "桌游", "独立游戏",
+        "Swift开发", "摄影日常", "桌面改造", "开源软件", "咖啡笔记", "单车通勤",
+        "书影音记", "极简美学", "城市散步", "植物观察", "周末烘焙", "独立游戏",
+        "胶片相机", "居家收纳", "露营手帐", "音乐分享",
+    ]
+    static let threadTitles = [
+        "把一周的零碎灵感整理成了一个小工具",
+        "傍晚的光落在旧街区，刚好带了相机",
+        "周末重新布置了桌面，终于留出一块空白",
+        "最近在用的几款轻量开源应用",
+        "手冲参数记录：浅烘豆的甜感怎么更明显",
+        "通勤路线多绕两公里，风景意外地好",
+        "读完这本书，记下三个想慢慢实践的习惯",
+        "给房间减掉一点颜色之后，反而更放松了",
+        "下班后沿河走了半小时，顺手记下路线",
+        "阳台的新叶冒出来了，今天的光线也很好",
+        "第一次做恰巴塔，外壳比想象中脆",
+        "最近玩到一款节奏很舒服的独立游戏",
+        "一卷过期胶片的意外颜色",
+        "用十分钟把玄关整理清楚了",
+        "轻装露营清单：这次少带了不少东西",
+        "循环播放的三首歌，适合慢慢收尾一天",
+    ]
+    static let threadSummaries = [
+        "把重复的步骤收进快捷指令里，周末再补上使用说明。",
+        "没有刻意找机位，只沿着熟悉的路慢慢走了一圈。",
+        "留下常用的东西，把不常用的收进抽屉，桌面清爽很多。",
+        "偏爱启动快、干扰少的工具，这里整理了自己的使用感受。",
+        "水温略降、注水放慢后，果香更干净，尾韵也柔和不少。",
+        "路过一段安静的绿道，骑行体验比主路轻松很多。",
+        "记下几个能放进日常的小想法，不追求一次全部做到。",
+        "木色和白墙留得多一点，植物就成了刚好的点缀。",
+        "天气转凉后河边很安静，适合把脑子里的事情理一理。",
+        "新叶比上周大了一圈，最近只是规律浇水，没有额外折腾。",
+        "面团发酵时间比预想久，切开后组织倒是很松软。",
+        "玩法简单但很耐玩，适合睡前来一小局。",
+        "颜色偏暖，颗粒也柔和，反而挺喜欢这次的偏差。",
+        "只把钥匙、包和常穿的鞋留下，出门终于不用找东西。",
+        "轻量化不等于少带必需品，这份清单是几次之后留下来的。",
+        "三首歌都不太热闹，适合给一天留个安静的结尾。",
     ]
     static let primaryForumID: Int64 = 3401
     static let primaryThreadID: Int64 = 340_100_001
     static let fixedTime: UInt32 = 1_795_650_000
 
-    static func imageURL(_ name: String) -> String { "https://p34.tieba.invalid/p34/\(name).jpg" }
+    static func imageURL(_ name: String) -> String { "https://demo.tieba.invalid/tiebaarc/\(name).jpg" }
 
     static func forumID(named name: String) -> Int64 {
         Int64(forumNames.firstIndex(of: name) ?? 0) + primaryForumID
@@ -40,36 +75,29 @@ enum P34Scenario {
     static func image(named name: String) -> Data? { images[name] }
 
     private static let images: [String: Data] = {
-        func make(_ size: CGSize, color: UIColor, label: String, number: Int) -> Data {
+        func make(_ size: CGSize, color: UIColor, number: Int) -> Data {
             let format = UIGraphicsImageRendererFormat()
             format.scale = 1
             format.opaque = true
             return UIGraphicsImageRenderer(size: size, format: format).image { renderer in
                 let context = renderer.cgContext
-                color.setFill()
-                context.fill(CGRect(origin: .zero, size: size))
-                UIColor.white.withAlphaComponent(0.18).setFill()
-                for index in 0..<8 {
-                    context.fill(CGRect(x: CGFloat(index) * size.width / 8, y: 0,
-                                        width: size.width / 16, height: size.height))
-                }
-                let inset = min(size.width, size.height) * 0.08
-                UIColor.white.setStroke()
-                context.setLineWidth(12)
-                context.stroke(CGRect(x: inset, y: inset, width: size.width - inset * 2, height: size.height - inset * 2))
-                let attributes: [NSAttributedString.Key: Any] = [
-                    .font: UIFont.boldSystemFont(ofSize: min(size.width, size.height) * 0.07),
-                    .foregroundColor: UIColor.white,
-                ]
-                ("P34 IMAGE \(number)\n\(label)\n\(Int(size.width)) x \(Int(size.height))" as NSString)
-                    .draw(in: CGRect(x: inset * 1.5, y: size.height * 0.35,
-                                     width: size.width - inset * 3, height: size.height * 0.45),
-                          withAttributes: attributes)
+                let colors = [color.cgColor, UIColor(red: 0.96, green: 0.86, blue: 0.68, alpha: 1).cgColor] as CFArray
+                let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1])!
+                context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: size.width, y: size.height), options: [])
+                UIColor.white.withAlphaComponent(0.38).setFill()
+                let radius = min(size.width, size.height) * 0.34
+                let offset = CGFloat(number % 3) * size.width * 0.12
+                context.fillEllipse(in: CGRect(x: size.width * 0.36 + offset * 0.15,
+                                               y: size.height * 0.16,
+                                               width: radius, height: radius))
+                UIColor(red: 0.13, green: 0.25, blue: 0.28, alpha: 0.2).setFill()
+                context.fillEllipse(in: CGRect(x: -size.width * 0.16, y: size.height * 0.58,
+                                               width: size.width * 0.92, height: size.height * 0.6))
             }.pngData() ?? Data()
         }
-        let landscape = make(CGSize(width: 1600, height: 1000), color: .systemTeal, label: "LANDSCAPE", number: 1)
-        let portrait = make(CGSize(width: 1000, height: 1600), color: .systemRed, label: "PORTRAIT", number: 2)
-        let square = make(CGSize(width: 1200, height: 1200), color: .systemIndigo, label: "SQUARE", number: 3)
+        let landscape = make(CGSize(width: 1600, height: 1000), color: UIColor(red: 0.18, green: 0.56, blue: 0.63, alpha: 1), number: 1)
+        let portrait = make(CGSize(width: 1000, height: 1600), color: UIColor(red: 0.76, green: 0.48, blue: 0.31, alpha: 1), number: 2)
+        let square = make(CGSize(width: 1200, height: 1200), color: UIColor(red: 0.39, green: 0.59, blue: 0.48, alpha: 1), number: 3)
         return ["post-1": landscape, "post-2": portrait, "post-3": square,
                 "avatar": square, "forum": landscape]
     }()
@@ -77,10 +105,10 @@ enum P34Scenario {
     static func user(id: Int64 = 340034) -> Tieba_User {
         var value = Tieba_User()
         value.id = id
-        value.name = id == 340034 ? "p34_user" : "p34_member_\(id)"
-        value.nameShow = id == 340034 ? account.name : (id == 340035 ? "百合吧主" : "P34 小吧主")
+        value.name = id == 340034 ? "linjian" : "slowday_\(id)"
+        value.nameShow = id == 340034 ? account.name : (id == 340035 ? "木木" : "清风慢行")
         value.portrait = imageURL("avatar")
-        value.intro = "P34 离线验收账号，个人资料通过真实 protobuf 解码。"
+        value.intro = "记录日常灵感，也分享正在认真喜欢的事。"
         value.concernNum = 128
         value.fansNum = 256
         value.postNum = 42
@@ -132,7 +160,7 @@ enum P34Scenario {
         value.createTime = Int32(fixedTime)
         value.lastTimeInt = Int32(fixedTime)
         value.firstPostID = id + 10_000
-        value.richAbstract = [text("这是可以真实点击的 P34 验收帖子，支持进吧、个人页、图片和返回。")]
+        value.richAbstract = [text(Self.threadSummaries[Int(id % Int64(Self.threadSummaries.count))])]
         if pictures {
             value.media = (1...max(1, min(3, previewImageCount))).map { index in
                 let content = picture(index)
@@ -248,7 +276,7 @@ final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
     private static func response(for request: URLRequest) throws -> Response {
         let path = request.url?.path ?? ""
         let count = nextRequest(path)
-        if request.url?.host == "p34.tieba.invalid" {
+        if request.url?.host == "demo.tieba.invalid" {
             let name = request.url?.deletingPathExtension().lastPathComponent ?? ""
             guard let data = P34Scenario.image(named: name) else { throw unavailable(path) }
             return Response(data: data, contentType: "image/png")
@@ -264,12 +292,13 @@ final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
             recordRequest(path, parameters: ["pn": "\(input?.data.pn ?? 1)"])
             var response = Tieba_PersonalizedResponse()
             if (input?.data.pn ?? 1) <= 2 {
-                let batch = count
-                response.data.threadList = (0..<8).map { index in
-                    let fid = P34Scenario.primaryForumID + Int64(index % 4)
-                    return P34Scenario.thread(id: fid * 100_000 + Int64(batch * 100 + index), forumID: fid,
-                                              title: "第\(batch)批推荐 · \(P34Scenario.forumName(id: fid)) · \(index + 1)",
-                                              pictures: index % 3 == 0, previewImageCount: index == 0 ? 1 : 3)
+                let page = Int(input?.data.pn ?? 1)
+                response.data.threadList = (0..<8).map { offset in
+                    let index = ((page - 1) * 8 + offset) % P34Scenario.threadTitles.count
+                    let fid = P34Scenario.primaryForumID + Int64(index)
+                    return P34Scenario.thread(id: fid * 100_000 + Int64(index + 1), forumID: fid,
+                                              title: P34Scenario.threadTitles[index],
+                                              pictures: index % 3 == 1, previewImageCount: 1)
                 }
             } else { response.data = .init() }
             return try proto(response)
@@ -355,8 +384,8 @@ final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
             response.data.forumInfo.avatar = P34Scenario.imageURL("forum")
             response.data.forumInfo.memberCount = 123_456
             response.data.forumInfo.threadCount = 78_901
-            response.data.forumInfo.slogan = "欢迎来到 P34 离线社区"
-            response.data.forumInfo.content = [P34Scenario.text("这里包含真实解码的简介、统计、吧主小吧团队、等级头衔和吧规。")]
+            response.data.forumInfo.slogan = "欢迎分享你的灵感与日常"
+            response.data.forumInfo.content = [P34Scenario.text("这里是友善交流、分享创作与生活片段的虚构社区。")]
             return try proto(response)
         case "/c/f/forum/getBawuInfo":
             let input = try? Tieba_GetBawuInfo_GetBawuInfoRequest(serializedBytes: payload)
@@ -387,7 +416,7 @@ final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
             response.data.rules = ["尊重他人", "按主题发帖", "保护隐私"].enumerated().map { index, title in
                 var rule = Tieba_ForumRule()
                 rule.title = title
-                rule.content = [P34Scenario.text("第\(index + 1)条：这是 P34 验收吧规正文，可以滚动查看并点击发布吧主。")]
+                rule.content = [P34Scenario.text("第\(index + 1)条：保持友善交流，尊重原创并保护个人隐私。")]
                 return rule
             }
             return try proto(response)
@@ -404,7 +433,7 @@ final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
         case "/c/f/forum/hotThreadList":
             var response = Tieba_HotThreadList_HotThreadListResponse()
             response.data.threadInfo = (0..<6).map { index in
-                P34Scenario.thread(id: 340_100_800 + Int64(index), forumID: 3401, title: "P34 热榜 · 第\(index + 1)帖")
+                P34Scenario.thread(id: 340_100_800 + Int64(index), forumID: 3401, title: P34Scenario.threadTitles[index])
             }
             return try proto(response)
         case "/c/u/feed/replyme", "/c/u/feed/atme", "/c/u/feed/agreeme": return try notifications(path)
@@ -416,9 +445,9 @@ final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
             return try json(["error_code": "0", "forum_list": ["non-gconforum": forums]])
         case "/user/posts":
             let replies: [[String: Any]] = (0..<6).map { index in
-                ["threadId": "\(P34Scenario.primaryThreadID + Int64(index))", "title": "P34 用户回帖 · \(index + 1)",
-                 "postId": "\(P34Scenario.primaryThreadID + 10_000 + Int64(index))", "forumName": "新百合",
-                 "content": "这是通过现有回帖镜像解码的离线回复。", "createTime": Int(P34Scenario.fixedTime)]
+                ["threadId": "\(P34Scenario.primaryThreadID + Int64(index))", "title": P34Scenario.threadTitles[index],
+                 "postId": "\(P34Scenario.primaryThreadID + 10_000 + Int64(index))", "forumName": P34Scenario.forumNames[index],
+                 "content": P34Scenario.threadSummaries[index], "createTime": Int(P34Scenario.fixedTime)]
             }
             return Response(data: try JSONSerialization.data(withJSONObject: replies), contentType: "application/json")
         case "/c/f/pb/picpage":
@@ -477,8 +506,8 @@ final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
         response.data.page.totalCount = good ? 3 : 18
         response.data.threadList = (0..<(good ? 3 : 18)).map { index in
             var thread = P34Scenario.thread(id: fid * 100_000 + (good ? 1000 : 0) + Int64(index + 1), forumID: fid,
-                                            title: "\(good ? "精华" : "最新") · \(name) · 第\(index + 1)帖", pictures: index % 4 == 0,
-                                            previewImageCount: index == 4 ? 1 : 3)
+                                            title: P34Scenario.threadTitles[index % P34Scenario.threadTitles.count],
+                                            pictures: index % 3 == 1, previewImageCount: 1)
             thread.isGood = good ? 1 : 0
             thread.isTop = !good && index == 0 ? 1 : 0
             return thread
@@ -495,7 +524,7 @@ final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
                                                   "r": "\(order)", "lz": onlyAuthor ? "1" : "0",
                                                   "pn": "\(input?.data.pn ?? 0)", "rn": "\(input?.data.rn ?? 0)"])
         let cached = state.withLock { $0.threads[id] }
-        let thread = cached ?? P34Scenario.thread(id: id, forumID: 3401, title: "P34 图片与导航验收帖", pictures: true)
+        let thread = cached ?? P34Scenario.thread(id: id, forumID: 3401, title: "把喜欢的日常认真记下来", pictures: true)
         var response = Tieba_PbPage_PbPageResponse()
         response.data.user = P34Scenario.user()
         response.data.thread = thread
@@ -521,9 +550,9 @@ final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
             post.agree.hasAgree_p = liked ? 1 : 0
             post.agree.agreeNum = counts[index] + (liked ? 1 : 0)
             post.content = [P34Scenario.text(index == 0
-                ? "三张明确不同的验收图片：横图、竖图、方图。可点图、缩放、左右滑动，关闭后返回同一楼层。"
-                : "第\(index + 1)楼\(index == 4 ? "（楼主回复）" : "")：本楼初始 \(counts[index]) 赞，可切换正序、倒序、热门和只看楼主。")]
-            if index == 0 { post.content += (1...3).map(P34Scenario.picture) }
+                ? "最近把一些日常灵感整理成了清单，也想听听大家的做法。"
+                : "第\(index + 1)楼\(index == 4 ? "（楼主回复）" : "")：谢谢分享，我也记下这个小方法。")]
+            if index == 0 { post.content.append(P34Scenario.picture(1)) }
             return post
         }
         // Descending/hot deliberately omit the main post from postList. The real
@@ -551,10 +580,10 @@ final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
               let pid = Int64(form["post_id"] ?? ""), pid > 0,
               form["agree_type"] == "2", form["obj_type"] == "3",
               let operation = Int(form["op_type"] ?? ""), (0...1).contains(operation) else {
-            return try json(["error_code": "400", "error_msg": "P35 离线点赞参数不匹配"])
+            return try json(["error_code": "400", "error_msg": "点赞请求参数无效"])
         }
         guard !ProcessInfo.processInfo.arguments.contains("-p35AgreeFail") else {
-            return try json(["error_code": "1", "error_msg": "P35 离线点赞失败，用于验证回滚"])
+            return try json(["error_code": "1", "error_msg": "暂时无法点赞，请稍后再试"])
         }
         state.withLock {
             let liked = operation == 0
@@ -578,8 +607,8 @@ final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
             post.threadID = UInt64(id)
             post.postID = UInt64(id + 10_000)
             post.isThread = 1
-            post.title = "P34 用户主题帖 · \(index + 1)"
-            post.contentThread = "个人页真实主题列表，可点击进入帖子。"
+            post.title = P34Scenario.threadTitles[index]
+            post.contentThread = P34Scenario.threadSummaries[index]
             post.createTime = P34Scenario.fixedTime
             post.replyNum = 8
             return post
@@ -608,11 +637,11 @@ final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
     private static func notifications(_ path: String) throws -> Response {
         let title = path.hasSuffix("atme") ? "提到了你" : (path.hasSuffix("agreeme") ? "赞了你的帖子" : "回复了你的帖子")
         let messages: [[String: Any]] = (0..<7).map { index in
-            ["title": "P34 通知关联帖子 · \(index + 1)", "content": "\(title)：可点击进入帖子，返回后保留通知列表。",
+            ["title": "社区新回复 · \(index + 1)", "content": "\(title)：有人接着聊了刚才的话题。",
              "quote_content": "欢迎参与社区交流", "thread_id": "\(P34Scenario.primaryThreadID + Int64(index))",
              "post_id": "\(P34Scenario.primaryThreadID + 10_000 + Int64(index))", "time": Int(P34Scenario.fixedTime),
              "fname": "新百合", "unread": 1,
-             "replyer": ["id": "340035", "name": "p34_manager", "name_show": "百合吧主", "portrait": P34Scenario.imageURL("avatar")]]
+             "replyer": ["id": "340035", "name": "mumu", "name_show": "木木", "portrait": P34Scenario.imageURL("avatar")]]
         }
         return try json(["error_code": "0", "reply_list": messages, "at_list": messages,
                          "page": ["current_page": 0, "has_more": 0], "message": ["replyme": 7, "atme": 7, "fans": 0]])
@@ -652,7 +681,7 @@ final class P34ScenarioURLProtocol: URLProtocol, @unchecked Sendable {
 
     private static func unavailable(_ path: String) -> NSError {
         NSError(domain: "P34Scenario", code: 404,
-                userInfo: [NSLocalizedDescriptionKey: "P34 离线场景未提供此请求：\(path)"])
+                userInfo: [NSLocalizedDescriptionKey: "离线演示数据未提供此请求：\(path)"])
     }
 }
 #endif

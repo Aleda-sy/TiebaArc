@@ -1,10 +1,9 @@
 #!/bin/zsh
 # 构建仅包含 adhoc 签名的 ipa（本项目唯一交付构建方式，见 AGENTS.md）
-# 产物: ios/build/TiebaArc-adhoc.ipa
+# 产物: build/TiebaArc-adhoc.ipa
 #
-# 关键事实（本机 Xcode 26.6 / iOS 26.5 SDK 实测）：
-# - xcodebuild 直接用 CODE_SIGN_IDENTITY="-" 报错
-#   "Ad Hoc code signing is not allowed with SDK 'iOS 26.5'"
+# 关键事实：xcodebuild 的 SDK 版本由当前选中的 Xcode 决定，不在此固定版本号。
+# - xcodebuild 禁用内置签名后，再对产物手动 adhoc 签名，避免 SDK 对 adhoc 的限制。
 # - 可行路径：CODE_SIGNING_ALLOWED=NO 构建 → codesign --sign - 手动 adhoc 签名
 # 验收（全部走退出码，不打印即失败）：
 #   Signature=adhoc；TeamIdentifier=not set；无 embedded.mobileprovision；

@@ -12,7 +12,7 @@
 import os
 import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # ios/
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROJECT = os.path.join(ROOT, "TiebaArc.xcodeproj")
 
 IDS = {
@@ -116,7 +116,7 @@ def main():
             rel = os.path.relpath(os.path.join(dirpath, f), ROOT)
             if f.endswith(".swift"):
                 app_sources.append(rel)
-            elif f.endswith((".strings", ".json", ".mp4")):
+            elif f.endswith((".strings", ".json")):
                 # Assets.xcassets 目录整体另行按目录引用，跳过其内部文件
                 if "/Assets.xcassets/" not in rel + "/":
                     resources.append(rel)
@@ -139,12 +139,14 @@ def main():
             if d.endswith(".xcassets"):
                 rel = os.path.relpath(os.path.join(dirpath, d), ROOT)
                 resources.append(rel)
-    for dirpath, _dirs, files in os.walk(os.path.join(ROOT, "Tests")):
+    for dirpath, _dirs, files in os.walk(os.path.join(ROOT, "tests")):
         for f in sorted(files):
             if f.endswith(".swift"):
                 test_sources.append(os.path.relpath(os.path.join(dirpath, f), ROOT))
-            elif f.endswith((".mp4", ".json", ".png", ".jpg")):
+            elif f.endswith((".mp4", ".json", ".png", ".jpg", ".webp")):
                 test_resources.append(os.path.relpath(os.path.join(dirpath, f), ROOT))
+    if not test_sources:
+        raise SystemExit("tests/TiebaArcTests 中没有发现 Swift 单元测试")
     # ThirdParty 成熟库源码（浅克隆官方仓库，IOS_PLAN §ThirdParty 模式）：
     # Kingfisher（图片加载缓存）直接编入主 target；
     # 排除 .git / 文档样例代码（docc 内示例不可独立编译）
