@@ -3,6 +3,7 @@
 ## Current
 
 - Standalone TiebaArc identity (`com.tieba.arc`) with an iOS 17+ SwiftUI app and UIKit navigation shell.
+- 1024px editable icon layers and Light, Dark, and Tinted app icon variants; no Icon Composer document is included.
 - Forum, feed, profile, thread, media, search, sign-in, safety, offline-cache and iPad layouts are implemented in the native client.
 - Release packaging uses ad-hoc signing; CI builds and tests on the GitHub-hosted `xcode-27` runner.
 - Local-only fictional demo scenarios support README screenshots and are compiled only in DEBUG builds.
