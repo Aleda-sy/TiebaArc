@@ -530,14 +530,21 @@ struct ClipBoardLinkDialog: ViewModifier {
     let onOpenThread: (Int64) -> Void
     let onOpenForum: (String) -> Void
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(AppState.self) private var appState
     @State private var offerPaste = false
     @State private var lastOfferedChange: Int?
     @State private var invalidLink = false
+    @GestureState private var isDraggingOffer = false
+    @Bindable private var prefs = AppPreferences.shared
 
     func body(content: Content) -> some View {
         content
-        .task(id: scenePhase) {
-            guard scenePhase == .active else { return }
+        .task(id: "\(String(describing: scenePhase))-\(prefs.clipboardLinkDetectionEnabled)") {
+            guard scenePhase == .active, prefs.clipboardLinkDetectionEnabled else {
+                offerPaste = false
+                return
+            }
             let change = UIPasteboard.general.changeCount
             guard change != lastOfferedChange else { return }
             let found = await ClipBoardLinkDetector.hasProbableLink()
@@ -546,7 +553,7 @@ struct ClipBoardLinkDialog: ViewModifier {
             lastOfferedChange = change
             offerPaste = found
         }
-        .overlay(alignment: .top) {
+        .overlay(alignment: .bottom) {
             if offerPaste {
                 HStack(spacing: 12) {
                     Image(systemName: "link")
@@ -563,18 +570,48 @@ struct ClipBoardLinkDialog: ViewModifier {
                         case .forum(let name): onOpenForum(name)
                         }
                     }
-                    .labelStyle(.titleOnly)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderedProminent)
+                    .tint(.blue)
+                    .accessibilityLabel("粘贴打开")
+                    Text("粘贴打开")
+                        .font(.subheadline.weight(.semibold))
+                        .accessibilityHidden(true)
                     Button { offerPaste = false } label: {
                         Image(systemName: "xmark").frame(width: 32, height: 32)
                     }
                     .tint(.primary)
                     .accessibilityLabel("忽略剪贴板链接")
                 }
+                .foregroundStyle(.primary)
                 .padding(12)
                 .glassSurface(in: RoundedRectangle(cornerRadius: 16))
+                .frame(maxWidth: 480)
                 .padding(.horizontal, 16)
+                .padding(.bottom, horizontalSizeClass == .regular
+                         ? (appState.signInManager.completionToast == nil ? 20 : 84)
+                         : (appState.signInManager.completionToast == nil ? 72 : 136))
                 .accessibilityIdentifier("clipboard.offer")
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 18)
+                        .updating($isDraggingOffer) { _, state, _ in state = true }
+                        .onEnded { value in
+                            let dx = value.translation.width
+                            let dy = value.translation.height
+                            let horizontalDismiss = abs(dx) >= 48 && abs(dx) > abs(dy)
+                            let downwardDismiss = dy >= 40 && dy > abs(dx)
+                            if horizontalDismiss || downwardDismiss {
+                                offerPaste = false
+                            }
+                        }
+                )
             }
+        }
+        .task(id: "\(offerPaste)-\(isDraggingOffer)") {
+            guard offerPaste, !isDraggingOffer else { return }
+            do { try await Task.sleep(for: .seconds(8)) } catch { return }
+            guard !Task.isCancelled else { return }
+            offerPaste = false
         }
         .alert("未识别到贴吧链接或帖号", isPresented: $invalidLink) { Button("好", role: .cancel) {} }
     }

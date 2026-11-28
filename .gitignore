@@ -4,6 +4,7 @@
 .codex/
 .claude/
 AGENTS.local.md
+AGENTS.md
 build/
 DerivedData/
 *.ipa

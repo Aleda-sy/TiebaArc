@@ -182,7 +182,59 @@ enum AuthorResolver {
         if result.nameShow.isEmpty { result.nameShow = known.nameShow }
         if result.portrait.isEmpty { result.portrait = known.portrait }
         if result.ipAddress.isEmpty { result.ipAddress = known.ipAddress }
+        if result.levelID == 0 { result.levelID = known.levelID }
+        if result.levelName.isEmpty { result.levelName = known.levelName }
+        if result.isBawu == 0 { result.isBawu = known.isBawu }
+        if result.bawuType.isEmpty { result.bawuType = known.bawuType }
+        if result.isManager == 0 { result.isManager = known.isManager }
         return result
+    }
+}
+
+enum ThreadLinkResolver {
+    enum Destination: Hashable {
+        case tieba(TiebaLinkParser.Destination)
+        case external(URL)
+    }
+    struct Resolved: Equatable {
+        let displayText: String
+        let destination: Destination
+    }
+
+    static func resolve(_ raw: String, visibleText: String? = nil) -> Resolved? {
+        let source = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !source.isEmpty else { return nil }
+        let url = unwrap(source)
+        let shown = visibleText?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let display = (shown?.isEmpty == false && shown != "网页链接") ? shown! : url.absoluteString
+        if let route = TiebaLinkParser.parse(url: url) {
+            return Resolved(displayText: display, destination: .tieba(route))
+        }
+        guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return nil }
+        return Resolved(displayText: display, destination: .external(url))
+    }
+
+    static func firstURL(in text: String) -> Resolved? {
+        guard let range = text.range(of: #"https?://[^\s<>]+"#, options: .regularExpression) else { return nil }
+        let candidate = String(text[range]).trimmingCharacters(in: CharacterSet(charactersIn: ".,，。)]}）"))
+        return resolve(candidate)
+    }
+
+    private static func unwrap(_ value: String) -> URL {
+        guard let url = URL(string: value), let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.host?.lowercased().hasSuffix("tieba.baidu.com") == true,
+              components.path.contains("checkurl"),
+              let target = components.queryItems?.first(where: { $0.name == "url" })?.value,
+              let unwrapped = URL(string: target), ["http", "https"].contains(unwrapped.scheme?.lowercased() ?? "") else {
+            return URL(string: value) ?? URL(fileURLWithPath: "/")
+        }
+        return unwrapped
+    }
+}
+
+enum ThreadDeletePermission {
+    static func canDeleteTopic(currentUser: Tieba_User, isAuthor: Bool) -> Bool {
+        isAuthor || currentUser.isBawu != 0 || currentUser.isManager != 0 || !currentUser.bawuType.isEmpty
     }
 }
 

@@ -4,11 +4,34 @@ import PhotosUI
 import AVKit
 import ImageIO
 
+private struct ThreadFontScaleKey: EnvironmentKey { static let defaultValue = 1.0 }
+private extension EnvironmentValues {
+    var threadFontScale: Double {
+        get { self[ThreadFontScaleKey.self] }
+        set { self[ThreadFontScaleKey.self] = newValue }
+    }
+}
+
+enum ThreadImageLayout {
+    static func compactSingleWidth(containerWidth: CGFloat) -> CGFloat {
+        min(containerWidth * 0.66, 460)
+    }
+
+    static func compactGridWidth(containerWidth: CGFloat, columnCount: Int) -> CGFloat {
+        let columns = max(columnCount, 1)
+        let preferredWidth = CGFloat(columns) * 150 + CGFloat(columns - 1) * 6
+        return min(containerWidth, preferredWidth)
+    }
+}
+
 /// PbContent 富文本渲染（对应 Android PbContentRender 的 iOS 版）：
 /// type 0/9/27/35/40=文字、1=链接、2=表情、3/20=图片、4=@用户、5=视频、10=语音
 @MainActor
 struct PbContentView: View {
     @Bindable private var preferences = AppPreferences.shared
+    @Environment(\.openTiebaRoute) private var openRoute
+    @Environment(\.threadFontScale) private var threadFontScale
+    @State private var safariURL: URL?
     let contents: [Tieba_PbContent]
     var fontSize: Font = .body
     /// 沉浸阅读：不渲染图片/视频段
@@ -21,9 +44,15 @@ struct PbContentView: View {
     var videoFallback: TiebaVideoDescriptor? = nil
 
     private enum Item {
+        struct ImageValue {
+            let url: URL?
+            let aspect: CGFloat
+            let index: Int?
+        }
         case text(String)
-        case image(url: URL?, aspect: CGFloat, index: Int?)
-        case link(String)
+        case image(ImageValue)
+        case imageGroup([ImageValue])
+        case link(String, String?)
         case video(TiebaVideoDescriptor)
         case voice(Int32)
     }
@@ -44,7 +73,7 @@ struct PbContentView: View {
                 textBuffer += c.text
             case 1:
                 flush()
-                result.append(.link(c.text.isEmpty ? c.link : c.text))
+                result.append(.link(c.link.isEmpty ? c.text : c.link, c.text.isEmpty ? nil : c.text))
             case 2:
                 // Android：registerEmoticon(text, c) 后渲染 `#(c)`（text=id, c=名字）
                 EmoticonManager.shared.register(id: c.text, name: c.c)
@@ -59,7 +88,7 @@ struct PbContentView: View {
                     photos.append(PicViewItem(id: tiebaPicId(from: origin.absoluteString),
                                               url: display.absoluteString, originUrl: origin.absoluteString))
                 }
-                result.append(.image(url: display, aspect: Self.aspect(c), index: index))
+                result.append(.image(.init(url: display, aspect: Self.aspect(c), index: index)))
             case 4:
                 textBuffer += "@\(c.text) "
             case 5:
@@ -74,7 +103,19 @@ struct PbContentView: View {
             }
         }
         flush()
-        return (result, photos)
+        guard preferences.postImageStyle == .compactGrid else { return (result, photos) }
+        var compact: [Item] = []
+        var index = 0
+        while index < result.count {
+            guard case .image = result[index] else { compact.append(result[index]); index += 1; continue }
+            var group: [Item.ImageValue] = []
+            while index < result.count, case .image(let value) = result[index] {
+                group.append(value)
+                index += 1
+            }
+            compact.append(group.count > 1 ? .imageGroup(group) : .image(group[0]))
+        }
+        return (compact, photos)
     }
 
     var body: some View {
@@ -83,20 +124,55 @@ struct PbContentView: View {
             ForEach(Array(rendered.items.enumerated()), id: \.offset) { _, item in
                 switch item {
                 case .text(let t):
-                    EmoticonText(text: t, font: fontSize, pointSize: fontSizePointSize,
-                                 color: .primary, parseHTML: false)
-                case .image(let url, let aspect, let index):
-                    imageItem(url: url, aspect: aspect, ordinal: index, photos: rendered.photos)
-                case .link(let text):
-                    EmoticonText(text: text, font: fontSize, pointSize: fontSizePointSize,
-                                 color: .accentColor, parseHTML: false)
+                    if let destination = ThreadLinkResolver.firstURL(in: t) {
+                        Button { openLink(destination) } label: {
+                            EmoticonText(text: t, font: scaledFont, pointSize: fontSizePointSize,
+                                         color: .primary, parseHTML: false)
+                        }.buttonStyle(.plain)
+                    } else {
+                        EmoticonText(text: t, font: scaledFont, pointSize: fontSizePointSize,
+                                     color: .primary, parseHTML: false)
+                    }
+                case .image(let image):
+                    imageItem(url: image.url, aspect: image.aspect, ordinal: image.index,
+                              photos: rendered.photos,
+                              compact: preferences.postImageStyle.usesCompactPresentation)
+                case .imageGroup(let images):
+                    let columnCount = images.count >= 3 ? 3 : 2
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6),
+                                             count: columnCount), spacing: 6) {
+                        ForEach(Array(images.enumerated()), id: \.offset) { _, image in
+                            imageItem(url: image.url, aspect: 1, ordinal: image.index,
+                                      photos: rendered.photos, compact: true, squareCrop: true)
+                        }
+                    }
+                    .containerRelativeFrame(.horizontal) { width, _ in
+                        ThreadImageLayout.compactGridWidth(containerWidth: width, columnCount: columnCount)
+                    }
+                case .link(let raw, let visibleText):
+                    if let destination = ThreadLinkResolver.resolve(raw, visibleText: visibleText) {
+                        Button { openLink(destination) } label: {
+                            EmoticonText(text: destination.displayText, font: scaledFont,
+                                         pointSize: fontSizePointSize, color: .accentColor, parseHTML: false)
+                        }.buttonStyle(.plain)
+                    }
                 case .video(let video):
                     NativeVideoCard(video: video)
                 case .voice(let sec):
                     Label("语音 \(sec)″", systemImage: "waveform")
-                        .font(fontSize).foregroundStyle(.secondary)
+                        .font(scaledFont).foregroundStyle(.secondary)
                 }
             }
+        }
+        .sheet(isPresented: Binding(get: { safariURL != nil }, set: { if !$0 { safariURL = nil } })) {
+            if let safariURL { ExternalSafariSheet(url: safariURL).ignoresSafeArea() }
+        }
+    }
+
+    private func openLink(_ resolved: ThreadLinkResolver.Resolved) {
+        switch resolved.destination {
+        case .tieba(let destination): openRoute(destination.route)
+        case .external(let url): safariURL = url
         }
     }
 
@@ -125,10 +201,22 @@ struct PbContentView: View {
     /// 单张图片：有点击回调且 URL 有效时仅在图片自身热区挂手势
     /// （URL 为 nil 的占位块不可进查看器，避免打开空列表显示「无图片」）
     @ViewBuilder
-    private func imageItem(url: URL?, aspect: CGFloat, ordinal: Int?, photos: [PicViewItem]) -> some View {
-        let img = RemoteImage(url: url, contentMode: .fit, allowsRetry: onImageTap == nil)
-            .frame(maxWidth: .infinity)
-            .aspectRatio(aspect, contentMode: .fit)
+    private func imageItem(url: URL?, aspect: CGFloat, ordinal: Int?, photos: [PicViewItem],
+                           compact: Bool = false, squareCrop: Bool = false) -> some View {
+        let image = RemoteImage(url: url, contentMode: squareCrop ? .fill : .fit,
+                                allowsRetry: onImageTap == nil)
+            // Establish the source ratio before applying adaptive width constraints.
+            .aspectRatio(squareCrop ? 1 : aspect, contentMode: .fit)
+        let img = Group {
+            if compact && !squareCrop {
+                image.containerRelativeFrame(.horizontal) { width, _ in
+                    ThreadImageLayout.compactSingleWidth(containerWidth: width)
+                }
+            } else {
+                image.frame(maxWidth: .infinity)
+            }
+        }
+            .frame(maxHeight: squareCrop ? 150 : nil)
             .clipShape(RoundedRectangle(cornerRadius: 12))
         if let onImageTap, let ordinal, url != nil {
             Button { onImageTap(photos, ordinal) } label: {
@@ -154,15 +242,19 @@ struct PbContentView: View {
 
     /// SwiftUI Font → 近似点值（EmoticonText 行内图缩放用）
     var fontSizePointSize: CGFloat {
-        if fontSize == .caption2 || fontSize == .caption { return 12 }
-        if fontSize == .footnote { return 13 }
-        if fontSize == .subheadline { return 15 }
-        if fontSize == .callout { return 16 }
-        if fontSize == .title3 || fontSize == .headline { return 20 }
-        if fontSize == .title2 { return 22 }
-        if fontSize == .title { return 28 }
-        return 17 // .body 及其他
+        let base: CGFloat
+        if fontSize == .caption2 || fontSize == .caption { base = 12 }
+        else if fontSize == .footnote { base = 13 }
+        else if fontSize == .subheadline { base = 15 }
+        else if fontSize == .callout { base = 16 }
+        else if fontSize == .title3 || fontSize == .headline { base = 20 }
+        else if fontSize == .title2 { base = 22 }
+        else if fontSize == .title { base = 28 }
+        else { base = 17 }
+        return base * threadFontScale
     }
+
+    private var scaledFont: Font { .system(size: fontSizePointSize) }
 }
 
 // MARK: - 帖子详情页
@@ -241,6 +333,8 @@ struct ThreadPage: View {
     @State private var knownFloors: [UInt64: UInt32] = [:]
     @State private var resolvedTitle = ""
     @State private var threadAuthorID: Int64 = 0
+    @State private var responseUser = Tieba_User()
+    @State private var temporaryFontScale: Double?
     @State private var forumName = ""
     @State private var forumAvatar = ""
     @State private var isLoading = false
@@ -284,6 +378,7 @@ struct ThreadPage: View {
 
     var body: some View {
         ZStack { content }
+            .environment(\.threadFontScale, temporaryFontScale ?? prefs.fontScale)
             .background(Color(.systemBackground))
             .navigationTitle(horizontalSizeClass == .regular ? "" : forumDisplayName(displayForumName, fallback: "帖子"))
             .navigationBarTitleDisplayMode(.inline)
@@ -320,7 +415,19 @@ struct ThreadPage: View {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     // 回帖入口在底部回复栏（Android BottomBar 对齐）
                     Menu {
-                        replyFilterMenu
+                        Menu("筛选与排序") { replyFilterMenu }
+                        Menu("字号") {
+                            Picker("当前帖子字号", selection: $temporaryFontScale) {
+                                Text("跟随全局").tag(nil as Double?)
+                                ForEach(FontScaleOption.scales, id: \.self) { scale in
+                                    Text(FontScaleOption.label(for: scale)).tag(Optional(scale))
+                                }
+                            }
+                            Button("设为全局默认") {
+                                prefs.fontScale = temporaryFontScale ?? prefs.fontScale
+                                temporaryFontScale = nil
+                            }
+                        }
                         Button {
                             immersive.toggle()
                         } label: {
@@ -353,10 +460,12 @@ struct ThreadPage: View {
                             } label: {
                                 Label("举报主题贴", systemImage: "exclamationmark.bubble")
                             }
-                            Button(role: .destructive) {
-                                Task { await deleteThread() }
-                            } label: {
-                                Label("删除主题贴", systemImage: "trash")
+                            if canDeleteTopic {
+                                Button(role: .destructive) {
+                                    Task { await deleteThread() }
+                                } label: {
+                                    Label("删除主题贴", systemImage: "trash")
+                                }
                             }
                         }
                     } label: {
@@ -408,6 +517,7 @@ struct ThreadPage: View {
                     }
                 }
             }
+            .onDisappear { temporaryFontScale = nil }
             .toast($toast)
             .background(Color(.systemBackground).ignoresSafeArea())
             .task {
@@ -424,6 +534,13 @@ struct ThreadPage: View {
     private var showsReplyControls: Bool {
         !immersive && !prefs.safeMode
     }
+
+    private var canDeleteTopic: Bool {
+        ThreadDeletePermission.canDeleteTopic(currentUser: responseUser,
+                                              isAuthor: isMyPost(posts.first(where: { $0.floor == 1 }) ?? posts.first ?? Tieba_Post()))
+    }
+
+    private var activeFontScale: CGFloat { CGFloat(temporaryFontScale ?? prefs.fontScale) }
 
     private var authorFilterBinding: Binding<Bool> {
         Binding(get: { filter.onlyAuthor }, set: { value in
@@ -689,8 +806,9 @@ struct ThreadPage: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         if !displayTitle.isEmpty {
-                            EmoticonText(text: displayTitle, font: .title2.weight(.bold),
-                                         pointSize: 22, parseHTML: false)
+                            EmoticonText(text: displayTitle,
+                                         font: .system(size: 22 * activeFontScale, weight: .bold),
+                                         pointSize: 22 * activeFontScale, parseHTML: false)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.horizontal, 16)
                                 .padding(.top, 20)
@@ -892,6 +1010,7 @@ struct ThreadPage: View {
                                              knownFloors: knownFloors,
                                              retainingFirstFloor: retainedFirstFloor)
             posts.resolveAuthors(AuthorResolver.map(data.userList + [data.thread.author]))
+            responseUser = data.user
             rememberFloors(in: posts)
             loadedFilter = requestedFilter
             if !isFilterChange {
@@ -991,47 +1110,40 @@ struct ThreadPage: View {
     @ViewBuilder
     private func postCard(_ post: Tieba_Post, floor: Int) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            // 作者行
             HStack(spacing: 8) {
                 TiebaRouteLink(value: AppRoute.user(uid: post.authorID != 0 ? post.authorID : post.author.id)) {
-                    AvatarView(url: post.authorAvatarURL, size: 38)
+                    AvatarView(url: post.authorAvatarURL, size: 36)
                 }
                 .buttonStyle(.plain)
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Text(post.displayAuthorName)
-                            .font(.subheadline.weight(.semibold))
-                        if floor == 1 || (threadAuthorID != 0 && post.author.id == threadAuthorID) {
-                            Text("楼主").font(.caption2.weight(.medium))
-                                .foregroundStyle(Color.accentColor)
-                                .padding(.horizontal, 5).padding(.vertical, 2)
-                                .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 6))
-                        }
+                HStack(spacing: 6) {
+                    Text(post.displayAuthorName)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    if floor == 1 || (threadAuthorID != 0 && post.author.id == threadAuthorID) {
+                        Text("楼主").font(.caption2.weight(.medium))
+                            .foregroundStyle(Color.accentColor)
+                            .padding(.horizontal, 5).padding(.vertical, 2)
+                            .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 6))
                     }
-                    HStack(spacing: 6) {
-                        if post.time > 0 {
-                            Text(formattedTime(fromUnixSeconds: Int64(post.time)))
-                        }
-                        if !post.author.ipAddress.isEmpty {
-                            Text("IP \(post.author.ipAddress)")
-                        }
+                    if post.author.levelID > 0 {
+                        let levelName = post.author.levelName.trimmingCharacters(in: .whitespacesAndNewlines)
+                        Text(levelName.isEmpty ? "Lv.\(post.author.levelID)" : "Lv.\(post.author.levelID) \(levelName)")
+                            .font(.caption2.weight(.medium))
+                            .lineLimit(1).truncationMode(.tail)
+                            .foregroundStyle(ThreadLevelBadgeStyle.foreground(for: Int(post.author.levelID)))
+                            .padding(.horizontal, 6).padding(.vertical, 3)
+                            .background(ThreadLevelBadgeStyle.background(for: Int(post.author.levelID)), in: Capsule())
+                            .accessibilityLabel(post.author.levelName.isEmpty ? "贴吧等级 \(post.author.levelID)级" : post.author.levelName)
                     }
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
                 }
-                Spacer()
-                Text(floor > 0 ? "\(floor)楼" : "回复")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                Menu {
-                    floorMenuItems(post, floor: floor)
-                } label: {
-                    Image(systemName: "ellipsis").font(.caption)
-                        .frame(width: 44, height: 36)
-                        .contentShape(Rectangle())
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if floor > 1 {
+                    LikeButton(threadId: threadID, postId: Int64(bitPattern: post.id),
+                               isLiked: post.agree.hasAgree_p == 1, count: post.agree.agreeNum,
+                               floating: true)
+                        .font(.subheadline)
                 }
-                .foregroundStyle(.secondary)
-                .accessibilityLabel(floor > 0 ? "\(floor)楼更多操作" : "回复更多操作")
             }
             if floor == 1, !immersive, let topicVideo,
                !TiebaVideoDescriptor.hasInlineVideo(in: post.content, fallback: topicVideo) {
@@ -1060,7 +1172,8 @@ struct ThreadPage: View {
                             } else {
                             TiebaRouteLink(value: floorRoute(post, floor: floor)) {
                                 EmoticonText(text: sub.content.previewText,
-                                             font: .footnote, pointSize: 13,
+                                             font: .system(size: 13 * activeFontScale),
+                                             pointSize: 13 * activeFontScale,
                                              color: .primary, lineLimit: 2,
                                              prefix: "\(sub.displayAuthorName)：", parseHTML: false)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1081,27 +1194,29 @@ struct ThreadPage: View {
                     .background(Color(.tertiarySystemFill),
                                 in: RoundedRectangle(cornerRadius: 12))
                 }
-                HStack(spacing: 16) {
-                    LikeButton(threadId: threadID, postId: Int64(bitPattern: post.id),
-                               isLiked: post.agree.hasAgree_p == 1,
-                               count: post.agree.agreeNum)
-                    if post.subPostNumber > 0 {
-                        TiebaRouteLink(value: floorRoute(post, floor: floor)) {
-                            Label("\(post.subPostNumber) 条回复", systemImage: "bubble.right")
-                                .font(.caption)
-                        }
-                    } else {
-                        TiebaRouteLink(value: floorRoute(post, floor: floor)) {
-                            Label("回复", systemImage: "bubble.right")
-                                .font(.caption)
-                        }
-                    }
-                    Spacer()
-                }
-                .foregroundStyle(.secondary)
             }
+            HStack(spacing: 8) {
+                Text(floor > 0 ? "\(floor)楼" : "回复")
+                if post.time > 0 { Text(formattedTime(fromUnixSeconds: Int64(post.time))) }
+                if !post.author.ipAddress.isEmpty { Text("IP \(post.author.ipAddress)") }
+                Spacer(minLength: 8)
+                Menu {
+                    floorMenuItems(post, floor: floor)
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .frame(width: 40, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(floor > 0 ? "\(floor)楼更多操作" : "回复更多操作")
+            }
+            .font(.caption2)
+            .foregroundStyle(.secondary)
         }
         .padding(16)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if floor > 1 { openRoute(floorRoute(post, floor: floor)) }
+        }
         // 楼层长按菜单（对齐 Android LongClickMenu：复制/回复/收藏到此楼/举报/删除）
         .contextMenu { floorMenuItems(post, floor: floor) }
     }
@@ -1157,6 +1272,21 @@ struct ThreadPage: View {
 
 // MARK: - 楼中楼详情页
 
+struct FloorDetailReplyTarget: Identifiable, Hashable {
+    var id: String { "\(postId)-\(subPostId)-\(hint)" }
+    let postId: Int64
+    let subPostId: Int64
+    let hint: String
+
+    static func host(postId: Int64, authorName: String) -> Self {
+        Self(postId: postId, subPostId: 0, hint: "回复 @\(authorName)")
+    }
+
+    static func subPost(postId: Int64, subPostId: Int64, authorName: String) -> Self {
+        Self(postId: postId, subPostId: subPostId, hint: "回复 @\(authorName)")
+    }
+}
+
 /// 楼中楼（对应 Android `SubPostsPage`）：V22 通道 `/c/f/pb/floor`
 @MainActor
 struct FloorDetailPage: View {
@@ -1175,7 +1305,7 @@ struct FloorDetailPage: View {
     @State private var isLoadingMore = false
     @State private var requestGeneration = RequestGeneration()
     @State private var paginationFailed = false
-    @State private var replyTarget: ReplyTarget?
+    @State private var replyTarget: FloorDetailReplyTarget?
     @State private var showSubReport = false
     @State private var subReportURL: URL?
     /// 楼中楼图片查看器（对齐 Android 楼中楼看图）
@@ -1184,14 +1314,6 @@ struct FloorDetailPage: View {
     @Environment(AppState.self) private var appState
     @ObservedObject private var blocker = BlockManager.shared
     @Bindable private var prefs = AppPreferences.shared
-
-    /// 楼中楼回复目标
-    struct ReplyTarget: Identifiable, Hashable {
-        var id: String { "\(postId)-\(subPostId)-\(hint)" }
-        let postId: Int64
-        let subPostId: Int64
-        let hint: String
-    }
 
     var body: some View {
         ZStack {
@@ -1217,8 +1339,12 @@ struct FloorDetailPage: View {
                             case .visible:
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack(spacing: 8) {
-                                    AvatarView(url: hostPost.authorAvatarURL, size: 28)
-                                    Text(hostPost.displayAuthorName).font(.footnote.weight(.medium))
+                                    TiebaRouteLink(value: AppRoute.user(uid: hostPost.authorID != 0
+                                                                       ? hostPost.authorID : hostPost.author.id)) {
+                                        AvatarView(url: hostPost.authorAvatarURL, size: 28)
+                                    }
+                                    .buttonStyle(.plain)
+                                    Text(hostPost.displayAuthorName).font(.body.weight(.medium))
                                     Spacer()
                                     Text("\(hostPost.floor)楼").font(.caption2).foregroundStyle(.secondary)
                                     Menu {
@@ -1232,15 +1358,26 @@ struct FloorDetailPage: View {
                                     .foregroundStyle(.secondary)
                                     .accessibilityLabel("原帖更多操作")
                                 }
-                                PbContentView(contents: hostPost.content, fontSize: .footnote,
+                                PbContentView(contents: hostPost.content, fontSize: .body,
                                               onImageTap: { items, index in
                                                   photoTransition.begin(at: PhotoSourceID(postID: hostPost.id, index: index))
                                                   openPhoto(items, index)
                                               }, photoPostID: hostPost.id,
                                               photoTransition: photoTransition)
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.vertical, 4)
                             .adaptiveReadingWidth()
+                            .background {
+                                Button {
+                                    replyTarget = .host(postId: postId,
+                                                        authorName: hostPost.displayAuthorName)
+                                } label: {
+                                    Color.clear.contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityHidden(true)
+                            }
                             }
                         }
                     }
@@ -1249,11 +1386,6 @@ struct FloorDetailPage: View {
                             switch blocker.visibility(for: sub, hideBlocked: prefs.hideBlockedContent) {
                             case .visible:
                             subPostRow(sub)
-                                .onTapGesture {
-                                    guard appState.isLoggedIn else { return }
-                                    replyTarget = ReplyTarget(postId: postId, subPostId: Int64(bitPattern: sub.id),
-                                                              hint: sub.displayAuthorName)
-                                }
                             case .blocked: BlockedContentRow()
                             case .hidden: EmptyView()
                             }
@@ -1276,13 +1408,14 @@ struct FloorDetailPage: View {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
                             guard appState.isLoggedIn else { return }
-                            replyTarget = ReplyTarget(postId: postId, subPostId: 0,
-                                                      hint: hostPost?.displayAuthorName ?? "")
+                            replyTarget = .host(postId: postId,
+                                                authorName: hostPost?.displayAuthorName ?? "")
                         } label: {
                             Image(systemName: "square.and.pencil")
                                 .foregroundStyle(.primary)
                         }
                         .tint(.primary)
+                        .accessibilityLabel("回复本楼")
                     }
                 }
                 .sheet(item: $replyTarget) { target in
@@ -1319,7 +1452,10 @@ struct FloorDetailPage: View {
     private func subPostRow(_ sub: Tieba_SubPostList) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                AvatarView(url: sub.authorAvatarURL, size: 34)
+                TiebaRouteLink(value: AppRoute.user(uid: sub.authorID != 0 ? sub.authorID : sub.author.id)) {
+                    AvatarView(url: sub.authorAvatarURL, size: 34)
+                }
+                .buttonStyle(.plain)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(sub.displayAuthorName).font(.subheadline.weight(.semibold))
                         .foregroundStyle(Color.accentColor)
@@ -1350,8 +1486,20 @@ struct FloorDetailPage: View {
                            count: sub.agree.agreeNum)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 8)
         .adaptiveReadingWidth()
+        .background {
+            Button {
+                replyTarget = .subPost(postId: postId,
+                                       subPostId: Int64(bitPattern: sub.id),
+                                       authorName: sub.displayAuthorName)
+            } label: {
+                Color.clear.contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHidden(true)
+        }
         // 楼中楼长按菜单（对齐 Android SubPostItem LongClickMenu：复制/回复/举报/删除）
         .contextMenu { subPostMenuItems(sub) }
     }
@@ -1364,8 +1512,7 @@ struct FloorDetailPage: View {
             Label("复制内容", systemImage: "doc.on.doc")
         }
         Button {
-            replyTarget = ReplyTarget(postId: postId, subPostId: 0,
-                                      hint: "回复 @\(post.displayAuthorName)")
+            replyTarget = .host(postId: postId, authorName: post.displayAuthorName)
         } label: {
             Label("回复", systemImage: "arrowshape.turn.up.left")
         }
@@ -1384,8 +1531,9 @@ struct FloorDetailPage: View {
             Label("复制内容", systemImage: "doc.on.doc")
         }
         Button {
-            replyTarget = ReplyTarget(postId: postId, subPostId: Int64(bitPattern: sub.id),
-                                      hint: "回复 @\(sub.displayAuthorName)")
+            replyTarget = .subPost(postId: postId,
+                                   subPostId: Int64(bitPattern: sub.id),
+                                   authorName: sub.displayAuthorName)
         } label: {
             Label("回复", systemImage: "arrowshape.turn.up.left")
         }
@@ -1549,7 +1697,7 @@ struct ReplySheet: View {
                     } header: {
                         Text(quoteHint.isEmpty
                              ? (threadId == 0 ? "发新主题贴" : "回复")
-                             : "回复 \(quoteHint)")
+                             : quoteHint)
                     } footer: {
                         if !prefs.littleTail.isEmpty {
                             Text("将附加小尾巴：\(prefs.littleTail)")
@@ -1606,7 +1754,7 @@ struct ReplySheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("取消") {
+                    Button("取消", systemImage: "xmark") {
                         draftSaveTask?.cancel()
                         DraftStore.save(draftKey, text)
                         dismiss()
@@ -1771,7 +1919,16 @@ private struct ThreadReplySurface: ViewModifier {
 
     func body(content: Content) -> some View {
         if #available(iOS 26, *) {
-            content.glassEffect(.regular.interactive(), in: .capsule)
+            if reduceTransparency {
+                content
+                    .background(Capsule().fill(Color(.systemBackground)))
+                    .overlay {
+                        Capsule().strokeBorder(.primary.opacity(0.22), lineWidth: 0.5)
+                            .allowsHitTesting(false)
+                    }
+            } else {
+                content.glassEffect(.regular.interactive(), in: .capsule)
+            }
         } else {
             content
             .background {
@@ -1824,10 +1981,10 @@ struct LikeButton: View {
                 Image(systemName: liked ? "hand.thumbsup.fill" : "hand.thumbsup")
                 Text(shortNum(num)).monospacedDigit()
             }
-                .font(toolbar ? .body : .caption)
+                .font(toolbar || floating ? .subheadline : .caption)
                 .foregroundStyle(liked ? Color.accentColor : (toolbar ? .primary : .secondary))
                 .contentTransition(.numericText())
-                .frame(minWidth: toolbar ? 60 : (floating ? 44 : nil),
+                .frame(minWidth: toolbar ? 60 : (floating ? 58 : nil),
                        minHeight: toolbar || floating ? 44 : nil)
                 .contentShape(Rectangle())
         }

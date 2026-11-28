@@ -13,12 +13,12 @@ final class AppPreferences {
 
     private static func defaultStore() -> UserDefaults {
         #if DEBUG
-        if P34ScenarioURLProtocol.enabled {
-            // Offline UI acceptance must never change a real account's preferences.
-            let name = "com.tieba.arc.offline-acceptance"
+        if DebugOfflineURLProtocol.enabled {
+            let name = "com.tieba.arc.p41-offline-preferences"
             let defaults = UserDefaults(suiteName: name)!
             defaults.removePersistentDomain(forName: name)
-            defaults.register(defaults: ["safeMode": false])
+            defaults.register(defaults: ["safeMode": false, "appearance_mode": "dark",
+                "post_image_style": "compactGrid", "onboarding.completed": !ProcessInfo.processInfo.arguments.contains("-p41Onboarding")])
             return defaults
         }
         #endif
@@ -61,8 +61,37 @@ final class AppPreferences {
 
     // MARK: - 外观/阅读
     var fontScale: Double { didSet { d.set(fontScale, forKey: "fontScale") } }
+    var hasCompletedOnboarding: Bool { didSet { d.set(hasCompletedOnboarding, forKey: "onboarding.completed") } }
+    var postImageStyle: PostImageStyle { didSet { d.set(postImageStyle.rawValue, forKey: "post_image_style") } }
+    var regularLandscapeColumns: Int {
+        didSet {
+            let clamped = FeedGridMetrics.clampColumns(regularLandscapeColumns)
+            if regularLandscapeColumns != clamped { regularLandscapeColumns = clamped; return }
+            d.set(clamped, forKey: "regular_landscape_columns")
+        }
+    }
+    var regularPortraitColumns: Int {
+        didSet {
+            let clamped = FeedGridMetrics.clampColumns(regularPortraitColumns)
+            if regularPortraitColumns != clamped { regularPortraitColumns = clamped; return }
+            d.set(clamped, forKey: "regular_portrait_columns")
+        }
+    }
+    var clipboardLinkDetectionEnabled: Bool { didSet { d.set(clipboardLinkDetectionEnabled, forKey: "clipboard_link_detection_enabled") } }
     var hideMedia: Bool { didSet { d.set(hideMedia, forKey: "hideMedia") } }
     var imageDarkenWhenNightMode: Bool { didSet { d.set(imageDarkenWhenNightMode, forKey: "imageDarkenWhenNightMode") } }
+
+    func regularColumns(for orientation: WideLayoutOrientation) -> Int {
+        orientation == .landscape ? regularLandscapeColumns : regularPortraitColumns
+    }
+
+    func setRegularColumns(_ count: Int, for orientation: WideLayoutOrientation) {
+        let clamped = FeedGridMetrics.clampColumns(count)
+        switch orientation {
+        case .landscape: regularLandscapeColumns = clamped
+        case .portrait: regularPortraitColumns = clamped
+        }
+    }
 
     // MARK: - 行为
     var safeMode: Bool { didSet { d.set(safeMode, forKey: "safeMode") } }
@@ -136,6 +165,11 @@ final class AppPreferences {
         theme = (AppTheme(rawValue: d.string(forKey: "theme") ?? "") ?? .tieba).rawValue
         customPrimaryColor = d.string(forKey: "custom_primary_color") ?? ""
         fontScale = d.object(forKey: "fontScale") as? Double ?? 1.0
+        hasCompletedOnboarding = d.bool(forKey: "onboarding.completed")
+        postImageStyle = PostImageStyle(rawValue: d.string(forKey: "post_image_style") ?? "") ?? .fullWidth
+        regularLandscapeColumns = FeedGridMetrics.clampColumns(d.object(forKey: "regular_landscape_columns") as? Int ?? 3)
+        regularPortraitColumns = FeedGridMetrics.clampColumns(d.object(forKey: "regular_portrait_columns") as? Int ?? 1)
+        clipboardLinkDetectionEnabled = d.object(forKey: "clipboard_link_detection_enabled") as? Bool ?? true
         hideMedia = d.object(forKey: "hideMedia") as? Bool ?? false
         imageDarkenWhenNightMode = d.object(forKey: "imageDarkenWhenNightMode") as? Bool ?? false
         safeMode = d.object(forKey: "safeMode") as? Bool ?? false
@@ -227,15 +261,42 @@ enum AppTheme: String, CaseIterable, Identifiable {
 
 /// 字体档位（对应 Android `AppFontSizeActivity` 的 6 档）
 enum FontScaleOption {
-    static let scales: [Double] = [0.80, 0.85, 0.90, 0.95, 1.00, 1.05, 1.10, 1.15, 1.20, 1.25, 1.30]
-    static let labels = ["小", "较小", "标准", "较大", "大", "特大"]
+    static let scales: [Double] = [0.85, 1.0, 1.1, 1.2, 1.3]
+    static let labels = ["小", "标准", "较大", "大", "特大"]
 
     static func label(for scale: Double) -> String {
-        if scale < 0.88 { return labels[0] }
-        if scale < 0.98 { return labels[1] }
-        if scale <= 1.02 { return labels[2] }
-        if scale < 1.13 { return labels[3] }
-        if scale < 1.23 { return labels[4] }
-        return labels[5]
+        if scale < 0.92 { return labels[0] }
+        if scale < 1.05 { return labels[1] }
+        if scale < 1.15 { return labels[2] }
+        if scale < 1.25 { return labels[3] }
+        return labels[4]
+    }
+}
+
+enum PostImageStyle: String, CaseIterable, Identifiable {
+    case fullWidth
+    case compactGrid
+    var id: String { rawValue }
+    var usesCompactPresentation: Bool { self == .compactGrid }
+    var title: String { self == .fullWidth ? "默认大图" : "紧凑缩略图" }
+}
+
+enum WideLayoutOrientation: Equatable {
+    case landscape
+    case portrait
+
+    static func resolve(windowSize: CGSize) -> WideLayoutOrientation {
+        guard windowSize.width.isFinite, windowSize.height.isFinite,
+              windowSize.width > 0, windowSize.height > 0 else {
+            return .portrait
+        }
+        return windowSize.width > windowSize.height ? .landscape : .portrait
+    }
+
+    var title: String {
+        switch self {
+        case .landscape: return "横向"
+        case .portrait: return "纵向"
+        }
     }
 }

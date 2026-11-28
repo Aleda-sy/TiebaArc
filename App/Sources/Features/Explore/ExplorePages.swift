@@ -292,7 +292,7 @@ struct HomeFeedPage: View {
             .adaptiveReadingWidth()
         }
         .refreshable { await load() }
-        .floatingScrollEdge([.top, .bottom])
+        .rootTabScrollEdge()
     }
 
     private func recentForums(_ forums: [Tieba_HistoryForumInfo]) -> some View {
@@ -760,7 +760,7 @@ struct HistoryPageView: View {
         .navigationTitle("浏览历史")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("清空", role: .destructive) {
+                Button("清空", systemImage: "trash", role: .destructive) {
                     HistoryStore.clear()
                     items = []
                 }

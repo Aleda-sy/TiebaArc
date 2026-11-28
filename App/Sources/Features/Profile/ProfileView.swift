@@ -72,7 +72,7 @@ struct ProfileView: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(CommunityDesign.background)
-        .floatingScrollEdge([.top, .bottom])
+        .rootTabScrollEdge()
         .navigationTitle("我的")
         .navigationBarTitleDisplayMode(.large)
         .sheet(isPresented: $showLogin) { LoginView() }

@@ -116,7 +116,7 @@ final class TiebaJSONClient {
         cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
         cfg.urlCache = nil
         #if DEBUG
-        if P34ScenarioURLProtocol.enabled { cfg.protocolClasses = [P34ScenarioURLProtocol.self] }
+        if DebugOfflineURLProtocol.enabled { cfg.protocolClasses = [DebugOfflineURLProtocol.self] }
         #endif
         cfg.timeoutIntervalForRequest = 60
         cfg.timeoutIntervalForResource = 60

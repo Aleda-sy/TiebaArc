@@ -148,6 +148,7 @@ enum OKSigner {
         var currentIndex: Int = 0
         var stage: String = "正在获取签到列表…"
         var finished: Bool = false
+        var completedNormally: Bool = false
         var errorText: String?
     }
 
@@ -234,6 +235,7 @@ enum OKSigner {
             onProgress(progress)
             guard !forums.isEmpty else {
                 progress.finished = true
+                progress.completedNormally = true
                 onProgress(progress)
                 return true
             }
@@ -278,8 +280,11 @@ enum OKSigner {
                     progress.successCount += 1
                 } catch {
                     _ = try client.checkedAccount(expectedUID: account.uid)
+                    guard isSingleForumBusinessError(error) else { throw error }
                     progress.failureCount += 1
-                    progress.errorText = "\(forumDisplayName(forum.name))：\(error.localizedDescription)"
+                    let reason = String(error.localizedDescription.prefix(72))
+                    let failure = "\(forumDisplayName(forum.name))：\(reason)"
+                    progress.errorText = progress.errorText.map { "\($0)；\(failure)" } ?? failure
                     if failAutoStop {
                         progress.signedCount += 1
                         progress.finished = true
@@ -293,6 +298,7 @@ enum OKSigner {
             }
             _ = try client.checkedAccount(expectedUID: account.uid)
             progress.finished = true
+            progress.completedNormally = true
             onProgress(progress)
             return progress.successCount == progress.total
         } catch {
@@ -302,5 +308,11 @@ enum OKSigner {
             onProgress(progress)
             return false
         }
+    }
+
+    private static func isSingleForumBusinessError(_ error: Error) -> Bool {
+        guard let apiError = error as? TiebaAPIError else { return false }
+        if case .apiError = apiError { return true }
+        return false
     }
 }

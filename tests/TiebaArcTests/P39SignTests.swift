@@ -118,6 +118,8 @@ final class P39SignTests: XCTestCase {
         XCTAssertEqual(singles, ["乙"])
         XCTAssertEqual(progress.last?.total, 2)
         XCTAssertEqual(progress.last?.signedCount, 2)
+        XCTAssertEqual(progress.last?.failureCount, 1)
+        XCTAssertTrue(progress.last?.completedNormally == true)
         XCTAssertEqual(progress.last?.successCount, 1)
         XCTAssertEqual(progress.last?.skippedCount, 1)
         XCTAssertEqual(progress.last?.failureCount, 1)

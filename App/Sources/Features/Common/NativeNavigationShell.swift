@@ -89,6 +89,9 @@ final class TiebaTabController: UITabBarController, UITabBarControllerDelegate {
         view.backgroundColor = .systemBackground
         if #available(iOS 18, *) { mode = .tabBar }
         if #available(iOS 26, *) { tabBarMinimizeBehavior = .never }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (controller: TiebaTabController, _) in
+            controller.invalidateBottomBarAppearances()
+        }
         let pages: [(String, String, String, AnyView)] = [
             ("发现", "safari", "safari.fill", AnyView(ExploreView())),
             ("进吧", "square.grid.2x2", "square.grid.2x2.fill", AnyView(HomeFeedPage())),
@@ -125,7 +128,13 @@ final class TiebaTabController: UITabBarController, UITabBarControllerDelegate {
         let badgeText = badge > 0 ? (badge > 99 ? "99+" : String(badge)) : nil
         if stacks[2].tabBarItem.badgeValue != badgeText { stacks[2].tabBarItem.badgeValue = badgeText }
         let style: UIUserInterfaceStyle = colorScheme.map { $0 == .dark ? .dark : .light } ?? .unspecified
-        if overrideUserInterfaceStyle != style { overrideUserInterfaceStyle = style }
+        if overrideUserInterfaceStyle != style {
+            invalidateBottomBarAppearances()
+            overrideUserInterfaceStyle = style
+        }
+        if tabBar.overrideUserInterfaceStyle != style {
+            tabBar.overrideUserInterfaceStyle = style
+        }
         // New UIHostingControllers do not inherit SwiftUI's root environment.
         // Keep UIKit content controls accented, and neutralize only navigation chrome.
         if view.tintColor != tintColor { view.tintColor = tintColor }
@@ -134,7 +143,9 @@ final class TiebaTabController: UITabBarController, UITabBarControllerDelegate {
 
     func select(tab: Int) {
         let index = min(max(tab, 0), stacks.count - 1)
-        selectedViewController = stacks[index == 0 && exploreHidden ? 1 : index]
+        let destination = stacks[index == 0 && exploreHidden ? 1 : index]
+        if selectedViewController !== destination { invalidateBottomBarAppearances() }
+        selectedViewController = destination
         (selectedViewController as? TiebaNavigationController)?.syncBottomBarVisibility()
     }
 
@@ -150,6 +161,7 @@ final class TiebaTabController: UITabBarController, UITabBarControllerDelegate {
 
     func tabBarController(_ tabBarController: UITabBarController,
                           shouldSelect viewController: UIViewController) -> Bool {
+        if selectedViewController !== viewController { invalidateBottomBarAppearances() }
         guard let navigation = viewController as? UINavigationController else { return true }
         if TabReselectionPolicy.shouldDispatch(
             isSelected: selectedViewController === viewController,
@@ -176,7 +188,14 @@ final class TiebaTabController: UITabBarController, UITabBarControllerDelegate {
         navigation.pushViewController(target, animated: animated && !UIAccessibility.isReduceMotionEnabled)
     }
 
+    private func invalidateBottomBarAppearances() {
+        for case let navigation as TiebaNavigationController in stacks {
+            navigation.invalidateBottomBarAppearance()
+        }
+    }
+
     func resetStacks() {
+        invalidateBottomBarAppearances()
         for navigation in stacks {
             navigation.dismiss(animated: false)
             navigation.popToRootViewController(animated: false)
@@ -207,7 +226,15 @@ final class TiebaNavigationController: UINavigationController, UINavigationContr
         }
     }
 
+    func invalidateBottomBarAppearance() { bottomBarTransition.invalidateAppearance() }
+
+    override func pushViewController(_ viewController: UIViewController, animated: Bool) {
+        bottomBarTransition.recordRootAppearance(in: self)
+        super.pushViewController(viewController, animated: animated)
+    }
+
     private func updateBottomBarPolicy() {
+        invalidateBottomBarAppearance()
         for (index, controller) in viewControllers.enumerated() {
             controller.hidesBottomBarWhenPushed = legacyHidesBottomBar(isRoot: index == 0)
         }
@@ -235,7 +262,7 @@ final class TiebaNavigationController: UINavigationController, UINavigationContr
 
     func navigationController(_ navigationController: UINavigationController,
                               didShow viewController: UIViewController, animated: Bool) {
-        bottomBarTransition.settle(in: self)
+        bottomBarTransition.didShow(in: self)
         (viewController as? TiebaHostingController)?.applyNavigationChrome()
     }
 }
@@ -330,6 +357,7 @@ private struct HostedTiebaPage: View {
         content
             .dynamicTypeSize(dynamicSize)
             .tint(prefs.resolvedAccentColor(for: colorScheme))
+            .observeTiebaWindowSize()
     }
 
     private var dynamicSize: DynamicTypeSize {

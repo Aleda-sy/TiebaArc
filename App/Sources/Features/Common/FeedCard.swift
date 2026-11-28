@@ -564,6 +564,7 @@ struct ThreadListView: View {
     var onDislike: ((Tieba_ThreadInfo) -> Void)?
     @Bindable private var prefs = AppPreferences.shared
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.tiebaWindowSize) private var windowSize
     @ObservedObject private var blocker = BlockManager.shared
     @State private var visibleRows: [BlockManager.ThreadProjection]?
 
@@ -574,10 +575,22 @@ struct ThreadListView: View {
         let hideBlockedContent: Bool
     }
 
+    private var regularColumns: Int {
+        FeedGridMetrics.resolvedColumnCount(
+            horizontalSizeClass: horizontalSizeClass,
+            windowSize: windowSize,
+            landscapeColumns: prefs.regularLandscapeColumns,
+            portraitColumns: prefs.regularPortraitColumns)
+    }
+
     var body: some View {
         Group {
             if horizontalSizeClass == .regular {
-                regularRows
+                if regularColumns <= 1 {
+                    singleRegularRows
+                } else {
+                    regularRows(columns: regularColumns)
+                }
             } else {
                 compactRows
             }
@@ -607,18 +620,22 @@ struct ThreadListView: View {
         }
     }
 
-    private var regularRows: some View {
+    private var singleRegularRows: some View {
         LazyVStack(spacing: FeedGridMetrics.gap) {
-            FeedWaterfallLayout {
-                ForEach(visibleRows ?? []) { row in
-                    if row.blocked {
-                        BlockedContentRow()
-                            .background(CommunityDesign.readingBackground,
-                                        in: RoundedRectangle(cornerRadius: CommunityDesign.cardRadius))
-                    } else {
-                        card(for: row, presentation: .regularGrid)
-                    }
-                }
+            regularRowItems
+            if visibleRows != nil, let onLoadMore {
+                LoadMoreFooter(action: onLoadMore)
+            }
+        }
+        .adaptiveReadingWidth()
+        .padding(.horizontal, FeedGridMetrics.horizontalMargin)
+        .padding(.vertical, FeedGridMetrics.gap)
+    }
+
+    private func regularRows(columns: Int) -> some View {
+        LazyVStack(spacing: FeedGridMetrics.gap) {
+            FeedWaterfallLayout(columns: columns) {
+                regularRowItems
             }
             if visibleRows != nil, let onLoadMore {
                 LoadMoreFooter(action: onLoadMore)
@@ -626,6 +643,19 @@ struct ThreadListView: View {
         }
         .padding(.horizontal, FeedGridMetrics.horizontalMargin)
         .padding(.vertical, FeedGridMetrics.gap)
+    }
+
+    @ViewBuilder
+    private var regularRowItems: some View {
+        ForEach(visibleRows ?? []) { row in
+            if row.blocked {
+                BlockedContentRow()
+                    .background(CommunityDesign.readingBackground,
+                                in: RoundedRectangle(cornerRadius: CommunityDesign.cardRadius))
+            } else {
+                card(for: row, presentation: .regularGrid)
+            }
+        }
     }
 
     private func card(for row: BlockManager.ThreadProjection, presentation: FeedCardPresentation) -> some View {

@@ -47,6 +47,10 @@ struct ExploreView: View {
                     }
                     .tint(.primary)
                     Menu {
+                        if horizontalSizeClass == .regular {
+                            RegularColumnMenu()
+                            Divider()
+                        }
                         Button { showOpenLink = true } label: {
                             Label("打开链接或帖号", systemImage: "link")
                         }
@@ -168,14 +172,15 @@ private struct RecommendFeedView: View {
         .scrollBounceBehavior(.always, axes: .vertical)
         .scrollPosition(id: $state.scrollAnchor)
         .refreshable { await refreshFeed() }
-        .floatingScrollEdge(.vertical)
+        .rootTabScrollEdge()
         .background(CommunityDesign.readingBackground)
         .overlay(alignment: .top) {
             if let feedback = state.refreshFeedback {
                 Text(feedback)
                     .font(.caption.weight(.medium))
+                    .foregroundStyle(.primary)
                     .padding(.horizontal, 14).padding(.vertical, 9)
-                    .background(.regularMaterial, in: Capsule())
+                    .glassSurface(in: Capsule())
                     .padding(.top, 8)
                     .allowsHitTesting(false)
                     .accessibilityAddTraits(.updatesFrequently)
@@ -294,11 +299,6 @@ private struct RecommendFeedView: View {
         do {
             let data = try await TiebaEndpoints.personalized(
                 client: .shared, loadType: refresh ? 1 : 2, page: requestedPage)
-#if DEBUG
-            if P34ScenarioURLProtocol.enabled, reportsNewCount {
-                print("[P34] refresh cancelled=\(Task.isCancelled) current=\(state.requestGeneration.isCurrent(generation)) sameAccount=\(appState.account?.uid == uid)")
-            }
-#endif
             guard !Task.isCancelled, state.requestGeneration.isCurrent(generation), appState.account?.uid == uid else { return }
             state.apply(data, refresh: refresh, requestedPage: requestedPage, reportsNewCount: reportsNewCount)
             state.needsRevalidation = false
@@ -374,7 +374,7 @@ struct ConcernFeedView: View {
         }
         .scrollBounceBehavior(.always, axes: .vertical)
         .refreshable { await load() }
-        .floatingScrollEdge(.vertical)
+        .rootTabScrollEdge()
         .background(CommunityDesign.readingBackground)
         .task(id: uid) {
             guard state.displayedUID != uid || !state.hasLoaded else { return }

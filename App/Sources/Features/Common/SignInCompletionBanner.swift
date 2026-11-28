@@ -4,6 +4,7 @@ import SwiftUI
 struct SignInCompletionBanner: View {
     let manager: SignInManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var dragOffset = CGSize.zero
 
     var body: some View {
         Group {
@@ -32,13 +33,22 @@ struct SignInCompletionBanner: View {
                 .glassSurface(in: RoundedRectangle(cornerRadius: 16))
                 .frame(maxWidth: 480)
                 .accessibilityIdentifier("sign.completionToast")
-                .transition(.opacity.combined(with: reduceMotion ? .identity : .move(edge: .top)))
+                .offset(dragOffset)
+                .contentShape(RoundedRectangle(cornerRadius: 16))
+                .gesture(DragGesture(minimumDistance: 12).onChanged { dragOffset = $0.translation }
+                    .onEnded { value in
+                        if value.translation.height > 24 || abs(value.translation.width) > 48 {
+                            manager.dismissCompletionToast(id: toast.id)
+                        }
+                        dragOffset = .zero
+                    })
+                .transition(.opacity.combined(with: reduceMotion ? .identity : .move(edge: .bottom)))
                 .task(id: toast.id) {
                     do { try await Task.sleep(for: .seconds(4)) } catch { return }
                     manager.dismissCompletionToast(id: toast.id)
                 }
             }
         }
-        .animation(reduceMotion ? .easeOut(duration: 0.15) : .snappy(duration: 0.2), value: manager.completionToast?.id)
+        .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.42, dampingFraction: 0.82), value: manager.completionToast?.id)
     }
 }

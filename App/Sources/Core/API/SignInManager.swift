@@ -98,8 +98,9 @@ final class SignInManager {
                 self.progress = value
             }
             guard runID == id else { return }
+            let completedNormally = progress?.completedNormally == true
             finish(succeeded: succeeded)
-            if succeeded { onSuccess?(account.uid, now()) }
+            if succeeded || completedNormally { onSuccess?(account.uid, now()) }
         }
         return true
     }
@@ -182,12 +183,6 @@ final class SignInHistory {
 
     init(defaults: UserDefaults? = nil) {
         if let defaults { self.defaults = defaults; return }
-        #if DEBUG
-        if P34ScenarioURLProtocol.enabled {
-            self.defaults = UserDefaults(suiteName: "com.tieba.arc.offline-acceptance")!
-            return
-        }
-        #endif
         self.defaults = .standard
     }
 

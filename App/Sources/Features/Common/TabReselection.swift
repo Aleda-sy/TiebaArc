@@ -121,7 +121,7 @@ struct RootTabScrollView<Content: View>: View {
                         .font(.caption)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 9)
-                        .background(.regularMaterial, in: Capsule())
+                        .glassSurface(in: Capsule())
                         .padding(.top, 8)
                         .allowsHitTesting(false)
                         .accessibilityIdentifier("rootTab.refresh.\(tab)")

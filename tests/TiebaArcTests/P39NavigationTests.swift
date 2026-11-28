@@ -61,4 +61,85 @@ final class P39NavigationTests: XCTestCase {
         XCTAssertEqual(NativeTabCrossfade.duration(reduceMotion: false), 0.16)
         XCTAssertEqual(NativeTabCrossfade.duration(reduceMotion: true), 0)
     }
+    @MainActor
+    func testReturningBarDefersRevealOnlyWhenRememberedAndRetainsAcrossCancelledPop() {
+        let retention = NativeTabBarAppearanceRetention()
+        XCTAssertFalse(retention.shouldDeferReveal)
+        retention.remember(shouldDeferReveal: false)
+        XCTAssertFalse(retention.shouldDeferReveal)
+        retention.remember(shouldDeferReveal: true)
+        XCTAssertTrue(retention.shouldDeferReveal)
+        retention.invalidate()
+        XCTAssertFalse(retention.shouldDeferReveal)
+    }
+
+    @MainActor
+    func testBackdropSamplingDetectsBrightAndMixedBackdropsAcrossInterfaceStyles() {
+        func sample(_ render: (CGContext) -> Void) -> UIImage {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            return UIGraphicsImageRenderer(size: CGSize(width: 32, height: 8), format: format).image { ctx in
+                render(ctx.cgContext)
+            }
+        }
+        let pureBlackWithGlyph = sample { cg in
+            UIColor.black.setFill()
+            cg.fill(CGRect(x: 0, y: 0, width: 32, height: 8))
+            UIColor.systemBlue.setFill()
+            cg.fill(CGRect(x: 4, y: 1, width: 3, height: 5))
+        }
+        let darkCardWithGlyph = sample { cg in
+            UIColor(white: 0.16, alpha: 1).setFill()
+            cg.fill(CGRect(x: 0, y: 0, width: 32, height: 8))
+            UIColor.white.setFill()
+            cg.fill(CGRect(x: 4, y: 2, width: 2, height: 4))
+        }
+        let pureWhiteWithGlyph = sample { cg in
+            UIColor.white.setFill()
+            cg.fill(CGRect(x: 0, y: 0, width: 32, height: 8))
+            UIColor.systemBlue.setFill()
+            cg.fill(CGRect(x: 4, y: 1, width: 3, height: 5))
+        }
+        let mixedGray = sample { cg in
+            UIColor(white: 0.40, alpha: 1).setFill()
+            cg.fill(CGRect(x: 0, y: 0, width: 32, height: 8))
+        }
+        let splitBrightCard = sample { cg in
+            UIColor(white: 0.10, alpha: 1).setFill()
+            cg.fill(CGRect(x: 0, y: 0, width: 32, height: 8))
+            UIColor.white.setFill()
+            cg.fill(CGRect(x: 0, y: 0, width: 12, height: 8))
+        }
+        let darkPhoto = sample { cg in
+            UIColor(white: 0.20, alpha: 1).setFill()
+            cg.fill(CGRect(x: 0, y: 0, width: 32, height: 8))
+        }
+
+        XCTAssertFalse(TabBarBackdropSampler.shouldDeferReveal(for: pureBlackWithGlyph, interfaceStyle: .dark))
+        XCTAssertFalse(TabBarBackdropSampler.shouldDeferReveal(for: darkCardWithGlyph, interfaceStyle: .dark))
+        XCTAssertTrue(TabBarBackdropSampler.shouldDeferReveal(for: pureWhiteWithGlyph, interfaceStyle: .dark))
+        XCTAssertTrue(TabBarBackdropSampler.shouldDeferReveal(for: mixedGray, interfaceStyle: .dark))
+        XCTAssertTrue(TabBarBackdropSampler.shouldDeferReveal(for: splitBrightCard, interfaceStyle: .dark))
+
+        XCTAssertFalse(TabBarBackdropSampler.shouldDeferReveal(for: pureWhiteWithGlyph, interfaceStyle: .light))
+        XCTAssertTrue(TabBarBackdropSampler.shouldDeferReveal(for: darkPhoto, interfaceStyle: .light))
+
+        let region = TabBarBackdropSampler.sampleRegion(
+            for: CGRect(x: 0, y: 791, width: 402, height: 83),
+            in: CGRect(x: 0, y: 0, width: 402, height: 874),
+            bottomSafeArea: 34
+        )
+        XCTAssertNotNil(region)
+        if let region {
+            XCTAssertGreaterThan(region.minX, 0)
+            XCTAssertLessThan(region.maxX, 402)
+            XCTAssertLessThan(region.maxY, 874 - 34)
+        }
+        XCTAssertNil(TabBarBackdropSampler.sampleRegion(
+            for: CGRect(x: 0, y: 900, width: 402, height: 83),
+            in: CGRect(x: 0, y: 0, width: 402, height: 874),
+            bottomSafeArea: 34
+        ))
+    }
+
 }

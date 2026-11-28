@@ -280,7 +280,7 @@ enum UserReplyMirror {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         #if DEBUG
-        if P34ScenarioURLProtocol.enabled { configuration.protocolClasses = [P34ScenarioURLProtocol.self] }
+        if DebugOfflineURLProtocol.enabled { configuration.protocolClasses = [DebugOfflineURLProtocol.self] }
         #endif
         return URLSession(configuration: configuration)
     }()

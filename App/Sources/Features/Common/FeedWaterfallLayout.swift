@@ -32,10 +32,12 @@ struct FeedWaterfallPlan {
 /// Measures standard feed cards at their real column width without height-to-State feedback.
 /// Cards keep one ForEach identity as their measured positions or window width change.
 struct FeedWaterfallLayout: Layout {
+    var columns: Int? = nil
     var spacing: CGFloat = FeedGridMetrics.gap
 
     struct Cache {
         var width: CGFloat = 0
+        var columns: Int = 0
         var plan = FeedWaterfallPlan(width: 744, columns: 2, spacing: 12, heights: [])
     }
 
@@ -43,6 +45,7 @@ struct FeedWaterfallLayout: Layout {
 
     func updateCache(_ cache: inout Cache, subviews: Subviews) {
         cache.width = 0
+        cache.columns = 0
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
@@ -53,7 +56,8 @@ struct FeedWaterfallLayout: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
                        cache: inout Cache) {
-        if cache.width != bounds.width || cache.plan.frames.count != subviews.count {
+        let resolvedColumns = effectiveColumns(for: resolvedWidth(bounds.width))
+        if cache.width != bounds.width || cache.columns != resolvedColumns || cache.plan.frames.count != subviews.count {
             measure(width: resolvedWidth(bounds.width), subviews: subviews, cache: &cache)
         }
         for (subview, frame) in zip(subviews, cache.plan.frames) {
@@ -68,12 +72,18 @@ struct FeedWaterfallLayout: Layout {
         return proposed
     }
 
+    private func effectiveColumns(for width: CGFloat) -> Int {
+        if let columns { return FeedGridMetrics.clampColumns(columns) }
+        return FeedGridMetrics.columnCount(for: width + 2 * FeedGridMetrics.horizontalMargin)
+    }
+
     private func measure(width: CGFloat, subviews: Subviews, cache: inout Cache) {
-        let columns = FeedGridMetrics.columnCount(for: width + 2 * FeedGridMetrics.horizontalMargin)
-        let columnWidth = max(1, (width - CGFloat(columns - 1) * spacing) / CGFloat(columns))
+        let resolvedColumns = effectiveColumns(for: width)
+        let columnWidth = max(1, (width - CGFloat(resolvedColumns - 1) * spacing) / CGFloat(resolvedColumns))
         let proposal = ProposedViewSize(width: columnWidth, height: nil)
         let heights = subviews.map { $0.sizeThatFits(proposal).height }
         cache.width = width
-        cache.plan = FeedWaterfallPlan(width: width, columns: columns, spacing: spacing, heights: heights)
+        cache.columns = resolvedColumns
+        cache.plan = FeedWaterfallPlan(width: width, columns: resolvedColumns, spacing: spacing, heights: heights)
     }
 }

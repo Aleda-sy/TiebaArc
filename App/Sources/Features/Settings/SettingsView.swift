@@ -9,6 +9,7 @@ import UserNotifications
 struct SettingsView: View {
     @Bindable private var prefs = AppPreferences.shared
     @State private var showSafetyReset = false
+    @State private var showOnboarding = false
 
     var body: some View {
         Form {
@@ -47,7 +48,18 @@ struct SettingsView: View {
                     SettingsLabel("字体大小（\(FontScaleOption.label(for: prefs.fontScale))）",
                                   systemImage: "textformat.size", tint: .indigo)
                 }
-                // 注：Android「单列显示」为吧列表双列布局开关，iOS 列表恒为单列，无对应项
+                Picker(selection: $prefs.regularLandscapeColumns) {
+                    ForEach(1...3, id: \.self) { count in Text("\(count) 栏").tag(count) }
+                } label: {
+                    SettingsLabel("宽屏横向栏数", systemImage: "rectangle.split.3x1", tint: .blue)
+                }
+                .accessibilityIdentifier("settings.regularLandscapeColumns")
+                Picker(selection: $prefs.regularPortraitColumns) {
+                    ForEach(1...3, id: \.self) { count in Text("\(count) 栏").tag(count) }
+                } label: {
+                    SettingsLabel("宽屏纵向栏数", systemImage: "rectangle.split.2x1", tint: .teal)
+                }
+                .accessibilityIdentifier("settings.regularPortraitColumns")
             }
 
             Section("屏蔽") {
@@ -74,6 +86,13 @@ struct SettingsView: View {
 
             // 使用习惯（对齐 Android HabitSettingsPage）
             Section("使用习惯") {
+                Toggle(isOn: $prefs.clipboardLinkDetectionEnabled) {
+                    SettingsLabel("剪贴板链接检测", systemImage: "link", tint: .blue,
+                                  subtitle: "检测到贴吧链接时显示一次粘贴打开提示")
+                }
+                Picker("帖子图片样式", selection: $prefs.postImageStyle) {
+                    ForEach(PostImageStyle.allCases) { style in Text(style.title).tag(style) }
+                }
                 Picker(selection: $prefs.imageLoadMode) {
                     Text("智能加载").tag(0)
                     Text("全部原图").tag(1)
@@ -130,10 +149,15 @@ struct SettingsView: View {
                 TiebaRouteLink(value: AppRoute.settingsPage(.about), showsDisclosure: true) {
                     SettingsLabel("关于", systemImage: "info.circle", tint: .gray)
                 }
+                Button("重新运行设置向导") { showOnboarding = true }
             }
         }
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.inline)
+        .fullScreenCover(isPresented: $showOnboarding) {
+            OnboardingView()
+                .preferredColorScheme(prefs.preferredColorScheme)
+        }
         .confirmationDialog("重置安全设置？", isPresented: $showSafetyReset, titleVisibility: .visible) {
             Button("重置安全设置", role: .destructive) { prefs.resetSafetySettings() }
         } message: {
@@ -329,7 +353,7 @@ struct FontScaleView: View {
     var body: some View {
         Form {
             Section {
-                ForEach([0.8, 0.9, 1.0, 1.1, 1.2, 1.3], id: \.self) { scale in
+                ForEach(FontScaleOption.scales, id: \.self) { scale in
                     Button {
                         prefs.fontScale = scale
                     } label: {

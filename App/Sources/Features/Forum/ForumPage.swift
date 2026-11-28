@@ -100,6 +100,10 @@ struct ForumPage: View {
                     .tint(.primary)
                 }
                 Menu {
+                    if horizontalSizeClass == .regular {
+                        RegularColumnMenu()
+                        Divider()
+                    }
                     if tab == .latest {
                         // Android 最新 tab 子菜单：按回复时间/按发帖时间排序
                         Picker("排序方式", selection: $latestSort) {

@@ -7,11 +7,13 @@ struct RootView: View {
     @Environment(AppState.self) var appState
     @Bindable private var prefs = AppPreferences.shared
     @Environment(\.colorScheme) private var systemColorScheme
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.scenePhase) private var scenePhase
     private let notifyBadge = NotifyBadge.shared
     @State private var photoRoute: ExternalRoute?
     @State private var router: TiebaNavigationRouter
     @State private var availableUpdate: AboutRelease?
+    @State private var showOnboarding = false
     @AppStorage("updates.lastAutomaticCheck") private var lastAutomaticUpdateCheck = 0.0
     @AppStorage("updates.ignoredVersion") private var ignoredUpdateVersion = ""
 
@@ -37,20 +39,32 @@ struct RootView: View {
 
 
     var body: some View {
-        ZStack(alignment: .top) {
+        ZStack(alignment: .bottom) {
             NativeNavigationShell(router: router, appState: appState, hideExplore: prefs.hideExplore,
                                   badge: notifyBadge.count,
                                   colorScheme: prefs.preferredColorScheme,
                                   tintColor: tintColor)
                 .ignoresSafeArea()
             SignInCompletionBanner(manager: appState.signInManager)
-                .padding(.top, 8)
+                .padding(.bottom, horizontalSizeClass == .regular ? 20 : 72)
                 .padding(.horizontal, 16)
         }
+        .observeTiebaWindowSize()
         // 强制导航栏玻璃材质跟随应用内主题（修复 iOS 26 滚动后胶囊变浅色不跟随深色）
         .toolbarColorScheme(usesDarkTheme ? .dark : .light, for: .navigationBar)
         .tint(tintColor)
         .preferredColorScheme(prefs.preferredColorScheme)
+        .onAppear {
+            AppAppearanceBridge.apply(prefs.appearanceMode)
+            if !prefs.hasCompletedOnboarding { showOnboarding = true }
+        }
+        .onChange(of: prefs.appearanceMode) { _, mode in
+            AppAppearanceBridge.apply(mode)
+        }
+        .fullScreenCover(isPresented: $showOnboarding) {
+            OnboardingView()
+                .preferredColorScheme(prefs.preferredColorScheme)
+        }
         .onChange(of: prefs.hideExplore) { _, hidden in
             if hidden { router.select(tab: 1) }
         }
@@ -87,7 +101,7 @@ struct RootView: View {
                     .tiebaNavigationDestinations()
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("关闭") { photoRoute = nil }
+                            Button("关闭", systemImage: "xmark") { photoRoute = nil }
                                 .tint(.primary)
                         }
                     }
@@ -147,7 +161,7 @@ struct RootView: View {
 
     private func checkForUpdate() async {
         #if DEBUG
-        guard !P34ScenarioURLProtocol.enabled,
+        guard !DebugOfflineURLProtocol.enabled,
               ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
         #endif
         let now = Date().timeIntervalSince1970

@@ -137,7 +137,7 @@ struct NotificationsView: View {
             set: { inbox.setScrollAnchor($0, for: category) }))
         .id(category)
         .background(Color(.systemBackground))
-        .floatingScrollEdge(.vertical)
+        .rootTabScrollEdge()
         .refreshable { await inbox.load(category: category, uid: uid) }
     }
 

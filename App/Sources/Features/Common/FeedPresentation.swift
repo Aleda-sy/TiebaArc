@@ -37,6 +37,22 @@ enum FeedGridMetrics {
         return 3
     }
 
+    static func clampColumns(_ count: Int) -> Int {
+        min(3, max(1, count))
+    }
+
+    static func resolvedColumnCount(
+        horizontalSizeClass: UserInterfaceSizeClass?,
+        windowSize: CGSize,
+        landscapeColumns: Int,
+        portraitColumns: Int
+    ) -> Int {
+        guard horizontalSizeClass == .regular else { return 1 }
+        let orientation = WideLayoutOrientation.resolve(windowSize: windowSize)
+        let preferred = orientation == .landscape ? landscapeColumns : portraitColumns
+        return clampColumns(preferred)
+    }
+
     static func imageRatio(width: CGFloat, height: CGFloat) -> CGFloat {
         guard width > 0, height > 0, width.isFinite, height.isFinite else { return 1 }
         return min(1.45, max(0.72, width / height))
@@ -116,6 +132,32 @@ final class FeedAgreementStore {
             entries[key]?.current = previous
             return error.localizedDescription
         }
+    }
+}
+
+@MainActor
+struct RegularColumnMenu: View {
+    @Bindable private var prefs = AppPreferences.shared
+    @Environment(\.tiebaWindowSize) private var windowSize
+
+    private var orientation: WideLayoutOrientation {
+        WideLayoutOrientation.resolve(windowSize: windowSize)
+    }
+
+    var body: some View {
+        Menu {
+            Picker("列表栏数（\(orientation.title)）", selection: Binding(
+                get: { prefs.regularColumns(for: orientation) },
+                set: { prefs.setRegularColumns($0, for: orientation) }
+            )) {
+                ForEach(1...3, id: \.self) { count in
+                    Text("\(count) 栏").tag(count)
+                }
+            }
+        } label: {
+            Label("列表栏数", systemImage: "square.grid.2x2")
+        }
+        .accessibilityIdentifier("feed.columnsMenu")
     }
 }
 

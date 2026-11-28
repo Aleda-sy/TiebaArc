@@ -23,13 +23,13 @@ final class AppState {
 
     init() {
         #if DEBUG
-        if P34ScenarioURLProtocol.enabled {
-            let fixture = P34Scenario.account
+        if DebugOfflineURLProtocol.enabled {
+            let fixture = DebugOfflineScenario.account
             account = fixture
             allAccounts = [fixture]
             isLoggedIn = true
             ActiveAccount.update(fixture)
-            return // No Keychain writes, token refresh, sign-in or production account reads.
+            return // Never read/write real account credentials in offline acceptance.
         }
         #endif
         account = store.load()
@@ -93,11 +93,11 @@ final class AppState {
 
     /// Both manual and scheduled entry points use the same AppState-owned task.
     @discardableResult
-    func startSignIn() -> Bool {
+    func startSignIn(isAutomatic: Bool = false) -> Bool {
         guard let account, !account.bduss.isEmpty else { return false }
         let options = SignInManager.Options(slowMode: prefs.oksignSlowMode,
                                             useMSign: prefs.oksignUseOfficialOksign,
-                                            failAutoStop: prefs.oksignFailAutoStop)
+                                            failAutoStop: isAutomatic ? false : prefs.oksignFailAutoStop)
         return signInManager.start(account: account, options: options, prepareAccount: { [weak self] in
             guard let self else { return nil }
             await self.refreshTbsIfNeeded()
@@ -113,6 +113,6 @@ final class AppState {
         guard let account, !account.bduss.isEmpty,
               SignInSchedule.isDue(enabled: prefs.autoSign, time: prefs.autoSignTime,
                                    lastSuccess: signHistory.lastSuccess(for: account.uid), now: Date()) else { return }
-        startSignIn()
+        startSignIn(isAutomatic: true)
     }
 }

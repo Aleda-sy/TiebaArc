@@ -92,6 +92,8 @@ INNER_SIGNATURE="$(codesign -dv "$INNER_APP" 2>&1)"
 grep -qx 'Signature=adhoc' <<< "$INNER_SIGNATURE"
 codesign --verify --strict "$INNER_APP"
 echo "✅ 包内 Bundle ID=$INNER_ID，版本=$INNER_VERSION，adhoc 签名与 strict 校验通过"
+python3 "$IOS_DIR/scripts/check_release_scenarios.py" "$INNER_APP"
+echo "✅ 包内未发现 DEBUG 场景启动参数、类型或模拟素材标记"
 
 (cd "$BUILD_DIR" && shasum -a 256 "$IPA_NAME" > "$IPA_NAME.sha256")
 echo "✅ SHA-256: $SHA_PATH"

@@ -73,7 +73,7 @@ final class TiebaAPIClient {
         cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
         cfg.urlCache = nil
         #if DEBUG
-        if P34ScenarioURLProtocol.enabled { cfg.protocolClasses = [P34ScenarioURLProtocol.self] }
+        if DebugOfflineURLProtocol.enabled { cfg.protocolClasses = [DebugOfflineURLProtocol.self] }
         if let protocolClasses { cfg.protocolClasses = protocolClasses }
         #endif
         session = URLSession(configuration: cfg)

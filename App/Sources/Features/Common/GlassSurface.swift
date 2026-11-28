@@ -8,7 +8,16 @@ private struct GlassSurface<S: InsettableShape>: ViewModifier {
 
     func body(content: Content) -> some View {
         if #available(iOS 26, *) {
-            content.glassEffect(.regular.interactive(interactive), in: shape)
+            if reduceTransparency {
+                content
+                    .background(Color(uiColor: .systemBackground), in: shape)
+                    .overlay {
+                        shape.strokeBorder(.primary.opacity(0.22), lineWidth: 0.5)
+                            .allowsHitTesting(false)
+                    }
+            } else {
+                content.glassEffect(.regular.interactive(interactive), in: shape)
+            }
         } else {
             content
                 .background {
@@ -83,6 +92,17 @@ extension View {
     func floatingScrollEdge(_ edges: Edge.Set) -> some View {
         if #available(iOS 26, *) {
             self.scrollEdgeEffectStyle(.soft, for: edges)
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder
+    func rootTabScrollEdge() -> some View {
+        if #available(iOS 26, *) {
+            self
+                .scrollEdgeEffectStyle(.soft, for: .top)
+                .scrollEdgeEffectHidden(true, for: .bottom)
         } else {
             self
         }

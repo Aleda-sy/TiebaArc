@@ -18,7 +18,7 @@
 - 原生 SwiftUI 页面与 UIKit 导航壳，支持发现、关注吧、通知、个人主页和多账号。
 - 阅读贴吧推荐流、吧内帖子、楼层与楼中楼，支持图片查看、原生视频播放、投票和搜索。
 - 图片查看器支持相册式翻页、缩放、保存与系统分享；视频使用系统 AVPlayer 播放。
-- 离线快照、图片缓存、深色外观、iPad 紧凑多栏，以及适配 iOS 26 的系统 Liquid Glass。
+- 离线快照、图片缓存、深色外观、iPad 与 iPhone Duo 自适应多栏（横/竖独立 1 / 2 / 3 栏自定义），以及适配 iOS 26 / 27 的系统 Liquid Glass。
 - TiebaArc 原生图标提供浅色、深色与着色外观，并保留可编辑的分层源素材。
 - 安全模式可限制互动写操作；回帖前提供第三方客户端风险提醒。
 - 账号功能包括登录、收藏、关注管理、资料编辑与一键签到。
@@ -50,14 +50,14 @@
 
 | 平台 | 最低版本 | 分发 |
 | --- | --- | --- |
-| iPhone | iOS 17 | Xcode 构建，GitHub Releases 提供 adhoc IPA |
-| iPad | iPadOS 17 | 自适应阅读布局与多栏信息流 |
+| iPhone / iPhone Duo | iOS 17 | GitHub Actions（最新 Xcode 27+）产出 adhoc IPA，校验后手动上传至 GitHub Releases |
+| iPad | iPadOS 17 | 自适应阅读布局与横/竖独立多栏信息流 |
 
 IPA 使用 ad-hoc 签名，不包含开发者描述文件，不能直接安装在普通设备上。使用者需通过自己的开发者签名或侧载工具重新签名。
 
-## 构建
+## 构建与发布分工
 
-需要 macOS、Xcode 26 或更新版本与 Python 3。构建使用当前 Xcode 提供的 iOS SDK，工程不依赖 Swift Package Manager。
+日常开发、离线单测与基础模拟器验收可在本地 macOS（Xcode 26+，如 Xcode 26.6 / iOS 26.5 SDK）配合 Python 3 完成，工程不依赖 Swift Package Manager：
 
 ```bash
 python3 scripts/gen_project.py
@@ -66,7 +66,7 @@ python3 scripts/gen_project.py
 
 构建会依据 App 版本输出 `build/TiebaArc-<版本号>-adhoc.ipa` 及对应的 `.sha256` 文件。把两个文件放在同一目录，可用 `shasum -a 256 -c <文件名>.sha256` 校验。
 
-Actions **Dev Build** 提供开发构建产物。正式发布时在本地运行上述构建命令，将生成的 IPA 和 SHA-256 文件手动上传至对应版本的 GitHub Release。
+正式 Release 的 IPA 产物由 GitHub Actions（`xcode-27` 环境，自动扫描 `/Applications/Xcode*.app` 并选用最新 Xcode 27+ 正式版）编译生成并附带版本、SDK 与 SHA-256 摘要，由维护者拉取校验后手动上传至对应 Tag 的 GitHub Release。
 
 离线测试会通过 `simctl` 从当前可用设备中动态选择 iPhone Simulator：
 

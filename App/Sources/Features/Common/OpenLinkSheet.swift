@@ -1,4 +1,11 @@
 import SwiftUI
+import SafariServices
+
+struct ExternalSafariSheet: UIViewControllerRepresentable {
+    let url: URL
+    func makeUIViewController(context: Context) -> SFSafariViewController { SFSafariViewController(url: url) }
+    func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
+}
 
 struct OpenLinkSheet: View {
     let onOpen: (AppRoute) -> Void
@@ -28,10 +35,11 @@ struct OpenLinkSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }.tint(.primary)
+                    Button("取消", systemImage: "xmark") { dismiss() }.tint(.primary)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("打开") { open() }.disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button("打开", systemImage: "arrow.up.right") { open() }
+                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         .accessibilityIdentifier("link.open")
                 }
             }

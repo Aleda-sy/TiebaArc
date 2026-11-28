@@ -261,11 +261,6 @@ private final class PhotoHeroAnimator: NSObject, UIViewControllerAnimatedTransit
         let fullFrame = imageContainer.convert(containerFullFrame, from: container)
         let sourceFrame = source.flatMap { source in window.map { imageContainer.convert(source.frame, from: $0) } }
         hasSource = sourceFrame != nil
-#if DEBUG
-        if P34ScenarioURLProtocol.enabled {
-            print("[P34] photoHero presenting=\(presenting) interactive=\(interactive) source=\(String(describing: sourceFrame)) full=\(fullFrame)")
-        }
-#endif
         if presenting {
             startFrame = sourceFrame ?? fullFrame.insetBy(dx: fullFrame.width * 0.04, dy: fullFrame.height * 0.04)
             targetFrame = fullFrame
