@@ -1000,3 +1000,15 @@
 - 产物 `build/TiebaArc-1.0.2-adhoc.ipa` 为 9,076,874 bytes，SHA-256 `899f9a2b0dab5243e85ed251bc56f6fa45ccc0f509c50f9a704b8d99b2985747`；`./scripts/test_offline.sh` 在 iPhone 17 Pro / iOS 26.5 执行 **299/299** 通过、0 失败、0 跳过，排除 `NetworkSmokeTests`。
 - iPhone 17 Pro / iOS 26.5 实点并亲自查看截图：剪贴板玻璃胶囊图标文字一体且可触发帖子跳转；吧页排序子菜单正常展开、一级图标左对齐；Hero 打开/翻页/下拉取消/关闭期间源位置无重影；离线自动签到完成 3/3 并出现系统完成通知，系统日志确认通知请求已加入并触发前台横幅。
 - 视觉验收使用 DEBUG 离线场景与 `-p49Clipboard` / `-p49AutoSign` 启动参数，正式 IPA 已确认不含这些场景标记；真实线上签到通知、iOS 17/18、iPad 与实体设备本轮未验证。P49 单独形成一条带正文的本地提交，不执行 `git push`。
+
+## P50 — 持续后台签到与大屏列表栏数显隐优化（2026-11-29）
+- 核对 iPhoneOS 26.5 SDK：`BGContinuedProcessingTask` 提供 `NSProgressReporting` 与 `updateTitle(_:subtitle:)`；请求使用 `BGContinuedProcessingTaskRequest(identifier:title:subtitle:)`、`.fail` 提交策略、空 `requiredResources`，并由 `expirationHandler` 负责取消和 `setTaskCompleted(false)`。
+- SDK 要求 handler 注册 ID 与 request ID 完全一致，通配 permitted identifier 不参与运行时路由。实现为每次签到生成唯一 concrete ID，先持有 legacy assertion、插入 pending run，再用同一 ID 注册并提交；continued handler 成功附着后才释放 legacy 保护，若提交失败、模拟器不支持或 handler 未到达则继续使用原 `beginBackgroundTask`。
+- 系统回调到达时同步安装 expiration handler，并通过锁与幂等完成状态处理“回调早于 MainActor attach”的竞态；正常完成、用户停止、账号切换与过期路径都不会重复 `setTaskCompleted`，迟到的 task 会立即以失败完成。
+- `SignInManager` 将签到阶段实时映射为 `task.progress` 与动态副标题，准备阶段使用 indeterminate `totalUnitCount = -1`，取得关注吧总数后切换为真实已处理/总数；25 秒无进度 watchdog 继续作为应用级兜底。
+- 签到完成或后台过期时保留 App 内提示，并同步向系统通知中心入队“TiebaArc 一键签到完成”；过期文案会显示已处理/总数并提示回到 App 继续。部分吧失败但正常跑完整列表时，BGTask 以成功状态结束。
+- 新增持久化 `hasObservedRegularLayout`：根视图首次观察到 regular 布局即置位。设置页 regular 显示“横屏列表栏数 / 竖屏列表栏数”，曾观察到 regular 后以 compact 显示并追加“（展开时）”，从未进入 regular 的直板 iPhone 完全隐藏两项。
+- 移除设置页旧“宽屏”文案；向导和发现/吧页菜单已有的“横向/纵向”“列表栏数”文案无需修改。一键签到页底部说明同步区分 iOS 26+ 持续后台处理与旧系统短暂后台时间。
+- `Info.plist` 增加 `processing` 后台模式与 `com.tieba.arc.signin.continued.*` permitted identifier；`build_ipa.sh` 在签名前强制校验该配置，并保留 adhoc/strict、Bundle ID、版本和 DEBUG 场景隔离检查。P50 新增 `P50BackgroundAndLayoutTests` 10 项覆盖唯一标识、提交失败/不可用回退、附着保护、进度/标题、过期通知与三形态显隐。
+- 重新生成工程（151 App 源码、1 资源、325 proto、48 测试文件），清理项目内 Release DerivedData 后执行 `./scripts/build_ipa.sh`：退出码 0、`xcodebuild -quiet` 无 warning/error 输出，签名与包内后台配置校验通过；产物 `build/TiebaArc-1.0.2-adhoc.ipa` 为 9,102,007 bytes，SHA-256 `479b418c38eb2af38d705d6a5cb62d5d4460231391f91ffc3fb78bebf09f149e`。
+- `./scripts/test_offline.sh` 在 iPhone 17 Pro / iOS 26.5 执行 **309/309** 通过、0 失败、0 跳过；XcodeBuildMCP 截图确认 iPhone 17 Pro 设置页无栏数项，iPad Pro 13 英寸显示“横屏列表栏数 / 竖屏列表栏数”。真实 iOS 26 实体设备的持续后台、锁屏/灵动岛进度与系统取消，以及 iPhone Duo 折叠切换和 Xcode 27 新异步提交分支仍未验证；P50 单独形成带正文的本地提交，不执行 `git push`。

@@ -8,7 +8,13 @@ import UserNotifications
 /// iOS 版合并为分组列表 + 子页面；写操作受安全模式约束（对齐 Android SafeModeInterceptor）。
 struct SettingsView: View {
     @Bindable private var prefs = AppPreferences.shared
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var showOnboarding = false
+
+    private var regularColumnPresentation: RegularColumnSettingsPresentation {
+        .resolve(horizontalSizeClass: horizontalSizeClass,
+                 hasObservedRegularLayout: prefs.hasObservedRegularLayout)
+    }
 
     var body: some View {
         Form {
@@ -42,18 +48,22 @@ struct SettingsView: View {
                     SettingsLabel("字体大小（\(FontScaleOption.label(for: prefs.fontScale))）",
                                   systemImage: "textformat.size", tint: .indigo)
                 }
-                Picker(selection: $prefs.regularLandscapeColumns) {
-                    ForEach(1...3, id: \.self) { count in Text("\(count) 栏").tag(count) }
-                } label: {
-                    SettingsLabel("宽屏横向栏数", systemImage: "rectangle.split.3x1", tint: .blue)
+                if regularColumnPresentation.showsOptions {
+                    Picker(selection: $prefs.regularLandscapeColumns) {
+                        ForEach(1...3, id: \.self) { count in Text("\(count) 栏").tag(count) }
+                    } label: {
+                        SettingsLabel(regularColumnPresentation.title(for: .landscape),
+                                      systemImage: "rectangle.split.3x1", tint: .blue)
+                    }
+                    .accessibilityIdentifier("settings.regularLandscapeColumns")
+                    Picker(selection: $prefs.regularPortraitColumns) {
+                        ForEach(1...3, id: \.self) { count in Text("\(count) 栏").tag(count) }
+                    } label: {
+                        SettingsLabel(regularColumnPresentation.title(for: .portrait),
+                                      systemImage: "rectangle.split.2x1", tint: .teal)
+                    }
+                    .accessibilityIdentifier("settings.regularPortraitColumns")
                 }
-                .accessibilityIdentifier("settings.regularLandscapeColumns")
-                Picker(selection: $prefs.regularPortraitColumns) {
-                    ForEach(1...3, id: \.self) { count in Text("\(count) 栏").tag(count) }
-                } label: {
-                    SettingsLabel("宽屏纵向栏数", systemImage: "rectangle.split.2x1", tint: .teal)
-                }
-                .accessibilityIdentifier("settings.regularPortraitColumns")
             }
 
             Section("屏蔽") {
@@ -448,7 +458,7 @@ struct OKSignSettingsView: View {
                         .accessibilityIdentifier("sign.result")
                 }
             } footer: {
-                Text("关闭此页后签到会继续，再次进入可查看进度。安全模式不影响签到；切出 App 后会申请短暂后台执行时间，系统时限到达时会明确提示。")
+                Text("关闭此页后签到会继续，再次进入可查看进度。安全模式不影响签到；iOS 26 及更新系统会申请持续后台处理，较旧系统仅能使用系统允许的短暂后台时间。")
             }
         }
         .navigationTitle("一键签到")

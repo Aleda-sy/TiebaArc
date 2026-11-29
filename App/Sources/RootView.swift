@@ -54,6 +54,10 @@ struct RootView: View {
         .toolbarColorScheme(usesDarkTheme ? .dark : .light, for: .navigationBar)
         .tint(tintColor)
         .preferredColorScheme(prefs.preferredColorScheme)
+        .onChange(of: horizontalSizeClass, initial: true) { _, sizeClass in
+            guard sizeClass == .regular, !prefs.hasObservedRegularLayout else { return }
+            prefs.hasObservedRegularLayout = true
+        }
         .onAppear {
             NotifyScheduler.install()
             AppAppearanceBridge.apply(prefs.appearanceMode)
@@ -95,6 +99,9 @@ struct RootView: View {
                 photoRoute = ExternalRoute(route: .photoView(
                     items: [PicViewItem(id: tiebaPicId(from: url), url: url, originUrl: url)],
                     index: 0))
+            }
+            if args.contains("-p50Settings") {
+                open(.settings)
             }
         }
         #endif

@@ -502,17 +502,16 @@ enum NotifyScheduler {
     }
 
     static func notifySignInCompletion(message: String, succeeded: Bool) {
-        Task {
-            guard await currentlyAuthorized() else { return }
-            let content = UNMutableNotificationContent()
-            content.title = SignInCompletionNotice.title
-            content.body = String(message.prefix(240))
-            content.sound = .default
-            content.userInfo = ["succeeded": succeeded]
-            let request = UNNotificationRequest(identifier: "signin-\(UUID().uuidString)",
-                                                content: content, trigger: nil)
-            try? await UNUserNotificationCenter.current().add(request)
-        }
+        let content = UNMutableNotificationContent()
+        content.title = SignInCompletionNotice.title
+        content.body = String(message.prefix(240))
+        content.sound = .default
+        content.userInfo = ["succeeded": succeeded]
+        let request = UNNotificationRequest(identifier: "signin-\(UUID().uuidString)",
+                                            content: content, trigger: nil)
+        // Enqueue before BGTask completion so foreground completion or a short
+        // background suspension window cannot swallow the notification request.
+        UNUserNotificationCenter.current().add(request) { _ in }
     }
 
     /// 拉未读数：更新底栏角标（不依赖通知授权）+ 对 reply/at 发本地通知（需授权）

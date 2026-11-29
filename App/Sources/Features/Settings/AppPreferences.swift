@@ -64,6 +64,9 @@ final class AppPreferences {
     // MARK: - 外观/阅读
     var fontScale: Double { didSet { d.set(fontScale, forKey: "fontScale") } }
     var hasCompletedOnboarding: Bool { didSet { d.set(hasCompletedOnboarding, forKey: "onboarding.completed") } }
+    var hasObservedRegularLayout: Bool {
+        didSet { d.set(hasObservedRegularLayout, forKey: "has_observed_regular_layout") }
+    }
     var postImageStyle: PostImageStyle { didSet { d.set(postImageStyle.rawValue, forKey: "post_image_style") } }
     var regularLandscapeColumns: Int {
         didSet {
@@ -163,6 +166,7 @@ final class AppPreferences {
         customPrimaryColor = d.string(forKey: "custom_primary_color") ?? ""
         fontScale = d.object(forKey: "fontScale") as? Double ?? 1.0
         hasCompletedOnboarding = d.bool(forKey: "onboarding.completed")
+        hasObservedRegularLayout = d.bool(forKey: "has_observed_regular_layout")
         postImageStyle = PostImageStyle(rawValue: d.string(forKey: "post_image_style") ?? "") ?? .fullWidth
         regularLandscapeColumns = FeedGridMetrics.clampColumns(d.object(forKey: "regular_landscape_columns") as? Int ?? 3)
         regularPortraitColumns = FeedGridMetrics.clampColumns(d.object(forKey: "regular_portrait_columns") as? Int ?? 1)
@@ -195,6 +199,30 @@ final class AppPreferences {
         showFollowedOnly = d.object(forKey: "showFollowedOnly") as? Bool
             ?? d.bool(forKey: "only_recommend_followed")
         DisplayNamePolicy.shared.update(showBothUsernameAndNickname: showBothUsernameAndNickname)
+    }
+}
+
+enum RegularColumnSettingsPresentation: Equatable {
+    case hidden
+    case compactPreviouslyRegular
+    case regular
+
+    static func resolve(horizontalSizeClass: UserInterfaceSizeClass?,
+                        hasObservedRegularLayout: Bool) -> Self {
+        if horizontalSizeClass == .regular { return .regular }
+        if horizontalSizeClass == .compact, hasObservedRegularLayout {
+            return .compactPreviouslyRegular
+        }
+        return .hidden
+    }
+
+    var showsOptions: Bool {
+        self != .hidden
+    }
+
+    func title(for orientation: WideLayoutOrientation) -> String {
+        let base = orientation == .landscape ? "横屏列表栏数" : "竖屏列表栏数"
+        return self == .compactPreviouslyRegular ? "\(base)（展开时）" : base
     }
 }
 
