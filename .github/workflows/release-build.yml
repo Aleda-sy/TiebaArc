@@ -2,7 +2,7 @@ name: TiebaArc Release Build
 
 on:
   push:
-    tags: ["v*"]
+    tags: ["[0-9]+.[0-9]+.[0-9]+"]
   workflow_dispatch:
 
 permissions:
@@ -74,9 +74,9 @@ jobs:
           XCODE_VER="$(xcodebuild -version | tr '\n' ' ' | sed 's/ *$//')"
           IOS_SDK_VER="$(xcrun --sdk iphoneos --show-sdk-version)"
           EXPANDED_TAG_CHECK="manual dispatch: no tag/version requirement"
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             bash scripts/validate_release_tag.sh "$GITHUB_REF_NAME" "$APP_VERSION"
-            EXPANDED_TAG_CHECK="passed: ${GITHUB_REF_NAME} == v${APP_VERSION}"
+            EXPANDED_TAG_CHECK="passed: ${GITHUB_REF_NAME} == ${APP_VERSION}"
           fi
           ARTIFACT_NAME="TiebaArc-${APP_VERSION}-adhoc"
           {
@@ -97,7 +97,6 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           {
             echo "TIEBAARC_RELEASE_IPA_PATH=$IPA_PATH"
-            echo "TIEBAARC_RELEASE_SHA_PATH=$SHA_PATH"
             echo "TIEBAARC_RELEASE_ARTIFACT_NAME=$ARTIFACT_NAME"
           } >> "$GITHUB_ENV"
 
@@ -105,7 +104,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.TIEBAARC_RELEASE_ARTIFACT_NAME }}
-          path: |
-            ${{ env.TIEBAARC_RELEASE_IPA_PATH }}
-            ${{ env.TIEBAARC_RELEASE_SHA_PATH }}
+          path: ${{ env.TIEBAARC_RELEASE_IPA_PATH }}
           if-no-files-found: error

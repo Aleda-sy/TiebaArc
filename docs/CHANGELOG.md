@@ -10,7 +10,7 @@
 - 完成 iOS 26 / 27 Liquid Glass 与“降低透明度”适配，并为 iOS 17–25 保留材质或实心回退。
 - 一键签到操作区前置。新增默认关闭的签到期间后台静音保活和静默完成通知，不打断其他音频，也不在启动签到或开启自动补签时强制请求通知权限。
 - 改进自动签到容错、登录会话隔离、收藏、粘贴链接识别、工具栏菜单与 iPad 长图阅读体验。
-- GitHub Actions 提供日常 Dev Build 与 `v*` 正式 Release Build，输出版本化 adhoc IPA、SHA-256 和构建摘要，正式附件由维护者校验后手动上传。
+- GitHub Actions 提供日常 Dev Build 与纯版本号 Tag（如 `1.1.0`）触发的正式 Release Build，输出版本化 adhoc IPA、SHA-256 和构建摘要；正式附件由维护者校验后手动上传 IPA。
 
 ## 1.0.2
 

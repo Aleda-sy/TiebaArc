@@ -1046,3 +1046,13 @@
 - 清理项目内 Release DerivedData 后执行 `./scripts/build_ipa.sh`：退出码 0、Release 无 warning/error，`TiebaArc-1.1.0-adhoc.ipa` 的 Bundle ID、`1.1.0 (3)`、adhoc/strict、后台配置及无 DEBUG 场景残留校验全部通过。
 - 最终产物为 9,115,969 bytes，SHA-256 `3bb11accfc51f2846806dc561f422cf5a7c5256590a7ab3a72d73a9e266083ab`；`./scripts/test_offline.sh` 在 iPhone 17 Pro / iOS 26.5 执行 **320/320** 通过、0 失败、0 跳过。
 - P53 作为独立发布准备提交，与功能阶段分开记录；`v1.1.0` 标签、GitHub Release Build、正式远端附件和真实线上协议回归均待用户确认后执行。
+
+## P54 — 统一正式发布标签与 Release 附件规范（2026-11-30）
+- 将正式 Release Tag 从 `v*` 统一为纯版本号格式，`scripts/validate_release_tag.sh` 要求 `^[0-9]+\.[0-9]+\.[0-9]+$` 且严格等于 `CFBundleShortVersionString`。
+- `release-build.yml` 改为由纯版本号 Tag 触发，Tag 校验摘要不再补 `v` 前缀；构建仍使用 SHA-256 做内部完整性校验。
+- Release Artifact 与 GitHub Release 附件只保留 `TiebaArc-<版本号>-adhoc.ipa`，`.sha256` 仅供本地与 CI 校验，不上传为发布附件。
+- 新增 `tests/test_validate_release_tag.sh`，覆盖 `1.1.0` 成功、`v1.1.0` 失败、版本不匹配失败及非法版本格式失败。
+- README、CHANGELOG 与本机 AGENTS.md 同步纯版本号 Tag 与仅上传 IPA 的约定，并保留 Kurako 风格 Release Note 规范。
+- 标签回归测试与两份工作流 YAML 解析通过；生成工程后清理 Release DerivedData，`./scripts/build_ipa.sh` 退出码 0、无 warning/error，`TiebaArc-1.1.0-adhoc.ipa` 的版本、adhoc/strict、后台配置与 DEBUG 场景隔离校验通过。
+- 最终本地产物为 9,115,967 bytes，SHA-256 `eb066fb0800ae18c9195d6b8f2b3be0f9d301649d5948b0090ba9fb35510f075`；`./scripts/test_offline.sh` 在 iPhone 17 Pro / iOS 26.5 执行 **320/320** 通过、0 失败、0 跳过。
+- P54 单独形成带正文的本地提交并推送 `main`；随后在最新提交创建并推送纯版本号 `1.1.0` 标签，触发 `TiebaArc Release Build`。正式 GitHub Release 仅上传该工作流产出的 IPA。

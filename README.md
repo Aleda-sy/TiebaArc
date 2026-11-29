@@ -63,14 +63,14 @@ python3 scripts/gen_project.py
 ./scripts/build_ipa.sh
 ```
 
-构建会依据 App 版本输出 `build/TiebaArc-<版本号>-adhoc.ipa` 及对应的 `.sha256` 文件。把两个文件放在同一目录，可用 `shasum -a 256 -c <文件名>.sha256` 校验。
+构建会依据 App 版本输出 `build/TiebaArc-<版本号>-adhoc.ipa` 及对应的 `.sha256` 文件。本地构建和 CI 使用 `.sha256` 做完整性校验；GitHub Release 只上传 `.ipa`。
 
 GitHub Actions 在 `xcode-27` 环境自动扫描并选用最新的非预览版 Xcode 27+：
 
 - `dev-build.yml`（TiebaArc Dev Build）用于 `main` 推送、Pull Request 和手动验证。分支推送生成 `TiebaArc-dev-<版本>-<短 SHA>-adhoc` Artifact；PR 始终运行离线测试，手动触发可勾选是否运行测试。
-- `release-build.yml`（TiebaArc Release Build）用于 `v*` Tag 和手动触发的正式版预检，始终运行全量离线测试。Tag 触发时要求 Tag 与 App 的 `CFBundleShortVersionString` 严格一致，Artifact 为干净的 `TiebaArc-<版本>-adhoc`。
+- `release-build.yml`（TiebaArc Release Build）用于纯版本号 Tag（如 `1.1.0`，无 `v` 前缀）和手动触发的正式版预检，始终运行全量离线测试。Tag 触发时要求 Tag 与 App 的 `CFBundleShortVersionString` 严格一致，Artifact 为干净的 `TiebaArc-<版本>-adhoc.ipa`。
 
-两套工作流均输出版本、Xcode、iOS SDK 与 SHA-256 摘要，只申请只读仓库权限。正式版 Artifact 由维护者下载并校验后，手动上传至对应 Tag 的 GitHub Release。
+两套工作流均输出版本、Xcode、iOS SDK 与 SHA-256 摘要，只申请只读仓库权限。正式版 Artifact 由维护者下载并校验后，只将 `.ipa` 手动上传至对应纯版本号 Tag 的 GitHub Release。
 
 离线测试会通过 `simctl` 从当前可用设备中动态选择 iPhone Simulator：
 
