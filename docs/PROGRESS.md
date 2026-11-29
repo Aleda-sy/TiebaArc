@@ -1035,3 +1035,14 @@
 - 产物 `build/TiebaArc-1.0.2-adhoc.ipa` 为 9,115,965 bytes，SHA-256 `6b95f7dd4b76d706ff0b31139e9ba8a945c02def218a933c3cc613fc829f61b9`。
 - `./scripts/test_offline.sh` 在 iPhone 17 Pro / iOS 26.5 执行 **320/320** 通过、0 失败、0 跳过。
 - XcodeBuildMCP 首屏截图确认“立即一键签到”按钮及说明位于页面顶部，其下完整显示三个配置分区；P52 单独形成带正文的本地提交，不执行 `git push`。
+
+## P53 — TiebaArc 1.1.0 正式发布准备（2026-11-30）
+- 将生成源升级为 `MARKETING_VERSION = 1.1.0`、`CURRENT_PROJECT_VERSION = 3`，重新生成工程并确认四个 App 构建设置与包内 `CFBundleShortVersionString` / `CFBundleVersion` 均为 `1.1.0 (3)`。
+- 使用 `-p41Scenario` 纯 DEBUG 虚构账号与贴吧内容重拍 iPhone 17 Pro、iPad Pro 13 英寸截图；未使用真实账号、真实帖子或线上媒体。
+- iPhone 截图覆盖紧凑缩略图发现流、最新楼层卡片与多档贴吧等级徽章、吧页；iPad 横屏截图覆盖三栏瀑布流和居中宽屏楼层阅读。
+- 五张截图均保持原展示尺寸并沿用 README 原有构图位置轻量压缩：iPhone 为 1206×2622，iPad 为 1600×1200；体积分别为 293,966 / 292,154 / 309,816 / 253,062 / 140,188 bytes，总计约 1.3 MB。
+- README 功能清单按用户指定收敛为 7 条精炼要点；平台表将 iPhone / iPhone Duo 与 iPad 的分发说明统一为 GitHub Releases adhoc IPA，并注明 Actions 同步提供 Dev Build 产物。
+- `docs/CHANGELOG.md` 的“未发布”收口为面向用户的 `1.1.0`，移除根因、测试统计等内部流水账，并保留 Dev/Release 构建与手动上传说明。
+- 清理项目内 Release DerivedData 后执行 `./scripts/build_ipa.sh`：退出码 0、Release 无 warning/error，`TiebaArc-1.1.0-adhoc.ipa` 的 Bundle ID、`1.1.0 (3)`、adhoc/strict、后台配置及无 DEBUG 场景残留校验全部通过。
+- 最终产物为 9,115,969 bytes，SHA-256 `3bb11accfc51f2846806dc561f422cf5a7c5256590a7ab3a72d73a9e266083ab`；`./scripts/test_offline.sh` 在 iPhone 17 Pro / iOS 26.5 执行 **320/320** 通过、0 失败、0 跳过。
+- P53 作为独立发布准备提交，与功能阶段分开记录；`v1.1.0` 标签、GitHub Release Build、正式远端附件和真实线上协议回归均待用户确认后执行。

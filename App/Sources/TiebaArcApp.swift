@@ -46,7 +46,7 @@ struct TiebaArcApp: App {
             let configuration = URLSessionConfiguration.ephemeral
             configuration.protocolClasses = [DebugOfflineURLProtocol.self]
             KingfisherManager.shared.downloader.sessionConfiguration = configuration
-            KingfisherManager.shared.cache = ImageCache(name: "com.tieba.arc.p41-offline-images")
+            KingfisherManager.shared.cache = ImageCache(name: "com.tieba.arc.p53b-offline-images")
         }
         #endif
     }

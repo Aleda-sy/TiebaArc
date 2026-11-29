@@ -76,56 +76,219 @@ enum DebugOfflineScenario {
     static func image(named name: String) -> Data? { images[name] }
 
     private static let images: [String: Data] = {
-        func make(_ size: CGSize, color: UIColor, number: Int) -> Data {
+        func render(_ size: CGSize, draw: (CGContext, CGRect) -> Void) -> Data {
             let format = UIGraphicsImageRendererFormat()
             format.scale = 1
             format.opaque = true
             return UIGraphicsImageRenderer(size: size, format: format).image { renderer in
-                let context = renderer.cgContext
-                let colors = [color.cgColor, UIColor(red: 0.96, green: 0.86, blue: 0.68, alpha: 1).cgColor] as CFArray
-                let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1])!
-                context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: size.width, y: size.height), options: [])
-                UIColor.white.withAlphaComponent(0.38).setFill()
-                let radius = min(size.width, size.height) * 0.34
-                let offset = CGFloat(number % 3) * size.width * 0.12
-                context.fillEllipse(in: CGRect(x: size.width * 0.36 + offset * 0.15,
-                                               y: size.height * 0.16,
-                                               width: radius, height: radius))
-                UIColor(red: 0.13, green: 0.25, blue: 0.28, alpha: 0.2).setFill()
-                context.fillEllipse(in: CGRect(x: -size.width * 0.16, y: size.height * 0.58,
-                                               width: size.width * 0.92, height: size.height * 0.6))
+                draw(renderer.cgContext, CGRect(origin: .zero, size: size))
             }.pngData() ?? Data()
         }
-        let landscape = make(CGSize(width: 1600, height: 1000), color: UIColor(red: 0.18, green: 0.56, blue: 0.63, alpha: 1), number: 1)
-        let portrait = make(CGSize(width: 1000, height: 1600), color: UIColor(red: 0.76, green: 0.48, blue: 0.31, alpha: 1), number: 2)
-        let square = make(CGSize(width: 1200, height: 1200), color: UIColor(red: 0.39, green: 0.59, blue: 0.48, alpha: 1), number: 3)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = true
-        let white = UIGraphicsImageRenderer(size: CGSize(width: 1000, height: 1600), format: format).image { renderer in
-            UIColor(white: 0.97, alpha: 1).setFill()
-            renderer.fill(CGRect(x: 0, y: 0, width: 1000, height: 1600))
-            for row in 0..<9 {
-                UIColor(white: 0.88, alpha: 1).setFill()
-                renderer.fill(CGRect(x: 90, y: 160 + row * 145, width: row % 2 == 0 ? 650 : 450, height: 8))
+
+        func gradient(_ context: CGContext, _ rect: CGRect,
+                      _ colors: [UIColor], _ start: CGPoint, _ end: CGPoint) {
+            let values = colors.map(\.cgColor) as CFArray
+            let locations = (0..<colors.count).map { CGFloat($0) / CGFloat(max(1, colors.count - 1)) }
+            guard let value = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                         colors: values, locations: locations) else { return }
+            context.saveGState()
+            context.clip(to: rect)
+            context.drawLinearGradient(value, start: start, end: end, options: [])
+            context.restoreGState()
+        }
+
+        func polygon(_ points: [CGPoint], _ color: UIColor) {
+            guard let first = points.first else { return }
+            let path = UIBezierPath()
+            path.move(to: first)
+            for point in points.dropFirst() { path.addLine(to: point) }
+            path.close()
+            color.setFill()
+            path.fill()
+        }
+
+        let reader = render(CGSize(width: 1600, height: 1000)) { context, rect in
+            gradient(context, rect,
+                     [UIColor(red: 0.95, green: 0.88, blue: 0.78, alpha: 1),
+                      UIColor(red: 0.86, green: 0.72, blue: 0.62, alpha: 1)],
+                     CGPoint(x: 0, y: 0), CGPoint(x: rect.width, y: rect.height))
+
+            UIColor.white.withAlphaComponent(0.54).setFill()
+            UIBezierPath(roundedRect: CGRect(x: 110, y: 110, width: 610, height: 560),
+                         cornerRadius: 26).fill()
+            UIColor(red: 0.54, green: 0.74, blue: 0.80, alpha: 0.42).setFill()
+            UIBezierPath(roundedRect: CGRect(x: 136, y: 136, width: 558, height: 508),
+                         cornerRadius: 16).fill()
+            UIColor.white.withAlphaComponent(0.72).setStroke()
+            let windowDivider = UIBezierPath()
+            windowDivider.move(to: CGPoint(x: 415, y: 136))
+            windowDivider.addLine(to: CGPoint(x: 415, y: 644))
+            windowDivider.move(to: CGPoint(x: 136, y: 390))
+            windowDivider.addLine(to: CGPoint(x: 694, y: 390))
+            windowDivider.lineWidth = 8
+            windowDivider.stroke()
+
+            gradient(context, CGRect(x: 0, y: 680, width: 1600, height: 320),
+                     [UIColor(red: 0.55, green: 0.38, blue: 0.29, alpha: 1),
+                      UIColor(red: 0.31, green: 0.23, blue: 0.20, alpha: 1)],
+                     CGPoint(x: 0, y: 680), CGPoint(x: 1400, y: 1000))
+
+            context.saveGState()
+            context.translateBy(x: 540, y: 710)
+            context.rotate(by: -0.055)
+            UIColor(red: 0.98, green: 0.96, blue: 0.91, alpha: 1).setFill()
+            UIBezierPath(roundedRect: CGRect(x: 0, y: 0, width: 690, height: 260),
+                         cornerRadius: 18).fill()
+            for row in 0..<5 {
+                UIColor(red: 0.36, green: 0.33, blue: 0.30, alpha: 0.48).setFill()
+                UIBezierPath(roundedRect: CGRect(x: 70, y: 54 + row * 38,
+                                                  width: row.isMultiple(of: 3) ? 310 : 470,
+                                                  height: 7),
+                             cornerRadius: 4).fill()
             }
-        }.pngData() ?? Data()
-        return ["post-1": white, "post-2": portrait, "post-3": square,
-                "avatar": square, "forum": landscape]
+            context.restoreGState()
+
+            UIColor(red: 0.14, green: 0.31, blue: 0.32, alpha: 1).setFill()
+            UIBezierPath(roundedRect: CGRect(x: 1320, y: 790, width: 148, height: 118),
+                         cornerRadius: 46).fill()
+            UIColor(red: 0.72, green: 0.43, blue: 0.27, alpha: 1).setFill()
+            context.fillEllipse(in: CGRect(x: 1328, y: 762, width: 132, height: 46))
+
+            UIColor(red: 0.22, green: 0.40, blue: 0.27, alpha: 0.9).setFill()
+            for leaf in 0..<7 {
+                context.saveGState()
+                context.translateBy(x: 1200, y: 680 - CGFloat(leaf) * 58)
+                context.rotate(by: CGFloat(leaf - 3) * 0.23)
+                context.fillEllipse(in: CGRect(x: -18, y: -76, width: 46, height: 96))
+                context.restoreGState()
+            }
+            UIColor(red: 0.24, green: 0.19, blue: 0.17, alpha: 1).setFill()
+            UIBezierPath(roundedRect: CGRect(x: 1170, y: 650, width: 74, height: 104),
+                         cornerRadius: 18).fill()
+
+            polygon([CGPoint(x: 612, y: 0), CGPoint(x: 1000, y: 0),
+                     CGPoint(x: 930, y: 760), CGPoint(x: 760, y: 760)],
+                    UIColor.white.withAlphaComponent(0.14))
+        }
+
+        let street = render(CGSize(width: 1600, height: 1000)) { context, rect in
+            gradient(context, rect,
+                     [UIColor(red: 0.08, green: 0.28, blue: 0.38, alpha: 1),
+                      UIColor(red: 0.44, green: 0.63, blue: 0.61, alpha: 1),
+                      UIColor(red: 0.95, green: 0.64, blue: 0.40, alpha: 1)],
+                     CGPoint(x: 1200, y: 0), CGPoint(x: 260, y: rect.height))
+            UIColor(red: 1, green: 0.83, blue: 0.56, alpha: 0.92).setFill()
+            context.fillEllipse(in: CGRect(x: 1060, y: 130, width: 180, height: 180))
+
+            polygon([CGPoint(x: 0, y: 650), CGPoint(x: 1600, y: 560),
+                     CGPoint(x: 1600, y: 1000), CGPoint(x: 0, y: 1000)],
+                    UIColor(red: 0.18, green: 0.23, blue: 0.25, alpha: 1))
+            polygon([CGPoint(x: 0, y: 710), CGPoint(x: 520, y: 590),
+                     CGPoint(x: 960, y: 1000), CGPoint(x: 0, y: 1000)],
+                    UIColor(red: 0.10, green: 0.16, blue: 0.19, alpha: 1))
+            polygon([CGPoint(x: 1240, y: 548), CGPoint(x: 1600, y: 500),
+                     CGPoint(x: 1600, y: 1000), CGPoint(x: 1040, y: 1000)],
+                    UIColor(red: 0.12, green: 0.19, blue: 0.22, alpha: 1))
+            UIColor(red: 0.98, green: 0.78, blue: 0.47, alpha: 0.7).setFill()
+            context.fill(CGRect(x: 1260, y: 590, width: 38, height: 72))
+            context.fill(CGRect(x: 1335, y: 576, width: 38, height: 86))
+
+            UIColor(red: 0.19, green: 0.25, blue: 0.26, alpha: 1).setFill()
+            let lamp = UIBezierPath()
+            lamp.move(to: CGPoint(x: 1010, y: 760))
+            lamp.addLine(to: CGPoint(x: 1010, y: 545))
+            lamp.addLine(to: CGPoint(x: 1240, y: 545))
+            lamp.lineWidth = 14
+            lamp.stroke()
+            context.fillEllipse(in: CGRect(x: 1180, y: 520, width: 58, height: 58))
+
+            polygon([CGPoint(x: 180, y: 0), CGPoint(x: 730, y: 0),
+                     CGPoint(x: 520, y: 1000), CGPoint(x: 0, y: 1000)],
+                    UIColor.white.withAlphaComponent(0.12))
+        }
+
+        let river = render(CGSize(width: 1200, height: 1200)) { context, rect in
+            gradient(context, rect,
+                     [UIColor(red: 0.61, green: 0.82, blue: 0.82, alpha: 1),
+                      UIColor(red: 0.32, green: 0.58, blue: 0.54, alpha: 1)],
+                     CGPoint(x: 200, y: 0), CGPoint(x: 1000, y: rect.height))
+            UIColor.white.withAlphaComponent(0.62).setFill()
+            context.fillEllipse(in: CGRect(x: 780, y: 130, width: 170, height: 170))
+            polygon([CGPoint(x: 0, y: 560), CGPoint(x: 260, y: 300), CGPoint(x: 530, y: 560),
+                     CGPoint(x: 800, y: 340), CGPoint(x: 1200, y: 610),
+                     CGPoint(x: 1200, y: 1200), CGPoint(x: 0, y: 1200)],
+                    UIColor(red: 0.20, green: 0.39, blue: 0.34, alpha: 0.72))
+            polygon([CGPoint(x: 0, y: 730), CGPoint(x: 390, y: 520), CGPoint(x: 710, y: 760),
+                     CGPoint(x: 1200, y: 580), CGPoint(x: 1200, y: 1200), CGPoint(x: 0, y: 1200)],
+                    UIColor(red: 0.13, green: 0.34, blue: 0.30, alpha: 0.92))
+            gradient(context, CGRect(x: 0, y: 720, width: 1200, height: 480),
+                     [UIColor.white.withAlphaComponent(0.28),
+                      UIColor(red: 0.11, green: 0.34, blue: 0.42, alpha: 0.78)],
+                     CGPoint(x: 600, y: 720), CGPoint(x: 600, y: 1200))
+            UIColor.white.withAlphaComponent(0.46).setStroke()
+            for line in 0..<8 {
+                let path = UIBezierPath()
+                let y = 790 + CGFloat(line) * 44
+                path.move(to: CGPoint(x: 140 + CGFloat(line % 3) * 80, y: y))
+                path.addCurve(to: CGPoint(x: 1060, y: y + 24),
+                              controlPoint1: CGPoint(x: 420, y: y - 18),
+                              controlPoint2: CGPoint(x: 760, y: y + 38))
+                path.lineWidth = 5
+                path.stroke()
+            }
+            UIColor(red: 0.10, green: 0.28, blue: 0.21, alpha: 0.8).setFill()
+            for blade in 0..<16 {
+                let x = CGFloat(blade) * 76 + 10
+                polygon([CGPoint(x: x, y: 1200), CGPoint(x: x + 16, y: 920 - CGFloat(blade % 4) * 42),
+                         CGPoint(x: x + 28, y: 1200)], UIColor(red: 0.08, green: 0.25, blue: 0.19, alpha: 0.68))
+            }
+        }
+
+        let avatar = render(CGSize(width: 800, height: 800)) { context, rect in
+            gradient(context, rect,
+                     [UIColor(red: 0.88, green: 0.76, blue: 0.58, alpha: 1),
+                      UIColor(red: 0.31, green: 0.57, blue: 0.54, alpha: 1)],
+                     CGPoint(x: 120, y: 0), CGPoint(x: 700, y: 800))
+            UIColor(red: 0.90, green: 0.86, blue: 0.73, alpha: 0.95).setFill()
+            context.fillEllipse(in: CGRect(x: 280, y: 150, width: 240, height: 240))
+            UIColor(red: 0.18, green: 0.36, blue: 0.34, alpha: 0.9).setFill()
+            context.fillEllipse(in: CGRect(x: 150, y: 470, width: 500, height: 420))
+            UIColor.white.withAlphaComponent(0.24).setFill()
+            context.fillEllipse(in: CGRect(x: 480, y: 90, width: 150, height: 150))
+        }
+
+        let forum = render(CGSize(width: 1600, height: 1000)) { context, rect in
+            gradient(context, rect,
+                     [UIColor(red: 0.10, green: 0.40, blue: 0.52, alpha: 1),
+                      UIColor(red: 0.34, green: 0.67, blue: 0.60, alpha: 1),
+                      UIColor(red: 0.86, green: 0.64, blue: 0.39, alpha: 1)],
+                     CGPoint(x: 0, y: 0), CGPoint(x: 1600, y: 1000))
+            UIColor.white.withAlphaComponent(0.22).setFill()
+            context.fillEllipse(in: CGRect(x: 1030, y: -130, width: 600, height: 600))
+            polygon([CGPoint(x: 0, y: 720), CGPoint(x: 340, y: 470),
+                     CGPoint(x: 680, y: 760), CGPoint(x: 1050, y: 470),
+                     CGPoint(x: 1600, y: 760), CGPoint(x: 1600, y: 1000),
+                     CGPoint(x: 0, y: 1000)],
+                    UIColor(red: 0.09, green: 0.28, blue: 0.28, alpha: 0.72))
+        }
+
+        return ["post-1": reader, "post-2": street, "post-3": river,
+                "avatar": avatar, "forum": forum]
     }()
 
     static func user(id: Int64 = 340034) -> Tieba_User {
         var value = Tieba_User()
+        let levels: [Int32] = [11, 2, 7, 18, 11, 3, 9, 16]
+        let names = ["林间来信", "木木", "清风慢行", "山岚", "栖迟", "听雨", "南枝", "小满"]
+        let index = Int(abs(id - 340034) % Int64(levels.count))
         value.id = id
         value.name = id == 340034 ? "linjian" : "slowday_\(id)"
-        value.nameShow = id == 340034 ? account.name : (id == 340035 ? "木木" : "清风慢行")
+        value.nameShow = names[index]
         value.portrait = imageURL("avatar")
         value.intro = "记录日常灵感，也分享正在认真喜欢的事。"
         value.concernNum = 128
         value.fansNum = 256
         value.postNum = 42
-        let levels: [Int32] = [11, 2, 7, 18, 11, 3, 9, 16]
-        let index = Int(abs(id - 340034) % Int64(levels.count))
         value.levelID = levels[index]
         value.levelName = ["石火风烛", "初来乍到", "核心吧友", "功德圆满", "石火风烛", "崭露头角", "声名鹊起", "炉火纯青"][index]
         value.ipAddress = "河北"
@@ -148,8 +311,8 @@ enum DebugOfflineScenario {
         value.originSrc = value.src
         value.cdnSrc = value.src
         value.bigCdnSrc = value.src
-        value.width = index <= 2 ? 1000 : 1200
-        value.height = index <= 2 ? 1600 : 1200
+        value.width = index <= 2 ? 1600 : 1200
+        value.height = index <= 2 ? 1000 : 1200
         value.bsize = "\(value.width),\(value.height)"
         value.originSize = 100_000
         return value
@@ -178,8 +341,10 @@ enum DebugOfflineScenario {
         value.firstPostID = id + 10_000
         value.richAbstract = [text(Self.threadSummaries[Int(id % Int64(Self.threadSummaries.count))])]
         if pictures {
-            value.media = (1...max(1, min(3, previewImageCount))).map { index in
-                let content = picture(index)
+            let count = max(1, min(3, previewImageCount))
+            let offset = Int(id % 3)
+            value.media = (0..<count).map { index in
+                let content = picture((offset + index) % 3 + 1)
                 var media = Tieba_Media()
                 media.type = 3
                 media.bigPic = content.src
@@ -205,15 +370,19 @@ enum DebugOfflineScenario {
             post.authorID = post.author.id
             post.agree.hasAgree_p = likes[Int64(bitPattern: post.id)] == true ? 1 : 0
             post.agree.agreeNum = counts[index] + Int64(post.agree.hasAgree_p)
-            post.content = [text(index == 0 ? "离线模拟场景：白底长图、紧凑多图、四组等级和外链。" : "第\(index + 1)楼：点击正文或空白即可打开楼中楼，独立按钮仍可操作。")]
+            let replies = [
+                "最近把每天随手记下的灵感重新整理了一遍，留下真正会用到的几个小习惯，也想听听大家平时的做法。",
+                "我也习惯先把最常用的东西留在手边，桌面一下清爽很多。",
+                "这个思路很实用，准备周末照着整理一下自己的书桌。",
+                "光线好的时候随手记录，回头看会有不少意外的小惊喜。",
+                "最近也在试着给日程留一点空白，节奏反而更稳了。",
+                "谢谢分享，已经记进待办清单，之后慢慢实践。",
+                "照片里的氛围很好，能感受到认真生活的小细节。",
+                "认真整理之后，很多小事都会变得顺手，期待后续更新。"
+            ]
+            post.content = [text(replies[index])]
             if index == 0 {
                 post.content.append(picture(1))
-                post.content.append(text("普通文本网址：https://www.example.com/reading"))
-                var link = Tieba_PbContent()
-                link.type = 1
-                link.text = "网页链接"
-                link.link = "https://tieba.baidu.com/mo/q/checkurl?url=https%3A%2F%2Fwww.example.com%2Farticle"
-                post.content.append(link)
             }
             if index == 3 { post.content += [picture(2)] }
             if index == 4 { post.content += [picture(2), picture(3)] }
@@ -226,7 +395,9 @@ enum DebugOfflineScenario {
                     sub.author = user(id: 340035 + Int64(offset))
                     sub.authorID = sub.author.id
                     sub.time = fixedTime + UInt32(offset * 60)
-                    sub.content = [text("原帖和评论正文使用相同字号，点击这里可回复对应作者。")]
+                    sub.content = [text(offset == 0
+                        ? "我也有类似习惯，先从最容易坚持的一步开始就好。"
+                        : "这个建议不错，周末准备试试看。")]
                     return sub
                 }
                 post.subPostNumber = 2
@@ -356,7 +527,7 @@ final class DebugOfflineURLProtocol: URLProtocol, @unchecked Sendable {
                     let index = ((page - 1) * 8 + offset) % DebugOfflineScenario.threadTitles.count
                     let fid = DebugOfflineScenario.primaryForumID + Int64(index)
                     return DebugOfflineScenario.thread(id: fid * 100_000 + Int64(index + 1), forumID: fid,
-                                              title: index == 0 ? "白底长图与等级回复 · 离线模拟" : DebugOfflineScenario.threadTitles[index],
+                                              title: DebugOfflineScenario.threadTitles[index],
                                               pictures: true, previewImageCount: index % 3 + 1)
                 }
             } else { response.data = .init() }

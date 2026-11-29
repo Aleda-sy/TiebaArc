@@ -15,13 +15,13 @@
 
 ## 功能
 
-- 原生 SwiftUI 页面与 UIKit 导航壳，支持发现、关注吧、通知、个人主页和多账号。
-- 阅读贴吧推荐流、吧内帖子、楼层与楼中楼，支持图片查看、原生视频播放、投票和搜索。
-- 图片查看器支持相册式翻页、缩放、保存与系统分享；视频使用系统 AVPlayer 播放。
-- 离线快照、图片缓存、深色外观、iPad 与 iPhone Duo 自适应多栏（横/竖独立 1 / 2 / 3 栏自定义），以及适配 iOS 26 / 27 的系统 Liquid Glass。
-- TiebaArc 原生图标提供浅色、深色与着色外观，并保留可编辑的分层源素材。
-- 安全模式可限制互动写操作；回帖前提供第三方客户端风险提醒。
-- 账号功能包括登录、收藏、关注管理、资料编辑与一键签到。
+- 原生 SwiftUI 页面与 UIKit 导航壳，支持发现、关注吧、通知、个人主页、收藏与多账号切换。
+- 完整的贴吧阅读体验：支持推荐流、吧内动态、楼层与楼中楼、等级徽章、投票、搜索及站内/原生 Safari 外链跳转。
+- 灵活的阅读排版：提供全局与单帖字号调节、帖子大图/紧凑缩略图切换、相册式 UIKit 看图器与原生视频播放。
+- 深度适配 Apple 平台：支持 iOS 26 / 27 Liquid Glass、深色外观、分层原生图标，以及 iPad 与 iPhone Duo 的横竖屏多栏自定义。
+- 便捷的首次设置向导与离线缓存，降低重复加载，开箱即可完成登录与阅读偏好配置。
+- 一键签到支持前台自动补签，并提供可选的后台静音保活与静默完成通知。
+- 内置安全模式与回帖风险提醒，可按需限制互动写操作。
 
 ## 截图
 
@@ -31,8 +31,8 @@
 
 <table>
   <tr>
-    <td width="33%"><a href="docs/images/screenshots/iphone-feed.jpg"><img src="docs/images/screenshots/iphone-feed.jpg" alt="iPhone 发现流"></a><br><sub>发现</sub></td>
-    <td width="33%"><a href="docs/images/screenshots/iphone-thread.jpg"><img src="docs/images/screenshots/iphone-thread.jpg" alt="iPhone 帖子详情"></a><br><sub>帖子与回复</sub></td>
+    <td width="33%"><a href="docs/images/screenshots/iphone-feed.jpg"><img src="docs/images/screenshots/iphone-feed.jpg" alt="iPhone 发现流"></a><br><sub>紧凑缩略图发现流</sub></td>
+    <td width="33%"><a href="docs/images/screenshots/iphone-thread.jpg"><img src="docs/images/screenshots/iphone-thread.jpg" alt="iPhone 帖子详情"></a><br><sub>楼层与等级徽章</sub></td>
     <td width="33%"><a href="docs/images/screenshots/iphone-forum.jpg"><img src="docs/images/screenshots/iphone-forum.jpg" alt="iPhone 吧页"></a><br><sub>吧内动态</sub></td>
   </tr>
 </table>
@@ -41,8 +41,8 @@
 
 <table>
   <tr>
-    <td width="50%"><a href="docs/images/screenshots/ipad-feed.jpg"><img src="docs/images/screenshots/ipad-feed.jpg" alt="iPad 多栏发现流"></a><br><sub>多栏发现</sub></td>
-    <td width="50%"><a href="docs/images/screenshots/ipad-thread.jpg"><img src="docs/images/screenshots/ipad-thread.jpg" alt="iPad 帖子阅读"></a><br><sub>帖子阅读</sub></td>
+    <td width="50%"><a href="docs/images/screenshots/ipad-feed.jpg"><img src="docs/images/screenshots/ipad-feed.jpg" alt="iPad 多栏发现流"></a><br><sub>横屏三栏发现</sub></td>
+    <td width="50%"><a href="docs/images/screenshots/ipad-thread.jpg"><img src="docs/images/screenshots/ipad-thread.jpg" alt="iPad 帖子阅读"></a><br><sub>宽屏楼层阅读</sub></td>
   </tr>
 </table>
 
@@ -50,8 +50,7 @@
 
 | 平台 | 最低版本 | 分发 |
 | --- | --- | --- |
-| iPhone / iPhone Duo | iOS 17 | GitHub Actions 的 Dev Build / `v*` Release Build 产出 adhoc IPA |
-| iPad | iPadOS 17 | 自适应阅读布局与横/竖独立多栏信息流 |
+| iOS / iPadOS | iOS / iPadOS 17 及以上 | GitHub Releases 提供 adhoc IPA（Actions 同步提供 Dev Build 产物） |
 
 IPA 使用 ad-hoc 签名，不包含开发者描述文件，不能直接安装在普通设备上。使用者需通过自己的开发者签名或侧载工具重新签名。
 

@@ -17,7 +17,7 @@ final class AppPreferences {
             let name = "com.tieba.arc.p41-offline-preferences"
             let defaults = UserDefaults(suiteName: name)!
             defaults.removePersistentDomain(forName: name)
-            defaults.register(defaults: ["safeMode": false, "appearance_mode": "dark",
+            defaults.register(defaults: ["safeMode": false, "appearance_mode": "light",
                 "post_image_style": "compactGrid", "onboarding.completed": !ProcessInfo.processInfo.arguments.contains("-p41Onboarding")])
             return defaults
         }
