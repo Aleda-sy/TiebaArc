@@ -67,6 +67,7 @@ final class P49ExperienceTests: XCTestCase {
         var payload: (message: String, succeeded: Bool)?
         let manager = SignInManager(
             backgroundTasks: background.client,
+            completionNotificationsEnabled: { true },
             completionNotifier: { message, succeeded in
                 payload = (message, succeeded)
                 notified.fulfill()

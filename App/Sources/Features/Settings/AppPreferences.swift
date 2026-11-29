@@ -120,6 +120,12 @@ final class AppPreferences {
     var oksignSlowMode: Bool { didSet { d.set(oksignSlowMode, forKey: "oksign_slow_mode") } }
     var oksignUseOfficialOksign: Bool { didSet { d.set(oksignUseOfficialOksign, forKey: "oksign_use_official_oksign") } }
     var oksignFailAutoStop: Bool { didSet { d.set(oksignFailAutoStop, forKey: "oksign_fail_auto_stop") } }
+    var oksignBackgroundKeepAlive: Bool {
+        didSet { d.set(oksignBackgroundKeepAlive, forKey: "oksign_background_keep_alive") }
+    }
+    var oksignCompletionNotification: Bool {
+        didSet { d.set(oksignCompletionNotification, forKey: "oksign_completion_notification") }
+    }
 
     // MARK: - 使用习惯（对齐 Android HabitSettingsPage）
     /// 图片加载：0 智能加载 / 1 全部原图 / 2 全部不加载
@@ -187,6 +193,8 @@ final class AppPreferences {
         oksignSlowMode = d.object(forKey: "oksign_slow_mode") as? Bool ?? true
         oksignUseOfficialOksign = d.object(forKey: "oksign_use_official_oksign") as? Bool ?? true
         oksignFailAutoStop = d.object(forKey: "oksign_fail_auto_stop") as? Bool ?? true
+        oksignBackgroundKeepAlive = d.object(forKey: "oksign_background_keep_alive") as? Bool ?? false
+        oksignCompletionNotification = d.object(forKey: "oksign_completion_notification") as? Bool ?? false
         imageLoadMode = d.object(forKey: "image_load_mode") as? Int ?? 0
         watermarkType = d.object(forKey: "watermark_type") as? Int ?? 0
         homeForumSort = d.object(forKey: "home_forum_sort") as? Int ?? 0

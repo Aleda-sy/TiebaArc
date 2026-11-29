@@ -1,11 +1,13 @@
 import SwiftUI
 import UIKit
 import AVKit
+import os
 
 @MainActor
 final class NativeVideoPlaybackSession {
+    private static let logger = Logger(subsystem: "com.tieba.arc", category: "AudioSession")
     private(set) var player: AVPlayer?
-    private var audioActive = false
+    private var audioParticipant: TiebaAudioSessionCoordinator.Participant?
     private var statusObservation: NSKeyValueObservation?
     private var playbackFailureObservation: NSObjectProtocol?
     private var onFailure: ((String) -> Void)?
@@ -34,10 +36,11 @@ final class NativeVideoPlaybackSession {
             let message = error?.localizedDescription ?? "视频加载中断，可尝试打开原帖网页。"
             Task { @MainActor [weak self] in self?.reportFailure(message) }
         }
-        let audio = AVAudioSession.sharedInstance()
-        try audio.setCategory(.playback, mode: .moviePlayback)
-        try audio.setActive(true)
-        audioActive = true
+        if audioParticipant == nil {
+            let participant = TiebaAudioSessionCoordinator.Participant.video()
+            try TiebaAudioSessionCoordinator.shared.acquire(participant)
+            audioParticipant = participant
+        }
         player?.play()
     }
 
@@ -51,9 +54,13 @@ final class NativeVideoPlaybackSession {
         player?.pause()
         player?.replaceCurrentItem(with: nil)
         player = nil
-        if audioActive {
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-            audioActive = false
+        if let audioParticipant {
+            do {
+                try TiebaAudioSessionCoordinator.shared.release(audioParticipant)
+            } catch {
+                Self.logger.error("Failed to release video audio session: \(error.localizedDescription, privacy: .public)")
+            }
+            self.audioParticipant = nil
         }
     }
 

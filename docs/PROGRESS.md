@@ -1012,3 +1012,16 @@
 - `Info.plist` 增加 `processing` 后台模式与 `com.tieba.arc.signin.continued.*` permitted identifier；`build_ipa.sh` 在签名前强制校验该配置，并保留 adhoc/strict、Bundle ID、版本和 DEBUG 场景隔离检查。P50 新增 `P50BackgroundAndLayoutTests` 10 项覆盖唯一标识、提交失败/不可用回退、附着保护、进度/标题、过期通知与三形态显隐。
 - 重新生成工程（151 App 源码、1 资源、325 proto、48 测试文件），清理项目内 Release DerivedData 后执行 `./scripts/build_ipa.sh`：退出码 0、`xcodebuild -quiet` 无 warning/error 输出，签名与包内后台配置校验通过；产物 `build/TiebaArc-1.0.2-adhoc.ipa` 为 9,102,007 bytes，SHA-256 `479b418c38eb2af38d705d6a5cb62d5d4460231391f91ffc3fb78bebf09f149e`。
 - `./scripts/test_offline.sh` 在 iPhone 17 Pro / iOS 26.5 执行 **309/309** 通过、0 失败、0 跳过；XcodeBuildMCP 截图确认 iPhone 17 Pro 设置页无栏数项，iPad Pro 13 英寸显示“横屏列表栏数 / 竖屏列表栏数”。真实 iOS 26 实体设备的持续后台、锁屏/灵动岛进度与系统取消，以及 iPhone Duo 折叠切换和 Xcode 27 新异步提交分支仍未验证；P50 单独形成带正文的本地提交，不执行 `git push`。
+
+## P51 — 移除无效持续后台签到并改为可选静音保活（2026-11-30）
+- 真机侧载实测 `BGContinuedProcessingTask` 未生效；完整移除 P50 的 continued-processing 调度、进度映射、`processing` 后台模式与 permitted identifier，恢复原有 `beginBackgroundTask` 短暂后台断言作为默认路径。
+- 新增默认关闭的 `oksignBackgroundKeepAlive`：仅在用户开启且签到运行时启动 `SignInBackgroundKeepAlive`，以 `.playback + .mixWithOthers` 和内存生成的静音 PCM 循环保活，不打断其他 App 的音乐或播客。
+- 静音保活完成、手动停止、切换账号、签到失败、watchdog 或音频中断/媒体服务重置时均立即停止播放并释放后台断言；保活启动失败则无感回退 legacy 路径，legacy assertion 到期但静音音频仍有效时不会误停签到。
+- 新增进程级 `TiebaAudioSessionCoordinator`，让视频与签到保活按参与者共存：视频退场但保活仍在时恢复低干扰混音策略，最后一个参与者退出才停用 session；acquire/release/策略恢复失败会传播给仍存活的保活 owner，避免静默留下错误音频状态。
+- 新增默认关闭的 `oksignCompletionNotification`；签到启动和开启自动补签不再自动索要通知权限，只有用户主动开启该开关且权限为 `.notDetermined` 时才请求，拒绝后开关回弹并提供系统设置入口。
+- 签到结束仍无条件保留 App 内 Toast；仅开关开启时派发本地完成通知，通知内容显式 `sound = nil`，前台展示也按内容声音能力省略 `.sound`，实现静默横幅。
+- 一键签到页新增“后台保活”“签到完成通知”两个默认关闭开关，并重写底部说明；P50 的 `hasObservedRegularLayout`、大屏栏数显隐及“（展开时）”文案完整保留。
+- 删除 P50 的 8 项 continued-processing 测试，保留大屏显隐用例；新增 `P51BackgroundOptionsTests` 19 项覆盖默认关闭、持久化、启动成功/失败、完成/停止/异常释放、音频所有权协调与失败广播、assertion attach/通知等待期间过期、迟到进度隔离、通知默认静默与释放顺序。
+- 重新生成工程（152 App 源码、1 资源、325 proto、49 测试文件），清理项目内 Release DerivedData 后执行 `./scripts/build_ipa.sh`：退出码 0、无 warning/error，包内后台模式精确为 `["audio"]` 且无 BGTask identifier，adhoc/strict、Bundle ID、版本与 DEBUG 场景隔离校验通过。
+- 产物 `build/TiebaArc-1.0.2-adhoc.ipa` 为 9,116,254 bytes，SHA-256 `6c34f6472a105e823d324f7b8d94c0d1cd5743ddc0945bd12d23016c2227d393`；离线测试 **320/320** 通过、0 失败、0 跳过。
+- iPhone 17 Pro / iOS 26.5 使用 DEBUG 离线场景实点并查看截图：一键签到页两个新开关均为关闭状态，深色模式下标题、说明与 footer 清晰；真实后台音频保活、锁屏续航、外部音频混音、权限拒绝/跳转设置及实体设备路径仍未验证。P51 单独形成带正文的本地提交，不执行 `git push`。

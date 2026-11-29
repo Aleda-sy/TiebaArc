@@ -388,7 +388,12 @@ struct FontScaleView: View {
 
 struct OKSignSettingsView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
     @Bindable private var prefs = AppPreferences.shared
+    @State private var notificationRequestInFlight = false
+    @State private var showNotificationPermissionAlert = false
+    @State private var awaitingNotificationSettings = false
     private var manager: SignInManager { appState.signInManager }
 
     var body: some View {
@@ -421,6 +426,28 @@ struct OKSignSettingsView: View {
                 Toggle(isOn: $prefs.oksignFailAutoStop) {
                     SettingsLabel("失败自动停止", systemImage: "stop.circle", tint: .red)
                 }
+            }
+
+            Section {
+                Toggle(isOn: $prefs.oksignBackgroundKeepAlive) {
+                    SettingsLabel("后台保活", systemImage: "waveform",
+                                  tint: .indigo,
+                                  subtitle: "签到期间播放静音音频，不打断其他 App 的音乐或播客")
+                }
+                .disabled(manager.isRunning)
+                .accessibilityIdentifier("sign.backgroundKeepAlive")
+
+                Toggle(isOn: completionNotificationBinding) {
+                    SettingsLabel("签到完成通知", systemImage: "bell.badge",
+                                  tint: .orange,
+                                  subtitle: "静音送达横幅，可前往系统设置管理权限")
+                }
+                .disabled(notificationRequestInFlight)
+                .accessibilityIdentifier("sign.completionNotification")
+            } header: {
+                Text("后台与通知")
+            } footer: {
+                Text("默认仅使用系统允许的短暂后台时间。开启后台保活后，仅在签到执行期间以静音音频保活，不打断其他音频播放，签到结束立即释放。签到完成通知默认关闭；开启后仅在已获通知权限时静默送达。")
             }
 
             Section {
@@ -458,14 +485,60 @@ struct OKSignSettingsView: View {
                         .accessibilityIdentifier("sign.result")
                 }
             } footer: {
-                Text("关闭此页后签到会继续，再次进入可查看进度。安全模式不影响签到；iOS 26 及更新系统会申请持续后台处理，较旧系统仅能使用系统允许的短暂后台时间。")
+                Text("关闭此页后签到会继续，再次进入可查看进度。安全模式不影响签到。")
             }
         }
         .navigationTitle("一键签到")
         .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: prefs.autoSign) { _, enabled in
-            guard enabled else { return }
-            Task { _ = await NotifyScheduler.requestPermissionIfNeeded() }
+        .alert("无法开启签到完成通知", isPresented: $showNotificationPermissionAlert) {
+            Button("打开系统设置") {
+                if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+                    awaitingNotificationSettings = true
+                    openURL(url)
+                }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("系统通知权限尚未开启，签到仍可正常使用。")
+        }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            await syncNotificationPermission()
+        }
+    }
+
+    private var completionNotificationBinding: Binding<Bool> {
+        Binding(get: { prefs.oksignCompletionNotification },
+                set: { enabled in
+                    guard enabled else {
+                        prefs.oksignCompletionNotification = false
+                        return
+                    }
+                    guard !notificationRequestInFlight else { return }
+                    notificationRequestInFlight = true
+                    Task {
+                        let granted = await NotifyScheduler.requestPermissionIfNeeded()
+                        prefs.oksignCompletionNotification = granted
+                        notificationRequestInFlight = false
+                        if !granted { showNotificationPermissionAlert = true }
+                    }
+                })
+    }
+
+    private func syncNotificationPermission() async {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        guard !Task.isCancelled else { return }
+        let authorized = SignInNotificationPolicy.decision(
+            for: settings.authorizationStatus
+        ) == .authorized
+        if authorized {
+            if awaitingNotificationSettings {
+                prefs.oksignCompletionNotification = true
+            }
+            awaitingNotificationSettings = false
+        } else if prefs.oksignCompletionNotification || awaitingNotificationSettings {
+            prefs.oksignCompletionNotification = false
+            awaitingNotificationSettings = false
         }
     }
 

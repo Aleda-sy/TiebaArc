@@ -38,12 +38,13 @@ if [[ -z "$APP_VERSION" || "$APP_VERSION" == .* || "$APP_VERSION" == *. || "$APP
   echo "❌ App 版本号格式异常: $APP_VERSION" >&2
   exit 1
 fi
-BACKGROUND_MODE="$(/usr/libexec/PlistBuddy -c 'Print :UIBackgroundModes:1' "$APP_PATH/Info.plist" 2>/dev/null || true)"
-BACKGROUND_IDENTIFIER="$(/usr/libexec/PlistBuddy -c 'Print :BGTaskSchedulerPermittedIdentifiers:0' "$APP_PATH/Info.plist" 2>/dev/null || true)"
-[ "$BACKGROUND_MODE" = "processing" ] \
-  || { echo "❌ 缺少 processing 后台模式: $BACKGROUND_MODE"; exit 1; }
-[ "$BACKGROUND_IDENTIFIER" = "com.tieba.arc.signin.continued.*" ] \
-  || { echo "❌ 持续签到后台标识异常: $BACKGROUND_IDENTIFIER"; exit 1; }
+BACKGROUND_MODES_JSON="$(plutil -extract UIBackgroundModes json -o - "$APP_PATH/Info.plist")"
+[[ "$BACKGROUND_MODES_JSON" == '["audio"]' ]] \
+  || { echo "❌ 后台模式必须且只能为 audio: $BACKGROUND_MODES_JSON"; exit 1; }
+if /usr/libexec/PlistBuddy -c 'Print :BGTaskSchedulerPermittedIdentifiers' "$APP_PATH/Info.plist" >/dev/null 2>&1; then
+  echo "❌ 不应再声明 BGTaskSchedulerPermittedIdentifiers" >&2
+  exit 1
+fi
 IPA_NAME="$APP_NAME-$APP_VERSION-adhoc.ipa"
 IPA_PATH="$BUILD_DIR/$IPA_NAME"
 SHA_PATH="$IPA_PATH.sha256"

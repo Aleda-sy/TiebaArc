@@ -34,7 +34,7 @@ final class SignInManager {
     typealias Runner = @MainActor (
         Account, Options, @escaping @MainActor (OKSigner.SignProgress) -> Void
     ) async -> Bool
-    typealias CompletionNotifier = @MainActor (String, Bool) -> Void
+    typealias CompletionNotifier = @MainActor (String, Bool) async -> Void
 
     private(set) var isRunning = false
     private(set) var progress: OKSigner.SignProgress?
@@ -43,37 +43,38 @@ final class SignInManager {
 
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var runID: UUID?
+    @ObservationIgnored private var backgroundLeaseID: UUID?
     @ObservationIgnored private var accountUID: String?
-    @ObservationIgnored private var backgroundExecutionLease: SignInBackgroundExecutionLease?
+    @ObservationIgnored private var backgroundTaskID = UIBackgroundTaskIdentifier.invalid
+    @ObservationIgnored private var keepAliveIsActive = false
+    @ObservationIgnored private var isFinishing = false
+    @ObservationIgnored private var finalizationTask: Task<Void, Never>?
     @ObservationIgnored private var watchdogTask: Task<Void, Never>?
-    private let backgroundExecution: SignInBackgroundExecutionController
+    private let backgroundTasks: BackgroundTaskClient
+    private let backgroundKeepAlive: SignInBackgroundKeepAlive
+    private let backgroundKeepAliveEnabled: @MainActor () -> Bool
+    private let completionNotificationsEnabled: @MainActor () -> Bool
     private let now: () -> Date
     private let completionNotifier: CompletionNotifier
     private let stallTimeout: Duration
     private let runner: Runner
 
-    init(backgroundTasks: BackgroundTaskClient? = nil, now: @escaping () -> Date = Date.init,
-         backgroundExecution: SignInBackgroundExecutionController? = nil,
+    init(backgroundTasks: BackgroundTaskClient? = nil,
+         backgroundKeepAlive: SignInBackgroundKeepAlive? = nil,
+         backgroundKeepAliveEnabled: @escaping @MainActor () -> Bool = { false },
+         completionNotificationsEnabled: @escaping @MainActor () -> Bool = { false },
+         now: @escaping () -> Date = Date.init,
          completionNotifier: CompletionNotifier? = nil,
          stallTimeout: Duration = .seconds(25),
          runner: Runner? = nil) {
-        let legacy = backgroundTasks ?? .live
-        if let backgroundExecution {
-            self.backgroundExecution = backgroundExecution
-        } else if backgroundTasks == nil {
-            self.backgroundExecution = .live(legacy: legacy)
-        } else {
-            // Injected assertion clients are test doubles and must not reach the
-            // simulator's real background-task scheduler.
-            self.backgroundExecution = SignInBackgroundExecutionController(
-                continuedProcessing: nil,
-                legacy: legacy
-            )
-        }
+        self.backgroundTasks = backgroundTasks ?? .live
+        self.backgroundKeepAlive = backgroundKeepAlive ?? SignInBackgroundKeepAlive()
+        self.backgroundKeepAliveEnabled = backgroundKeepAliveEnabled
+        self.completionNotificationsEnabled = completionNotificationsEnabled
         self.now = now
         self.stallTimeout = stallTimeout
         self.completionNotifier = completionNotifier ?? { message, succeeded in
-            NotifyScheduler.notifySignInCompletion(message: message, succeeded: succeeded)
+            await NotifyScheduler.notifySignInCompletion(message: message, succeeded: succeeded)
         }
         self.runner = runner ?? { account, options, onProgress in
             await OKSigner.run(account: account, slowMode: options.slowMode,
@@ -87,31 +88,54 @@ final class SignInManager {
     func start(account: Account, options: Options = .init(),
                prepareAccount: (@MainActor () async -> Account?)? = nil,
                onSuccess: (@MainActor (String, Date) -> Void)? = nil) -> Bool {
-        guard !isRunning else { return false }
+        guard !isRunning, !isFinishing else { return false }
         let id = UUID()
         runID = id
+        backgroundLeaseID = id
         accountUID = account.uid
         isRunning = true
         progress = .init(total: 0, stage: "正在检查登录信息…")
         resultText = nil
         completionToast = nil
 
-        let executionLease = backgroundExecution.begin(
-            onContinuedExpiration: { [weak self] in
-                guard let self, self.runID == id else { return }
-                self.stop(reason: .continuedProcessingExpired)
-            },
-            onLegacyExpiration: { [weak self] in
-                guard let self, self.runID == id else { return }
-                self.stop(reason: .backgroundExpired)
+        if backgroundKeepAliveEnabled() {
+            do {
+                try backgroundKeepAlive.start { [weak self] in
+                    guard let self, self.runID == id else { return }
+                    self.stop(reason: .audioKeepAliveFailed)
+                }
+                keepAliveIsActive = true
+            } catch {
+                keepAliveIsActive = false
             }
-        )
-        // A system expiration can arrive while acquiring the execution lease.
+        }
+
+        var assertion = UIBackgroundTaskIdentifier.invalid
+        var assertionExpiredBeforeAttach = false
+        assertion = backgroundTasks.begin { [weak self] in
+            guard let self, self.backgroundLeaseID == id else { return }
+            guard assertion != .invalid else {
+                assertionExpiredBeforeAttach = true
+                return
+            }
+            self.endBackgroundTask()
+            guard !self.keepAliveIsActive else { return }
+            self.stop(reason: .backgroundExpired)
+        }
         guard runID == id else {
-            executionLease.finish(success: false)
+            endBackgroundTask(assertion)
+            backgroundLeaseID = nil
+            stop(reason: .backgroundExpired)
             return true
         }
-        backgroundExecutionLease = executionLease
+        backgroundTaskID = assertion
+        if assertionExpiredBeforeAttach {
+            endBackgroundTask(assertion)
+            if !keepAliveIsActive {
+                stop(reason: .backgroundExpired)
+                return true
+            }
+        }
         armWatchdog(id: id)
         task = Task { [self] in
             guard runID == id, !Task.isCancelled else { return }
@@ -129,7 +153,7 @@ final class SignInManager {
             }
             guard runID == id else { return }
             let completedNormally = progress?.completedNormally == true
-            finish(succeeded: succeeded, backgroundSuccess: succeeded || completedNormally)
+            finish(succeeded: succeeded)
             if succeeded || completedNormally { onSuccess?(account.uid, now()) }
         }
         return true
@@ -148,16 +172,20 @@ final class SignInManager {
     }
 
     private enum StopReason {
-        case manual, accountChanged, backgroundExpired, continuedProcessingExpired, stalled
+        case manual, accountChanged, backgroundExpired, audioKeepAliveFailed, stalled
 
         func message(progress: OKSigner.SignProgress) -> String {
             switch self {
-            case .manual: return "签到已停止"
-            case .accountChanged: return "当前账号已切换或退出，签到已停止"
-            case .backgroundExpired: return "后台执行时间已用完，签到已停止，可重新开始完成剩余贴吧"
-            case .continuedProcessingExpired:
-                return "后台签到已中止，已处理 \(progress.signedCount)/\(progress.total)，可回到 App 继续剩余贴吧"
-            case .stalled: return "签到长时间无进度，已停止；请检查网络后重新开始"
+            case .manual:
+                return "签到已停止"
+            case .accountChanged:
+                return "当前账号已切换或退出，签到已停止"
+            case .backgroundExpired:
+                return "后台执行时间已用完，签到已停止，可重新开始完成剩余贴吧"
+            case .audioKeepAliveFailed:
+                return "后台静音保活已中断，已处理 \(progress.signedCount)/\(progress.total)，可回到 App 继续剩余贴吧"
+            case .stalled:
+                return "签到长时间无进度，已停止；请检查网络后重新开始"
             }
         }
     }
@@ -173,7 +201,9 @@ final class SignInManager {
         finish(succeeded: false)
     }
 
-    private func finish(succeeded: Bool, backgroundSuccess: Bool? = nil) {
+    private func finish(succeeded: Bool) {
+        guard !isFinishing else { return }
+        isFinishing = true
         var value = progress ?? .init(total: 0)
         value.finished = true
         progress = value
@@ -184,18 +214,44 @@ final class SignInManager {
         completionToast = .init(message: text, succeeded: succeeded)
         watchdogTask?.cancel()
         watchdogTask = nil
-        runID = nil
-        accountUID = nil
         task = nil
         isRunning = false
-        completionNotifier(text, succeeded)
-        backgroundExecutionLease?.finish(success: backgroundSuccess ?? succeeded)
-        backgroundExecutionLease = nil
+        runID = nil
+        accountUID = nil
+        let shouldNotify = completionNotificationsEnabled()
+        if shouldNotify {
+            finalizationTask = Task { [self] in
+                await completionNotifier(text, succeeded)
+                releaseBackgroundResources()
+            }
+        } else {
+            releaseBackgroundResources()
+        }
+    }
+
+    private func releaseBackgroundResources() {
+        var cleanupError: Error?
+        if backgroundKeepAlive.isActive {
+            do {
+                try backgroundKeepAlive.stop()
+            } catch {
+                cleanupError = error
+            }
+        }
+        keepAliveIsActive = false
+        endBackgroundTask()
+        backgroundLeaseID = nil
+        if let cleanupError {
+            let message = "签到已结束，但音频会话释放失败：\(cleanupError.localizedDescription)"
+            resultText = message
+            completionToast = .init(message: message, succeeded: false)
+        }
+        isFinishing = false
+        finalizationTask = nil
     }
 
     private func receiveProgress(_ value: OKSigner.SignProgress, runID id: UUID) {
         progress = value
-        backgroundExecutionLease?.update(SignInBackgroundProgress(progress: value))
         if value.finished {
             watchdogTask?.cancel()
             watchdogTask = nil
@@ -215,6 +271,15 @@ final class SignInManager {
         }
     }
 
+    private func endBackgroundTask() {
+        endBackgroundTask(backgroundTaskID)
+    }
+
+    private func endBackgroundTask(_ id: UIBackgroundTaskIdentifier) {
+        guard id != .invalid else { return }
+        if backgroundTaskID == id { backgroundTaskID = .invalid }
+        backgroundTasks.end(id)
+    }
 }
 
 enum SignInSchedule {

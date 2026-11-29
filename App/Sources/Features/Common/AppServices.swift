@@ -501,17 +501,22 @@ enum NotifyScheduler {
         }
     }
 
-    static func notifySignInCompletion(message: String, succeeded: Bool) {
+    static func notifySignInCompletion(message: String, succeeded: Bool) async {
+        let content = signInCompletionContent(message: message, succeeded: succeeded)
+        let request = UNNotificationRequest(identifier: "signin-\(UUID().uuidString)",
+                                            content: content, trigger: nil)
+        // Await enqueue while the caller still owns its background execution lease.
+        try? await UNUserNotificationCenter.current().add(request)
+    }
+
+    static func signInCompletionContent(message: String,
+                                        succeeded: Bool) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = SignInCompletionNotice.title
         content.body = String(message.prefix(240))
-        content.sound = .default
+        content.sound = nil
         content.userInfo = ["succeeded": succeeded]
-        let request = UNNotificationRequest(identifier: "signin-\(UUID().uuidString)",
-                                            content: content, trigger: nil)
-        // Enqueue before BGTask completion so foreground completion or a short
-        // background suspension window cannot swallow the notification request.
-        UNUserNotificationCenter.current().add(request) { _ in }
+        return content
     }
 
     /// 拉未读数：更新底栏角标（不依赖通知授权）+ 对 reply/at 发本地通知（需授权）
@@ -560,7 +565,11 @@ private final class NotificationPresentationDelegate: NSObject, UNUserNotificati
                                 willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler:
                                 @escaping (UNNotificationPresentationOptions) -> Void) {
-        completionHandler([.banner, .sound, .badge])
+        var options: UNNotificationPresentationOptions = [.banner, .badge]
+        if notification.request.content.sound != nil {
+            options.insert(.sound)
+        }
+        completionHandler(options)
     }
 }
 

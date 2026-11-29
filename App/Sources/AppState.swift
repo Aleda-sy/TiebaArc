@@ -14,7 +14,10 @@ final class AppState {
         }
     }
     var allAccounts: [Account] = []
-    let signInManager = SignInManager()
+    let signInManager = SignInManager(
+        backgroundKeepAliveEnabled: { AppPreferences.shared.oksignBackgroundKeepAlive },
+        completionNotificationsEnabled: { AppPreferences.shared.oksignCompletionNotification }
+    )
     let aboutUpdater = AboutUpdateModel()
 
     // 持久化设施不是视图状态；不可变引用不参与 Observation。
@@ -95,7 +98,6 @@ final class AppState {
     @discardableResult
     func startSignIn(isAutomatic: Bool = false) -> Bool {
         guard let account, !account.bduss.isEmpty else { return false }
-        Task { _ = await NotifyScheduler.requestPermissionIfNeeded() }
         let options = SignInManager.Options(slowMode: prefs.oksignSlowMode,
                                             useMSign: prefs.oksignUseOfficialOksign,
                                             failAutoStop: isAutomatic ? false : prefs.oksignFailAutoStop)
