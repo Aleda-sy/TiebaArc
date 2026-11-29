@@ -1025,3 +1025,13 @@
 - 重新生成工程（152 App 源码、1 资源、325 proto、49 测试文件），清理项目内 Release DerivedData 后执行 `./scripts/build_ipa.sh`：退出码 0、无 warning/error，包内后台模式精确为 `["audio"]` 且无 BGTask identifier，adhoc/strict、Bundle ID、版本与 DEBUG 场景隔离校验通过。
 - 产物 `build/TiebaArc-1.0.2-adhoc.ipa` 为 9,116,254 bytes，SHA-256 `6c34f6472a105e823d324f7b8d94c0d1cd5743ddc0945bd12d23016c2227d393`；离线测试 **320/320** 通过、0 失败、0 跳过。
 - iPhone 17 Pro / iOS 26.5 使用 DEBUG 离线场景实点并查看截图：一键签到页两个新开关均为关闭状态，深色模式下标题、说明与 footer 清晰；真实后台音频保活、锁屏续航、外部音频混音、权限拒绝/跳转设置及实体设备路径仍未验证。P51 单独形成带正文的本地提交，不执行 `git push`。
+
+## P52 — 一键签到操作区前置（2026-11-30）
+- 将包含“立即一键签到”、运行进度、停止按钮、结果与说明的分区移到一键签到页面首个 `Section`，打开页面即可直接操作和查看状态。
+- 顶部操作区之后依次保留“自动签到”“签到行为”“后台与通知”三个配置分区，分区内容、开关状态与交互逻辑均未改变。
+- 原有 `sign.start`、`sign.progress`、`sign.cancel`、`sign.result` 等辅助功能标识保持不变，避免影响既有自动化与无障碍路径。
+- 重新生成工程（152 App 源码、1 资源、325 proto、49 测试文件），清理本项目 Release DerivedData 后执行 `./scripts/build_ipa.sh`。
+- Release 构建退出码 0、无 warning/error，adhoc/strict、Bundle ID、版本、后台配置及 DEBUG 场景隔离校验全部通过。
+- 产物 `build/TiebaArc-1.0.2-adhoc.ipa` 为 9,115,965 bytes，SHA-256 `6b95f7dd4b76d706ff0b31139e9ba8a945c02def218a933c3cc613fc829f61b9`。
+- `./scripts/test_offline.sh` 在 iPhone 17 Pro / iOS 26.5 执行 **320/320** 通过、0 失败、0 跳过。
+- XcodeBuildMCP 首屏截图确认“立即一键签到”按钮及说明位于页面顶部，其下完整显示三个配置分区；P52 单独形成带正文的本地提交，不执行 `git push`。

@@ -399,6 +399,44 @@ struct OKSignSettingsView: View {
     var body: some View {
         Form {
             Section {
+                Button {
+                    appState.startSignIn()
+                } label: {
+                    HStack {
+                        SettingsLabel("立即一键签到", systemImage: "checkmark.seal", tint: .green)
+                        Spacer()
+                        if manager.isRunning { ProgressView() }
+                    }
+                }
+                .disabled(manager.isRunning || !appState.isLoggedIn)
+                .accessibilityIdentifier("sign.start")
+                if !appState.isLoggedIn {
+                    Text("请先登录").font(.footnote).foregroundStyle(.secondary)
+                }
+                if let progress = manager.progress, !progress.finished {
+                    Text(progress.stage).font(.footnote).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("sign.progress")
+                }
+                if let progress = manager.progress, progress.total > 0 {
+                    if manager.isRunning {
+                        ProgressView(value: Double(progress.signedCount), total: Double(progress.total))
+                    }
+                    Text("已处理 \(progress.signedCount)/\(progress.total) · 成功 \(progress.successCount) · 跳过 \(progress.skippedCount) · 失败 \(progress.failureCount)")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                if manager.isRunning {
+                    Button("停止签到", role: .destructive) { manager.stop() }
+                        .accessibilityIdentifier("sign.cancel")
+                }
+                if let resultText = manager.resultText {
+                    Text(resultText).font(.footnote)
+                        .accessibilityIdentifier("sign.result")
+                }
+            } footer: {
+                Text("关闭此页后签到会继续，再次进入可查看进度。安全模式不影响签到。")
+            }
+
+            Section {
                 Toggle(isOn: $prefs.autoSign) {
                     SettingsLabel("前台自动补签", systemImage: "calendar.badge.checkmark", tint: .green)
                 }
@@ -448,44 +486,6 @@ struct OKSignSettingsView: View {
                 Text("后台与通知")
             } footer: {
                 Text("默认仅使用系统允许的短暂后台时间。开启后台保活后，仅在签到执行期间以静音音频保活，不打断其他音频播放，签到结束立即释放。签到完成通知默认关闭；开启后仅在已获通知权限时静默送达。")
-            }
-
-            Section {
-                Button {
-                    appState.startSignIn()
-                } label: {
-                    HStack {
-                        SettingsLabel("立即一键签到", systemImage: "checkmark.seal", tint: .green)
-                        Spacer()
-                        if manager.isRunning { ProgressView() }
-                    }
-                }
-                .disabled(manager.isRunning || !appState.isLoggedIn)
-                .accessibilityIdentifier("sign.start")
-                if !appState.isLoggedIn {
-                    Text("请先登录").font(.footnote).foregroundStyle(.secondary)
-                }
-                if let progress = manager.progress, !progress.finished {
-                    Text(progress.stage).font(.footnote).foregroundStyle(.secondary)
-                        .accessibilityIdentifier("sign.progress")
-                }
-                if let progress = manager.progress, progress.total > 0 {
-                    if manager.isRunning {
-                        ProgressView(value: Double(progress.signedCount), total: Double(progress.total))
-                    }
-                    Text("已处理 \(progress.signedCount)/\(progress.total) · 成功 \(progress.successCount) · 跳过 \(progress.skippedCount) · 失败 \(progress.failureCount)")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-                if manager.isRunning {
-                    Button("停止签到", role: .destructive) { manager.stop() }
-                        .accessibilityIdentifier("sign.cancel")
-                }
-                if let resultText = manager.resultText {
-                    Text(resultText).font(.footnote)
-                        .accessibilityIdentifier("sign.result")
-                }
-            } footer: {
-                Text("关闭此页后签到会继续，再次进入可查看进度。安全模式不影响签到。")
             }
         }
         .navigationTitle("一键签到")
