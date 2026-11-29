@@ -1,4 +1,4 @@
-name: TiebaArc Build
+name: TiebaArc Dev Build
 
 on:
   push:
@@ -28,7 +28,7 @@ jobs:
       - name: Select latest stable Xcode
         run: |
           BEST_XCODE="$(python3 - << 'PY'
-          import glob, os, plistlib, re, sys
+          import glob, os, plistlib, re
 
           candidates = []
           for app in sorted(glob.glob('/Applications/Xcode*.app')):
@@ -38,20 +38,19 @@ jobs:
               with open(plist_path, 'rb') as f:
                   info = plistlib.load(f)
               version = str(info.get('CFBundleShortVersionString', ''))
-              name = os.path.basename(app)
-              is_beta = 'beta' in name.lower() or 'beta' in version.lower()
-              nums = tuple(int(x) for x in re.findall(r'\d+', version)) or (0,)
-              candidates.append((is_beta, nums, app, version))
+              label = f"{os.path.basename(app)} {version}".lower()
+              if any(token in label for token in ('beta', 'alpha', 'rc', 'release candidate')):
+                  continue
+              numbers = tuple(int(x) for x in re.findall(r'\d+', version)) or (0,)
+              candidates.append((numbers, app, version))
 
           if not candidates:
-              raise SystemExit('No /Applications/Xcode*.app found')
-          stable = [c for c in candidates if not c[0]]
-          pool = stable or candidates
-          best = max(pool, key=lambda c: (c[1], c[2]))
-          print(best[2])
+              raise SystemExit('No stable /Applications/Xcode*.app found')
+          best = max(candidates, key=lambda item: (item[0], item[1]))
+          print(best[1])
           PY
           )"
-          echo "Selected Xcode: $BEST_XCODE"
+          echo "Selected stable Xcode: $BEST_XCODE"
           sudo xcode-select -s "$BEST_XCODE/Contents/Developer"
 
       - name: Show Apple toolchain
@@ -69,9 +68,12 @@ jobs:
 
       - name: Build and verify adhoc IPA
         run: |
+          set -euo pipefail
           ./scripts/build_ipa.sh
           APP_INFO="build/DerivedData/Build/Products/Release-iphoneos/TiebaArc.app/Info.plist"
           APP_VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP_INFO")"
+          APP_BUILD="$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$APP_INFO")"
+          SHORT_SHA="${GITHUB_SHA:0:7}"
           IPA_PATH="build/TiebaArc-${APP_VERSION}-adhoc.ipa"
           SHA_PATH="${IPA_PATH}.sha256"
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP_INFO")" = "com.tieba.arc"
@@ -79,23 +81,28 @@ jobs:
           test -f "$SHA_PATH"
           (cd build && shasum -a 256 -c "$(basename "$SHA_PATH")")
           IPA_SHA256="$(awk '{print $1}' "$SHA_PATH")"
+          IPA_SIZE="$(stat -f%z "$IPA_PATH")"
           XCODE_VER="$(xcodebuild -version | tr '\n' ' ' | sed 's/ *$//')"
           IOS_SDK_VER="$(xcrun --sdk iphoneos --show-sdk-version)"
+          ARTIFACT_NAME="TiebaArc-dev-${APP_VERSION}-${SHORT_SHA}-adhoc"
           {
-            echo "### TiebaArc Build Summary"
+            echo "### TiebaArc Dev Build Summary"
             echo ""
             echo "| Field | Value |"
             echo "| --- | --- |"
-            echo "| App Version | \`$APP_VERSION\` |"
-            echo "| Bundle ID | \`com.tieba.arc\` |"
-            echo "| Xcode | \`$XCODE_VER\` |"
-            echo "| iOS SDK | \`$IOS_SDK_VER\` |"
-            echo "| IPA File | \`$(basename "$IPA_PATH")\` |"
-            echo "| SHA-256 | \`$IPA_SHA256\` |"
+            echo "| Trigger | \`${GITHUB_EVENT_NAME}\` on \`${GITHUB_REF_NAME}\` |"
+            echo "| App Version | \`${APP_VERSION} (${APP_BUILD})\` |"
+            echo "| Short SHA | \`${SHORT_SHA}\` |"
+            echo "| Xcode | \`${XCODE_VER}\` |"
+            echo "| iOS SDK | \`${IOS_SDK_VER}\` |"
+            echo "| IPA Size | \`${IPA_SIZE} bytes\` |"
+            echo "| SHA-256 | \`${IPA_SHA256}\` |"
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "TIEBAARC_IPA_PATH=$IPA_PATH" >> "$GITHUB_ENV"
-          echo "TIEBAARC_SHA_PATH=$SHA_PATH" >> "$GITHUB_ENV"
-          echo "TIEBAARC_ARTIFACT_NAME=TiebaArc-${APP_VERSION}-adhoc" >> "$GITHUB_ENV"
+          {
+            echo "TIEBAARC_IPA_PATH=$IPA_PATH"
+            echo "TIEBAARC_SHA_PATH=$SHA_PATH"
+            echo "TIEBAARC_ARTIFACT_NAME=$ARTIFACT_NAME"
+          } >> "$GITHUB_ENV"
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4

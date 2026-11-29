@@ -1,0 +1,111 @@
+name: TiebaArc Release Build
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Select latest stable Xcode
+        run: |
+          BEST_XCODE="$(python3 - << 'PY'
+          import glob, os, plistlib, re
+
+          candidates = []
+          for app in sorted(glob.glob('/Applications/Xcode*.app')):
+              plist_path = os.path.join(app, 'Contents', 'Info.plist')
+              if not os.path.isfile(plist_path):
+                  continue
+              with open(plist_path, 'rb') as f:
+                  info = plistlib.load(f)
+              version = str(info.get('CFBundleShortVersionString', ''))
+              label = f"{os.path.basename(app)} {version}".lower()
+              if any(token in label for token in ('beta', 'alpha', 'rc', 'release candidate')):
+                  continue
+              numbers = tuple(int(x) for x in re.findall(r'\d+', version)) or (0,)
+              candidates.append((numbers, app, version))
+
+          if not candidates:
+              raise SystemExit('No stable /Applications/Xcode*.app found')
+          best = max(candidates, key=lambda item: (item[0], item[1]))
+          print(best[1])
+          PY
+          )"
+          echo "Selected stable Xcode: $BEST_XCODE"
+          sudo xcode-select -s "$BEST_XCODE/Contents/Developer"
+
+      - name: Show Apple toolchain
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+          xcrun simctl list runtimes
+
+      - name: Generate Xcode project
+        run: python3 scripts/gen_project.py
+
+      - name: Run offline unit tests
+        run: ./scripts/test_offline.sh
+
+      - name: Build, validate and verify release IPA
+        run: |
+          set -euo pipefail
+          ./scripts/build_ipa.sh
+          APP_INFO="build/DerivedData/Build/Products/Release-iphoneos/TiebaArc.app/Info.plist"
+          APP_VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP_INFO")"
+          APP_BUILD="$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$APP_INFO")"
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          IPA_PATH="build/TiebaArc-${APP_VERSION}-adhoc.ipa"
+          SHA_PATH="${IPA_PATH}.sha256"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP_INFO")" = "com.tieba.arc"
+          test -f "$IPA_PATH"
+          test -f "$SHA_PATH"
+          (cd build && shasum -a 256 -c "$(basename "$SHA_PATH")")
+          IPA_SHA256="$(awk '{print $1}' "$SHA_PATH")"
+          IPA_SIZE="$(stat -f%z "$IPA_PATH")"
+          XCODE_VER="$(xcodebuild -version | tr '\n' ' ' | sed 's/ *$//')"
+          IOS_SDK_VER="$(xcrun --sdk iphoneos --show-sdk-version)"
+          EXPANDED_TAG_CHECK="manual dispatch: no tag/version requirement"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            bash scripts/validate_release_tag.sh "$GITHUB_REF_NAME" "$APP_VERSION"
+            EXPANDED_TAG_CHECK="passed: ${GITHUB_REF_NAME} == v${APP_VERSION}"
+          fi
+          ARTIFACT_NAME="TiebaArc-${APP_VERSION}-adhoc"
+          {
+            echo "### TiebaArc Release Build Summary"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Trigger | \`${GITHUB_EVENT_NAME}\` on \`${GITHUB_REF_NAME}\` |"
+            echo "| Tag / Version | \`${EXPANDED_TAG_CHECK}\` |"
+            echo "| App Version | \`${APP_VERSION} (${APP_BUILD})\` |"
+            echo "| Commit | \`${SHORT_SHA}\` |"
+            echo "| Bundle ID | \`com.tieba.arc\` |"
+            echo "| Xcode | \`${XCODE_VER}\` |"
+            echo "| iOS SDK | \`${IOS_SDK_VER}\` |"
+            echo "| IPA Size | \`${IPA_SIZE} bytes\` |"
+            echo "| SHA-256 | \`${IPA_SHA256}\` |"
+            echo "| Verification | adhoc/strict, no profile/video/DEBUG scenario markers |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "TIEBAARC_RELEASE_IPA_PATH=$IPA_PATH"
+            echo "TIEBAARC_RELEASE_SHA_PATH=$SHA_PATH"
+            echo "TIEBAARC_RELEASE_ARTIFACT_NAME=$ARTIFACT_NAME"
+          } >> "$GITHUB_ENV"
+
+      - name: Upload release IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.TIEBAARC_RELEASE_ARTIFACT_NAME }}
+          path: |
+            ${{ env.TIEBAARC_RELEASE_IPA_PATH }}
+            ${{ env.TIEBAARC_RELEASE_SHA_PATH }}
+          if-no-files-found: error

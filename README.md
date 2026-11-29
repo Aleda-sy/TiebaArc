@@ -7,7 +7,7 @@
 <p align="center">基于 SwiftUI 与 UIKit 构建的 iOS / iPadOS 原生第三方百度贴吧客户端</p>
 
 <p align="center">
-  <a href="https://github.com/Tesget512/TiebaArc/actions/workflows/build-ipa.yml"><img alt="TiebaArc Build" src="https://github.com/Tesget512/TiebaArc/actions/workflows/build-ipa.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/Tesget512/TiebaArc/actions/workflows/dev-build.yml"><img alt="TiebaArc Dev Build" src="https://github.com/Tesget512/TiebaArc/actions/workflows/dev-build.yml/badge.svg?branch=main"></a>
   <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0-blue">
   <img alt="Platform" src="https://img.shields.io/badge/platform-iOS%20%7C%20iPadOS-4477E0">
   <img alt="Minimum OS" src="https://img.shields.io/badge/iOS-17%2B-555">
@@ -50,7 +50,7 @@
 
 | 平台 | 最低版本 | 分发 |
 | --- | --- | --- |
-| iPhone / iPhone Duo | iOS 17 | GitHub Actions（最新 Xcode 27+）产出 adhoc IPA，校验后手动上传至 GitHub Releases |
+| iPhone / iPhone Duo | iOS 17 | GitHub Actions 的 Dev Build / `v*` Release Build 产出 adhoc IPA |
 | iPad | iPadOS 17 | 自适应阅读布局与横/竖独立多栏信息流 |
 
 IPA 使用 ad-hoc 签名，不包含开发者描述文件，不能直接安装在普通设备上。使用者需通过自己的开发者签名或侧载工具重新签名。
@@ -66,7 +66,12 @@ python3 scripts/gen_project.py
 
 构建会依据 App 版本输出 `build/TiebaArc-<版本号>-adhoc.ipa` 及对应的 `.sha256` 文件。把两个文件放在同一目录，可用 `shasum -a 256 -c <文件名>.sha256` 校验。
 
-正式 Release 的 IPA 产物由 GitHub Actions（`xcode-27` 环境，自动扫描 `/Applications/Xcode*.app` 并选用最新 Xcode 27+ 正式版）编译生成并附带版本、SDK 与 SHA-256 摘要，由维护者拉取校验后手动上传至对应 Tag 的 GitHub Release。
+GitHub Actions 在 `xcode-27` 环境自动扫描并选用最新的非预览版 Xcode 27+：
+
+- `dev-build.yml`（TiebaArc Dev Build）用于 `main` 推送、Pull Request 和手动验证。分支推送生成 `TiebaArc-dev-<版本>-<短 SHA>-adhoc` Artifact；PR 始终运行离线测试，手动触发可勾选是否运行测试。
+- `release-build.yml`（TiebaArc Release Build）用于 `v*` Tag 和手动触发的正式版预检，始终运行全量离线测试。Tag 触发时要求 Tag 与 App 的 `CFBundleShortVersionString` 严格一致，Artifact 为干净的 `TiebaArc-<版本>-adhoc`。
+
+两套工作流均输出版本、Xcode、iOS SDK 与 SHA-256 摘要，只申请只读仓库权限。正式版 Artifact 由维护者下载并校验后，手动上传至对应 Tag 的 GitHub Release。
 
 离线测试会通过 `simctl` 从当前可用设备中动态选择 iPhone Simulator：
 

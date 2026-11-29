@@ -574,6 +574,7 @@ struct ThreadStorePage: View {
     @State private var paginationFailed = false
     @State private var hasMore = false
     @State private var offset = 0
+    @State private var loadState = AccountScopedLoadState()
 
     var body: some View {
         Group {
@@ -592,6 +593,8 @@ struct ThreadStorePage: View {
             }
             .navigationTitle("我的收藏")
             .task(id: appState.account?.uid) {
+                let uid = appState.account?.uid
+                guard loadState.beginLoad(uid: uid) else { return }
                 items = []
                 offset = 0
                 hasMore = false
@@ -600,6 +603,9 @@ struct ThreadStorePage: View {
                 errorText = nil
                 paginationFailed = false
                 await load()
+                if !Task.isCancelled {
+                    loadState.finishLoad(uid: uid)
+                }
             }
         }
     }
@@ -711,6 +717,26 @@ struct ThreadStorePage: View {
                 }
             }
         }
+    }
+}
+
+/// Prevents account-scoped pushed lists from being torn down when the same
+/// page reappears after reading a child route. A cancelled load remains
+/// retryable; completing a load for an old account cannot mark a new one.
+struct AccountScopedLoadState: Equatable {
+    private(set) var loadedUID: String?
+    private(set) var hasLoaded = false
+
+    mutating func beginLoad(uid: String?) -> Bool {
+        if hasLoaded && loadedUID == uid { return false }
+        if loadedUID != uid { hasLoaded = false }
+        loadedUID = uid
+        return true
+    }
+
+    mutating func finishLoad(uid: String?) {
+        guard loadedUID == uid else { return }
+        hasLoaded = true
     }
 }
 

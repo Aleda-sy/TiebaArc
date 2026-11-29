@@ -976,3 +976,15 @@
 - 重新生成工程（150 App 源码、1 资源、325 proto、45 测试文件），清理项目内 Release DerivedData 后执行 `./scripts/build_ipa.sh`：退出码 0、Release warning/error 均为 0，adhoc/strict、`com.tieba.arc`、`1.0.2 (2)`、无描述文件/测试视频/DEBUG 场景残留校验通过。
 - 最终产物 `build/TiebaArc-1.0.2-adhoc.ipa` 为 9,066,517 bytes，SHA-256 `e448d27fac3657462ecede8b5981852b322f6012b319a5898249289a3f974cbc`；`./scripts/test_offline.sh` 在 iPhone 17 Pro / iOS 26.5 执行 **291/291** 通过、0 失败、0 跳过，排除 `NetworkSmokeTests`。
 - iPhone 17 Pro 深色离线模拟场景实点设置页并截图确认：安全分区无重置入口，通知/缓存行标题为高对比主文字色、状态为次要灰色，深色主题蓝清晰；未发起真实账号收藏写请求，Issue #1 的线上成功结果仍需真机复验。
+
+## P48 — 收藏页返回定位保持与 Dev/Release 双构建工作流（2026-11-29）
+- 收藏页回顶根因是 `ThreadStorePage` 的 `.task(id: account uid)` 每次页面重新出现都无条件清空 `items` 并重新请求，导致 `List` 数据身份重建和原生滚动 offset 丢失。
+- 新增可测试的 `AccountScopedLoadState`：首次或账号变化时允许清空加载，同账号已完成加载时直接保留列表；取消的加载仍可重试，旧账号迟到完成不会污染新账号状态。`P48AccountListLoadTests` 3 项覆盖上述分支，下拉刷新继续直接请求。
+- 扫描 `UserPostListPage`、`HistoryPageView`、`TopicListPage`、`TopicDetailPage`、`UserLikeForumListPage`、`MyForumsView` 等压栈列表；其余页面已有空列表、分页游标或加载完成守卫，本轮不扩大刷新语义改动。
+- 新增 `dev-build.yml`：`main` push（忽略 README/docs/LICENSE）、PR、手动触发；PR 始终测试，手动触发可选择测试；Artifact 为 `TiebaArc-dev-<版本>-<短 SHA>-adhoc`。
+- 新增 `release-build.yml`：`v*` Tag 与手动触发，始终运行全量离线测试；Tag 触发严格校验 `v<CFBundleShortVersionString>`，Artifact 为 `TiebaArc-<版本>-adhoc`。
+- 两套工作流均使用 `xcode-27`、`contents: read`，自动选择最新非 beta/alpha/RC 稳定版 Xcode；同步更新 README 徽章与分工说明、本机 `AGENTS.md`，并删除旧 `build-ipa.yml`。
+- CI 静态验收通过：两文件 YAML 可解析，官方 `actionlint 1.7.12` 在忽略预期的自定义 `xcode-27` runner label 后无告警；Tag 校验脚本 `v1.0.2/1.0.2` 通过，`v1.0.1/1.0.2` 正确失败。
+- 重新生成工程（150 App 源码、1 资源、325 proto、46 测试文件），清理项目内 Release DerivedData 后执行 `./scripts/build_ipa.sh`：退出码 0、Release warning/error 均为 0，adhoc/strict、`com.tieba.arc`、`1.0.2 (2)`、无描述文件/测试视频/DEBUG 场景残留校验通过。
+- 最终产物 `build/TiebaArc-1.0.2-adhoc.ipa` 为 9,069,203 bytes，SHA-256 `c815dd3d2e39e08ae308b1e5f15ff7ef93701703562b490aac917698fc0fd361`；离线测试 **294/294** 通过、0 失败、0 跳过。
+- iPhone 17 Pro 真实线上收藏列表实测：向下滚动后从“【个人翻译】目不转瞬”进帖再返回，导航栏以下前后截图 SSIM 为 **1.000000**，条目和滚动位置一致；仅读取线上列表，未执行收藏写操作。P48 单独本地提交，不 push。
