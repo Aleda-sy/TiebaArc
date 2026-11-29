@@ -439,16 +439,80 @@ final class NotifyBadge {
     var count: Int = 0
 }
 
+enum SignInNotificationPolicy {
+    enum Decision: Equatable {
+        case request
+        case authorized
+        case unavailable
+    }
+
+    static func decision(for status: UNAuthorizationStatus) -> Decision {
+        switch status {
+        case .notDetermined: return .request
+        case .authorized, .provisional, .ephemeral: return .authorized
+        case .denied: return .unavailable
+        @unknown default: return .unavailable
+        }
+    }
+}
+
+enum SignInCompletionNotice {
+    static let title = "TiebaArc 一键签到完成"
+
+    static func body(success: Int, skipped: Int, failed: Int, errorText: String?) -> String {
+        let summary = "签到结束：成功 \(success) / 跳过 \(skipped) / 失败 \(failed)"
+        guard let detail = errorText?
+            .split(whereSeparator: \.isNewline)
+            .map(String.init)
+            .first(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
+            return summary
+        }
+        return "\(summary)\n\(String(detail.prefix(120)))"
+    }
+}
+
 /// iOS 无常驻 JobService；用 BGTask 不可靠，改为「前台/切后台时拉一次未读数，
 /// 有新消息就发本地通知」+ 设置里的开关。对应 Android 30 分钟轮询的轻量替代。
 @MainActor
 enum NotifyScheduler {
     private static var pollingUID: String?
     private static var lastNotified: [String: (reply: Int64, at: Int64)] = [:]
+    private static let presenter = NotificationPresentationDelegate()
+
+    static func install() {
+        UNUserNotificationCenter.current().delegate = presenter
+    }
 
     static func requestPermission() async -> Bool {
         let center = UNUserNotificationCenter.current()
         return (try? await center.requestAuthorization(options: [.alert, .badge, .sound])) ?? false
+    }
+
+    static func requestPermissionIfNeeded() async -> Bool {
+        let center = UNUserNotificationCenter.current()
+        let settings = await center.notificationSettings()
+        switch SignInNotificationPolicy.decision(for: settings.authorizationStatus) {
+        case .authorized:
+            return true
+        case .unavailable:
+            return false
+        case .request:
+            return await requestPermission()
+        }
+    }
+
+    static func notifySignInCompletion(message: String, succeeded: Bool) {
+        Task {
+            guard await currentlyAuthorized() else { return }
+            let content = UNMutableNotificationContent()
+            content.title = SignInCompletionNotice.title
+            content.body = String(message.prefix(240))
+            content.sound = .default
+            content.userInfo = ["succeeded": succeeded]
+            let request = UNNotificationRequest(identifier: "signin-\(UUID().uuidString)",
+                                                content: content, trigger: nil)
+            try? await UNUserNotificationCenter.current().add(request)
+        }
     }
 
     /// 拉未读数：更新底栏角标（不依赖通知授权）+ 对 reply/at 发本地通知（需授权）
@@ -492,6 +556,15 @@ enum NotifyScheduler {
     }
 }
 
+private final class NotificationPresentationDelegate: NSObject, UNUserNotificationCenterDelegate {
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler:
+                                @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound, .badge])
+    }
+}
+
 // MARK: - 剪贴板链接检测（对应 Android ClipBoardLinkDetector）
 //
 // iOS 不能像 Android 那样随便读剪贴板：直接读 `UIPasteboard.general.string`
@@ -532,7 +605,13 @@ struct ClipBoardLinkDialog: ViewModifier {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(AppState.self) private var appState
-    @State private var offerPaste = false
+    @State private var offerPaste: Bool = {
+        #if DEBUG
+        return ProcessInfo.processInfo.arguments.contains("-p49Clipboard")
+        #else
+        return false
+        #endif
+    }()
     @State private var lastOfferedChange: Int?
     @State private var invalidLink = false
     @GestureState private var isDraggingOffer = false
@@ -540,12 +619,29 @@ struct ClipBoardLinkDialog: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+        .onAppear {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-p49Clipboard") {
+                offerPaste = true
+            }
+            #endif
+        }
         .task(id: "\(String(describing: scenePhase))-\(prefs.clipboardLinkDetectionEnabled)") {
             guard scenePhase == .active, prefs.clipboardLinkDetectionEnabled else {
+                #if DEBUG
+                if ProcessInfo.processInfo.arguments.contains("-p49Clipboard") { return }
+                #endif
                 offerPaste = false
                 return
             }
             let change = UIPasteboard.general.changeCount
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-p49Clipboard") {
+                lastOfferedChange = change
+                offerPaste = true
+                return
+            }
+            #endif
             guard change != lastOfferedChange else { return }
             let found = await ClipBoardLinkDetector.hasProbableLink()
             guard !Task.isCancelled, scenePhase == .active,
@@ -555,37 +651,42 @@ struct ClipBoardLinkDialog: ViewModifier {
         }
         .overlay(alignment: .bottom) {
             if offerPaste {
-                HStack(spacing: 12) {
-                    Image(systemName: "link")
-                    Text("剪贴板中有链接").font(.subheadline)
-                    Spacer(minLength: 0)
-                    PasteButton(payloadType: String.self) { values in
-                        offerPaste = false
-                        guard let destination = values.lazy.compactMap(TiebaLinkParser.parse).first else {
-                            invalidLink = true
-                            return
+                FloatingControlGroup(spacing: 8) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "link")
+                            .font(.subheadline.weight(.semibold))
+                        Text("剪贴板中有链接").font(.subheadline)
+                        Spacer(minLength: 0)
+                        PasteButton(payloadType: String.self) { values in
+                            offerPaste = false
+                            guard let destination = values.lazy.compactMap(TiebaLinkParser.parse).first else {
+                                invalidLink = true
+                                return
+                            }
+                            switch destination {
+                            case .thread(let id): onOpenThread(id)
+                            case .forum(let name): onOpenForum(name)
+                            }
                         }
-                        switch destination {
-                        case .thread(let id): onOpenThread(id)
-                        case .forum(let name): onOpenForum(name)
+                        .labelStyle(.titleAndIcon)
+                        .buttonBorderShape(.capsule)
+                        .floatingButtonStyle(prominent: true)
+                        .tint(.accentColor)
+                        .accessibilityLabel("粘贴打开")
+                        Button { offerPaste = false } label: {
+                            Image(systemName: "xmark")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(width: 30, height: 30)
                         }
+                        .buttonStyle(.plain)
+                        .tint(.primary)
+                        .accessibilityLabel("忽略剪贴板链接")
                     }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderedProminent)
-                    .tint(.blue)
-                    .accessibilityLabel("粘贴打开")
-                    Text("粘贴打开")
-                        .font(.subheadline.weight(.semibold))
-                        .accessibilityHidden(true)
-                    Button { offerPaste = false } label: {
-                        Image(systemName: "xmark").frame(width: 32, height: 32)
-                    }
-                    .tint(.primary)
-                    .accessibilityLabel("忽略剪贴板链接")
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .glassSurface(in: Capsule(), interactive: true)
                 }
-                .foregroundStyle(.primary)
-                .padding(12)
-                .glassSurface(in: RoundedRectangle(cornerRadius: 16))
                 .frame(maxWidth: 480)
                 .padding(.horizontal, 16)
                 .padding(.bottom, horizontalSizeClass == .regular
@@ -608,6 +709,9 @@ struct ClipBoardLinkDialog: ViewModifier {
             }
         }
         .task(id: "\(offerPaste)-\(isDraggingOffer)") {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-p49Clipboard") { return }
+            #endif
             guard offerPaste, !isDraggingOffer else { return }
             do { try await Task.sleep(for: .seconds(8)) } catch { return }
             guard !Task.isCancelled else { return }

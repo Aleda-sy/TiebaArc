@@ -56,7 +56,7 @@ final class P33NavigationTests: XCTestCase {
         state.select(photoID: "two")
         XCTAssertEqual(state.sourceID, next)
         state.select(photoID: "only-in-picpage")
-        XCTAssertEqual(state.sourceID, trigger)
+        XCTAssertNil(state.sourceID)
         state.select(photoID: "one")
         XCTAssertEqual(state.sourceID, trigger)
     }
@@ -89,7 +89,7 @@ final class P33NavigationTests: XCTestCase {
         state.remove(next)
         state.begin(at: source)
         state.select(photoID: "two")
-        XCTAssertEqual(state.sourceID, source)
+        XCTAssertNil(state.sourceID)
     }
 
     @MainActor

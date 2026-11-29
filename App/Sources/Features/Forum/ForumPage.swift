@@ -105,10 +105,17 @@ struct ForumPage: View {
                         Divider()
                     }
                     if tab == .latest {
-                        // Android 最新 tab 子菜单：按回复时间/按发帖时间排序
-                        Picker("排序方式", selection: $latestSort) {
-                            Text("按回复时间").tag(0)
-                            Text("按发帖时间").tag(1)
+                        Menu("排序方式", systemImage: "arrow.up.arrow.down") {
+                            Button {
+                                latestSort = 0
+                            } label: {
+                                Label("按回复时间", systemImage: latestSort == 0 ? "checkmark" : "clock")
+                            }
+                            Button {
+                                latestSort = 1
+                            } label: {
+                                Label("按发帖时间", systemImage: latestSort == 1 ? "checkmark" : "calendar")
+                            }
                         }
                     }
                     if displayedForum != nil {
@@ -144,7 +151,7 @@ struct ForumPage: View {
                         Button(role: .destructive) {
                             showUnfollowConfirm = true
                         } label: {
-                            Label("取消关注本吧", systemImage: "person.minus")
+                            Label("取消关注本吧", systemImage: "person.badge.minus")
                         }
                     }
                 } label: {

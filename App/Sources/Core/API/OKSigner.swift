@@ -168,7 +168,8 @@ enum OKSigner {
             Self(account: { ActiveAccount.snapshot() },
                  post: { request in
                     try await TiebaJSONClient.shared.post(path: request.path, params: request.parameters,
-                                                         channel: .official, forceLogin: true, headers: request.headers)
+                                                         channel: .official, forceLogin: true,
+                                                         headers: request.headers, timeoutInterval: 15)
                  }, delay: {
                     let milliseconds = slowMode ? Int.random(in: 3500...7999) : 2000
                     try await Task.sleep(nanoseconds: UInt64(milliseconds) * 1_000_000)
@@ -210,6 +211,8 @@ enum OKSigner {
         do {
             var config = OKSignConfiguration(minimumLevel: 0, batchSize: 0)
             if useMSign {
+                progress.stage = "正在获取签到配置…"
+                onProgress(progress)
                 let current = try client.checkedAccount(expectedUID: account.uid)
                 config = try OKSignConfiguration.decode(await client.post(.configuration(account: current)))
             }
@@ -302,12 +305,27 @@ enum OKSigner {
             onProgress(progress)
             return progress.successCount == progress.total
         } catch {
-            progress.errorText = error is CancellationError || (error as? URLError)?.code == .cancelled
-                ? "签到已停止" : error.localizedDescription
+            progress.errorText = friendlyErrorMessage(error)
             progress.finished = true
             onProgress(progress)
             return false
         }
+    }
+
+    private static func friendlyErrorMessage(_ error: Error) -> String {
+        if error is CancellationError || (error as? URLError)?.code == .cancelled {
+            return "签到已停止"
+        }
+        if let urlError = error as? URLError {
+            switch urlError.code {
+            case .timedOut, .networkConnectionLost, .cannotConnectToHost,
+                 .notConnectedToInternet, .dnsLookupFailed:
+                return "签到请求超时或网络不可用，请稍后重试"
+            default:
+                break
+            }
+        }
+        return error.localizedDescription
     }
 
     private static func isSingleForumBusinessError(_ error: Error) -> Bool {

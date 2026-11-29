@@ -111,6 +111,7 @@ enum TiebaLoginClient {
     private static func makeRequest(url: URL, params: [String: String]) -> URLRequest {
         let device = DeviceIdentity.shared
         var req = URLRequest(url: url)
+        req.timeoutInterval = 15
         req.httpMethod = "POST"
         req.httpShouldHandleCookies = false
         req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")

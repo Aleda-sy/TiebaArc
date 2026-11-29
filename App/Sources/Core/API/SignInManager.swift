@@ -34,6 +34,7 @@ final class SignInManager {
     typealias Runner = @MainActor (
         Account, Options, @escaping @MainActor (OKSigner.SignProgress) -> Void
     ) async -> Bool
+    typealias CompletionNotifier = @MainActor (String, Bool) -> Void
 
     private(set) var isRunning = false
     private(set) var progress: OKSigner.SignProgress?
@@ -44,14 +45,23 @@ final class SignInManager {
     @ObservationIgnored private var runID: UUID?
     @ObservationIgnored private var accountUID: String?
     @ObservationIgnored private var backgroundTaskID = UIBackgroundTaskIdentifier.invalid
+    @ObservationIgnored private var watchdogTask: Task<Void, Never>?
     private let backgroundTasks: BackgroundTaskClient
     private let now: () -> Date
+    private let completionNotifier: CompletionNotifier
+    private let stallTimeout: Duration
     private let runner: Runner
 
     init(backgroundTasks: BackgroundTaskClient? = nil, now: @escaping () -> Date = Date.init,
+         completionNotifier: CompletionNotifier? = nil,
+         stallTimeout: Duration = .seconds(25),
          runner: Runner? = nil) {
         self.backgroundTasks = backgroundTasks ?? .live
         self.now = now
+        self.stallTimeout = stallTimeout
+        self.completionNotifier = completionNotifier ?? { message, succeeded in
+            NotifyScheduler.notifySignInCompletion(message: message, succeeded: succeeded)
+        }
         self.runner = runner ?? { account, options, onProgress in
             await OKSigner.run(account: account, slowMode: options.slowMode,
                                useMSign: options.useMSign, failAutoStop: options.failAutoStop,
@@ -83,6 +93,7 @@ final class SignInManager {
             return true
         }
         backgroundTaskID = assertion
+        armWatchdog(id: id)
         task = Task { [self] in
             guard runID == id, !Task.isCancelled else { return }
             let current: Account?
@@ -95,7 +106,7 @@ final class SignInManager {
             }
             let succeeded = await runner(current, options) { [weak self] value in
                 guard let self, self.runID == id else { return }
-                self.progress = value
+                self.receiveProgress(value, runID: id)
             }
             guard runID == id else { return }
             let completedNormally = progress?.completedNormally == true
@@ -118,13 +129,14 @@ final class SignInManager {
     }
 
     private enum StopReason {
-        case manual, accountChanged, backgroundExpired
+        case manual, accountChanged, backgroundExpired, stalled
 
         var message: String {
             switch self {
             case .manual: return "签到已停止"
             case .accountChanged: return "当前账号已切换或退出，签到已停止"
             case .backgroundExpired: return "后台执行时间已用完，签到已停止，可重新开始完成剩余贴吧"
+            case .stalled: return "签到长时间无进度，已停止；请检查网络后重新开始"
             }
         }
     }
@@ -149,11 +161,35 @@ final class SignInManager {
         let text = detail.map { "\(summary)\n\($0)" } ?? summary
         resultText = text
         completionToast = .init(message: text, succeeded: succeeded)
+        watchdogTask?.cancel()
+        watchdogTask = nil
         runID = nil
         accountUID = nil
         task = nil
         isRunning = false
+        completionNotifier(text, succeeded)
         endBackgroundTask()
+    }
+
+    private func receiveProgress(_ value: OKSigner.SignProgress, runID id: UUID) {
+        progress = value
+        if value.finished {
+            watchdogTask?.cancel()
+            watchdogTask = nil
+        } else {
+            armWatchdog(id: id)
+        }
+    }
+
+    private func armWatchdog(id: UUID) {
+        watchdogTask?.cancel()
+        let timeout = stallTimeout
+        watchdogTask = Task { [weak self] in
+            do { try await Task.sleep(for: timeout) } catch { return }
+            guard !Task.isCancelled, let self,
+                  self.runID == id, self.progress?.finished != true else { return }
+            self.stop(reason: .stalled)
+        }
     }
 
     private func endBackgroundTask() {

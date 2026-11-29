@@ -453,6 +453,10 @@ struct OKSignSettingsView: View {
         }
         .navigationTitle("一键签到")
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: prefs.autoSign) { _, enabled in
+            guard enabled else { return }
+            Task { _ = await NotifyScheduler.requestPermissionIfNeeded() }
+        }
     }
 
     private static func time(from s: String) -> Date {

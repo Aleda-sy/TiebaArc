@@ -132,7 +132,8 @@ final class TiebaJSONClient {
               params: [String: String],
               channel: TiebaJSONChannel,
               forceLogin: Bool = false,
-              headers: [String: String] = [:]) async throws -> Data {
+              headers: [String: String] = [:],
+              timeoutInterval: TimeInterval? = nil) async throws -> Data {
         let account = accountProvider()
         if forceLogin, account?.uid.isEmpty ?? true { throw TiebaAPIError.notLoggedIn }
 
@@ -153,6 +154,9 @@ final class TiebaJSONClient {
 
         guard let url = URL(string: "\(channel.base)\(path)") else { throw TiebaAPIError.invalidURL }
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        if let timeoutInterval {
+            req.timeoutInterval = timeoutInterval
+        }
         req.httpMethod = "POST"
         req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         req.setValue(channel.userAgent, forHTTPHeaderField: "User-Agent")

@@ -988,3 +988,15 @@
 - 重新生成工程（150 App 源码、1 资源、325 proto、46 测试文件），清理项目内 Release DerivedData 后执行 `./scripts/build_ipa.sh`：退出码 0、Release warning/error 均为 0，adhoc/strict、`com.tieba.arc`、`1.0.2 (2)`、无描述文件/测试视频/DEBUG 场景残留校验通过。
 - 最终产物 `build/TiebaArc-1.0.2-adhoc.ipa` 为 9,069,203 bytes，SHA-256 `c815dd3d2e39e08ae308b1e5f15ff7ef93701703562b490aac917698fc0fd361`；离线测试 **294/294** 通过、0 失败、0 跳过。
 - iPhone 17 Pro 真实线上收藏列表实测：向下滚动后从“【个人翻译】目不转瞬”进帖再返回，导航栏以下前后截图 SSIM 为 **1.000000**，条目和滚动位置一致；仅读取线上列表，未执行收藏写操作。P48 单独本地提交，不 push。
+
+## P49 — 剪贴板、吧页菜单、自动签到通知与 Hero 重影修复（2026-11-29）
+- 剪贴板热区根因是 `PasteButton` 仅显示图标，旁侧“粘贴打开”只是无点击行为的静态文字；现移除静态文字，改为图标与“粘贴”文字合一的 `.titleAndIcon` 胶囊按钮，外层使用 `GlassEffectContainer`、`Capsule` 与原生交互玻璃，iOS 17–25 保留材质兜底。
+- 吧页菜单的一级 `Picker` 会形成系统勾选缩进列；现改为带 `arrow.up.arrow.down` 图标的“排序方式”子菜单，并给“取消关注本吧”补齐 `person.badge.minus`，一级菜单图标统一左对齐。
+- 自动签到卡顿来自配置/关注吧请求最长等待约 60 秒且阶段文案未推进；现配置请求前立即更新“正在获取签到配置…”，签到请求与账号刷新使用 15 秒超时，并增加 25 秒无进度 watchdog，异常时给出明确中文原因并结束运行状态。
+- 开启前台自动补签或启动一键签到时按需请求通知权限；签到完成保留 App 内 Toast，同时在已授权时派发“TiebaArc 一键签到完成”本地通知，汇总成功、跳过、失败与首条异常信息。
+- Hero 重影根因是查看器虽然维护当前 `PhotoSourceID`，但源视图从未读取该状态隐藏自身；现统一在源图内容上应用 `opacity`，随打开、多图翻页、取消下拉与最终关闭正确隐藏和恢复，透明定位标记仍只用于计算转场坐标。
+- 新增 `P49ExperienceTests` 5 项，覆盖 Hero 源图隐藏生命周期、配置阶段推进与超时错误、签到完成通知单次派发、watchdog 终止无进度任务，以及通知权限决策和正文摘要格式。
+- 重新生成工程（150 App 源码、1 资源、325 proto、47 测试文件），清理项目内 Release DerivedData 后执行 `./scripts/build_ipa.sh`：退出码 0，`xcodebuild -quiet` 无 warning/error 输出，adhoc/strict、`com.tieba.arc`、`1.0.2 (2)`、无描述文件/测试视频/DEBUG 场景残留校验通过。
+- 产物 `build/TiebaArc-1.0.2-adhoc.ipa` 为 9,076,874 bytes，SHA-256 `899f9a2b0dab5243e85ed251bc56f6fa45ccc0f509c50f9a704b8d99b2985747`；`./scripts/test_offline.sh` 在 iPhone 17 Pro / iOS 26.5 执行 **299/299** 通过、0 失败、0 跳过，排除 `NetworkSmokeTests`。
+- iPhone 17 Pro / iOS 26.5 实点并亲自查看截图：剪贴板玻璃胶囊图标文字一体且可触发帖子跳转；吧页排序子菜单正常展开、一级图标左对齐；Hero 打开/翻页/下拉取消/关闭期间源位置无重影；离线自动签到完成 3/3 并出现系统完成通知，系统日志确认通知请求已加入并触发前台横幅。
+- 视觉验收使用 DEBUG 离线场景与 `-p49Clipboard` / `-p49AutoSign` 启动参数，正式 IPA 已确认不含这些场景标记；真实线上签到通知、iOS 17/18、iPad 与实体设备本轮未验证。P49 单独形成一条带正文的本地提交，不执行 `git push`。

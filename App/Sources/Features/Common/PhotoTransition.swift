@@ -90,8 +90,14 @@ final class PhotoTransitionState {
     func begin(at id: PhotoSourceID) { presenting = true; origin = id; sourceID = id }
     func end() {
         presenting = false
+        origin = nil
+        sourceID = nil
         for id in disappearedSources { sources.removeValue(forKey: id) }
         disappearedSources.removeAll()
+    }
+
+    func isSourceHidden(_ id: PhotoSourceID) -> Bool {
+        presenting && sourceID == id
     }
 
     func select(photoID: String) {
@@ -99,7 +105,7 @@ final class PhotoTransitionState {
         sourceID = sources.keys.sorted {
             if $0.postID == $1.postID { return $0.index < $1.index }
             return $0.postID < $1.postID
-        }.first { sources[$0] == photoID } ?? origin
+        }.first { sources[$0] == photoID }
     }
 }
 
@@ -148,9 +154,10 @@ extension View {
     func photoTransitionSource(_ id: PhotoSourceID, photoID: String,
                                state: PhotoTransitionState?, radius: CGFloat = 12,
                                darkeningOpacity: CGFloat = 0) -> some View {
-        background(PhotoSourceMarker(id: id, photoID: photoID, state: state, radius: radius,
-                                     darkeningOpacity: darkeningOpacity)
-            .allowsHitTesting(false))
+        opacity(state?.isSourceHidden(id) == true ? 0 : 1)
+            .background(PhotoSourceMarker(id: id, photoID: photoID, state: state, radius: radius,
+                                          darkeningOpacity: darkeningOpacity)
+                .allowsHitTesting(false))
     }
 }
 

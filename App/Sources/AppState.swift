@@ -95,6 +95,7 @@ final class AppState {
     @discardableResult
     func startSignIn(isAutomatic: Bool = false) -> Bool {
         guard let account, !account.bduss.isEmpty else { return false }
+        Task { _ = await NotifyScheduler.requestPermissionIfNeeded() }
         let options = SignInManager.Options(slowMode: prefs.oksignSlowMode,
                                             useMSign: prefs.oksignUseOfficialOksign,
                                             failAutoStop: isAutomatic ? false : prefs.oksignFailAutoStop)
@@ -110,7 +111,14 @@ final class AppState {
 
     /// Check on launch and foreground entry; execution does not belong to the caller.
     func runAutoSignIfDue() async {
-        guard let account, !account.bduss.isEmpty,
+        guard let account, !account.bduss.isEmpty else { return }
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-p49AutoSign") {
+            startSignIn(isAutomatic: true)
+            return
+        }
+        #endif
+        guard
               SignInSchedule.isDue(enabled: prefs.autoSign, time: prefs.autoSignTime,
                                    lastSuccess: signHistory.lastSuccess(for: account.uid), now: Date()) else { return }
         startSignIn(isAutomatic: true)

@@ -55,6 +55,7 @@ struct RootView: View {
         .tint(tintColor)
         .preferredColorScheme(prefs.preferredColorScheme)
         .onAppear {
+            NotifyScheduler.install()
             AppAppearanceBridge.apply(prefs.appearanceMode)
             if !prefs.hasCompletedOnboarding { showOnboarding = true }
         }
