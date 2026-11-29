@@ -184,11 +184,10 @@ final class TiebaJSONClient {
 
     /// 解 JSON 并抛出贴吧错误码（对应 Android `TiebaApiException`）
     static func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
-        if let probe = try? JSONDecoder().decode(JSONErrorProbe.self, from: data),
-           let code = Int(probe.error_code?.value ?? "0"), code != 0 {
-            throw TiebaAPIError.apiError(code: code,
-                                        message: TiebaAPIError.errorMessage(code: code,
-                                                                            msg: probe.error_msg ?? "",
+        if let probe = TiebaJSONResponseError.parse(data) {
+            throw TiebaAPIError.apiError(code: probe.code,
+                                        message: TiebaAPIError.errorMessage(code: probe.code,
+                                                                            msg: probe.message ?? "",
                                                                             userMsg: ""))
         }
         do {
@@ -344,11 +343,49 @@ struct TopicDetailResponse: Decodable {
     let data: Data?
 }
 
-/// 贴吧 JSON 响应错误探测（`error_code` 可能是字符串或数字）
-struct JSONErrorProbe: Decodable {
-    let error_code: FlexibleString?
-    let error_msg: String?
-    let no_error: FlexibleString?
+/// Tieba JSON responses use several legacy error envelopes. Read both top-level
+/// fields and the nested `error` object before attempting the success decoder.
+struct TiebaJSONResponseError {
+    let code: Int
+    let message: String?
+
+    static func parse(_ data: Data) -> Self? {
+        guard let object = try? JSONSerialization.jsonObject(with: data),
+              let root = object as? [String: Any] else { return nil }
+        let nested = root["error"] as? [String: Any]
+        let code = integer(root["error_code"]) ?? integer(root["errno"])
+            ?? integer(root["err_no"]) ?? integer(root["no"])
+            ?? nested.flatMap { integer($0["error_code"]) ?? integer($0["errno"])
+                ?? integer($0["err_no"]) ?? integer($0["no"]) }
+        guard let code, code != 0 else { return nil }
+        let directMessage = string(root["error_msg"]) ?? string(root["errmsg"])
+            ?? string(root["usermsg"]) ?? string(root["user_msg"])
+            ?? (root["error"] as? String)
+        let nestedMessage = nested.flatMap {
+            string($0["error_msg"]) ?? string($0["errmsg"])
+                ?? string($0["usermsg"]) ?? string($0["user_msg"])
+                ?? string($0["error"])
+        }
+        return Self(code: code, message: directMessage ?? nestedMessage)
+    }
+
+    private static func integer(_ value: Any?) -> Int? {
+        if let value = value as? NSNumber { return value.intValue }
+        if let value = value as? String { return Int(value.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        return nil
+    }
+
+    private static func string(_ value: Any?) -> String? {
+        if let value = value as? String {
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        }
+        if let value = value as? [String: Any] {
+            return string(value["errmsg"]) ?? string(value["usermsg"])
+                ?? string(value["error_msg"]) ?? string(value["message"])
+        }
+        return nil
+    }
 }
 
 /// 贴吧 JSON 响应里数字/字符串混用的容错解码（如 error_code 可能是 "0" 或 0）

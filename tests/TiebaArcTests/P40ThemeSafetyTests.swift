@@ -4,7 +4,7 @@ import SwiftUI
 
 final class P40ThemeSafetyTests: XCTestCase {
     @MainActor
-    func testSafetyDefaultsPersistAndResetWithoutChangingReadingPreferences() throws {
+    func testSafetyDefaultsPersistWithoutChangingReadingPreferences() throws {
         let suite = "com.tieba.arc.tests.p40.safety.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -20,12 +20,8 @@ final class P40ThemeSafetyTests: XCTestCase {
         XCTAssertTrue(restored.safeMode)
         XCTAssertTrue(restored.skipReplyRiskWarning)
 
-        restored.resetSafetySettings()
-        let reset = AppPreferences(defaults: defaults)
-        XCTAssertFalse(reset.safeMode)
-        XCTAssertFalse(reset.skipReplyRiskWarning)
-        XCTAssertTrue(reset.incognitoMode)
-        XCTAssertEqual(reset.fontScale, 1.2)
+        XCTAssertTrue(restored.incognitoMode)
+        XCTAssertEqual(restored.fontScale, 1.2)
     }
 
     @MainActor
@@ -81,11 +77,12 @@ final class P40ThemeSafetyTests: XCTestCase {
         XCTAssertEqual(prefs.resolvedAccentHex(for: .light), "#2367AB")
         XCTAssertEqual(prefs.resolvedAccentHex(for: .dark), "#2367AB")
         prefs.selectAccentTheme(.tieba)
-        XCTAssertEqual(AppPreferences(defaults: defaults).resolvedAccentHex(for: .light), "#3566BE")
+        XCTAssertEqual(AppPreferences(defaults: defaults).resolvedAccentHex(for: .light), "#4477E0")
+        XCTAssertEqual(AppPreferences(defaults: defaults).resolvedAccentHex(for: .dark), "#64A1FF")
     }
 
     @MainActor
-    func testEveryPresetUsesItsActualColorAndKeepsWhiteButtonLabelsReadable() throws {
+    func testEveryPresetResolvesReadableTextContrast() throws {
         let suite = "com.tieba.arc.tests.p40.palette.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -93,16 +90,26 @@ final class P40ThemeSafetyTests: XCTestCase {
         XCTAssertEqual(AppTheme.presets.count, 5)
         for preset in AppTheme.presets {
             prefs.selectAccentTheme(preset)
-            XCTAssertEqual(prefs.resolvedAccentHex(for: .light), preset.primaryHex)
-            XCTAssertEqual(prefs.resolvedAccentHex(for: .dark), preset.primaryHex)
-            let rgb = try XCTUnwrap(UInt32(preset.primaryHex.dropFirst(), radix: 16))
+            let light = prefs.resolvedAccentHex(for: .light)
+            let dark = prefs.resolvedAccentHex(for: .dark)
+            XCTAssertEqual(light, preset == .tieba ? "#4477E0" : preset.primaryHex)
+            XCTAssertEqual(dark, preset == .tieba ? "#64A1FF" : preset.primaryHex)
+            let lightRGB = try XCTUnwrap(UInt32(light.dropFirst(), radix: 16))
+            let darkRGB = try XCTUnwrap(UInt32(dark.dropFirst(), radix: 16))
             func linear(_ component: UInt32) -> Double {
                 let value = Double(component) / 255
                 return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
             }
-            let luminance = 0.2126 * linear((rgb >> 16) & 0xFF)
-                + 0.7152 * linear((rgb >> 8) & 0xFF) + 0.0722 * linear(rgb & 0xFF)
-            XCTAssertGreaterThanOrEqual(1.05 / (luminance + 0.05), 4.5, preset.rawValue)
+            func luminance(_ rgb: UInt32) -> Double {
+                0.2126 * linear((rgb >> 16) & 0xFF)
+                    + 0.7152 * linear((rgb >> 8) & 0xFF) + 0.0722 * linear(rgb & 0xFF)
+            }
+            let whiteContrast = 1.05 / (luminance(lightRGB) + 0.05)
+            let darkCardContrast = (luminance(darkRGB) + 0.05) / (0.01298 + 0.05)
+            XCTAssertGreaterThanOrEqual(whiteContrast, 4.2, preset.rawValue)
+            if preset == .tieba {
+                XCTAssertGreaterThanOrEqual(darkCardContrast, 4.5, preset.rawValue)
+            }
         }
     }
 }

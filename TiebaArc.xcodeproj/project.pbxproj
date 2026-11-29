@@ -618,9 +618,10 @@
 		TB00000000000014C3 /* P42DuoAndColumnsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000014C2 /* P42DuoAndColumnsTests.swift */; };
 		TB00000000000014C5 /* P44LoginIsolationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000014C4 /* P44LoginIsolationTests.swift */; };
 		TB00000000000014C7 /* P45OnboardingFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000014C6 /* P45OnboardingFlowTests.swift */; };
-		TB00000000000014C9 /* ProtocolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000014C8 /* ProtocolTests.swift */; };
-		TB00000000000014CB /* ThreadLevelBadgeStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000014CA /* ThreadLevelBadgeStyleTests.swift */; };
-		TB00000000000014CD /* P38Video.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = TB00000000000014CC /* P38Video.mp4 */; };
+		TB00000000000014C9 /* P47StoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000014C8 /* P47StoreTests.swift */; };
+		TB00000000000014CB /* ProtocolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000014CA /* ProtocolTests.swift */; };
+		TB00000000000014CD /* ThreadLevelBadgeStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000014CC /* ThreadLevelBadgeStyleTests.swift */; };
+		TB00000000000014CF /* P38Video.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = TB00000000000014CE /* P38Video.mp4 */; };
 		TB0000000000001001 /* libSwiftProtobufCore.a in Frameworks */ = {isa = PBXBuildFile; fileRef = AA1000000000000000000027 /* libSwiftProtobufCore.a */; };
 /* End PBXBuildFile section */
 
@@ -1236,9 +1237,10 @@
 		TB00000000000014C2 /* P42DuoAndColumnsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "P42DuoAndColumnsTests.swift"; path = "tests/TiebaArcTests/P42DuoAndColumnsTests.swift"; sourceTree = "<group>"; };
 		TB00000000000014C4 /* P44LoginIsolationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "P44LoginIsolationTests.swift"; path = "tests/TiebaArcTests/P44LoginIsolationTests.swift"; sourceTree = "<group>"; };
 		TB00000000000014C6 /* P45OnboardingFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "P45OnboardingFlowTests.swift"; path = "tests/TiebaArcTests/P45OnboardingFlowTests.swift"; sourceTree = "<group>"; };
-		TB00000000000014C8 /* ProtocolTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ProtocolTests.swift"; path = "tests/TiebaArcTests/ProtocolTests.swift"; sourceTree = "<group>"; };
-		TB00000000000014CA /* ThreadLevelBadgeStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ThreadLevelBadgeStyleTests.swift"; path = "tests/TiebaArcTests/ThreadLevelBadgeStyleTests.swift"; sourceTree = "<group>"; };
-		TB00000000000014CC /* P38Video.mp4 */ = {isa = PBXFileReference; lastKnownFileType = video.mpeg4; name = "P38Video.mp4"; path = "tests/Resources/P38Video.mp4"; sourceTree = "<group>"; };
+		TB00000000000014C8 /* P47StoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "P47StoreTests.swift"; path = "tests/TiebaArcTests/P47StoreTests.swift"; sourceTree = "<group>"; };
+		TB00000000000014CA /* ProtocolTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ProtocolTests.swift"; path = "tests/TiebaArcTests/ProtocolTests.swift"; sourceTree = "<group>"; };
+		TB00000000000014CC /* ThreadLevelBadgeStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ThreadLevelBadgeStyleTests.swift"; path = "tests/TiebaArcTests/ThreadLevelBadgeStyleTests.swift"; sourceTree = "<group>"; };
+		TB00000000000014CE /* P38Video.mp4 */ = {isa = PBXFileReference; lastKnownFileType = video.mpeg4; name = "P38Video.mp4"; path = "tests/Resources/P38Video.mp4"; sourceTree = "<group>"; };
 		AA1000000000000000000009 /* TiebaArc.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TiebaArc.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA1000000000000000000019 /* TiebaArcTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TiebaArcTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA1000000000000000000027 /* libSwiftProtobufCore.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libSwiftProtobufCore.a; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -1904,9 +1906,10 @@
 				TB00000000000014C2 /* P42DuoAndColumnsTests.swift */,
 				TB00000000000014C4 /* P44LoginIsolationTests.swift */,
 				TB00000000000014C6 /* P45OnboardingFlowTests.swift */,
-				TB00000000000014C8 /* ProtocolTests.swift */,
-				TB00000000000014CA /* ThreadLevelBadgeStyleTests.swift */,
-				TB00000000000014CC /* P38Video.mp4 */,
+				TB00000000000014C8 /* P47StoreTests.swift */,
+				TB00000000000014CA /* ProtocolTests.swift */,
+				TB00000000000014CC /* ThreadLevelBadgeStyleTests.swift */,
+				TB00000000000014CE /* P38Video.mp4 */,
 			);
 			sourceTree = "<group>";
 		};
@@ -2602,6 +2605,7 @@
 				TB00000000000014C7,
 				TB00000000000014C9,
 				TB00000000000014CB,
+				TB00000000000014CD,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2715,7 +2719,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				TB00000000000014CD,
+				TB00000000000014CF,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

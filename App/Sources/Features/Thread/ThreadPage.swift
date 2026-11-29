@@ -352,6 +352,7 @@ struct ThreadPage: View {
     /// 从响应里补全的 forum id（首页请求可能未带）
     @State private var resolvedForumId: Int64 = 0
     @State private var isStored = false
+    @State private var lastVisiblePostID: UInt64?
     @State private var toast: String?
     @State private var showReply = false
     @State private var photoPresentation: PhotoPresentation?
@@ -670,15 +671,17 @@ struct ThreadPage: View {
 
     private func toggleStore() async {
         guard appState.isLoggedIn else { toast = "请先登录"; return }
-        guard let account = appState.account else { return }
+        let postID = TiebaStoreTarget.postID(
+            loadedPostIDs: posts.map(\.id),
+            lastVisiblePostID: lastVisiblePostID)
+        guard postID != 0 else { toast = "正文尚未加载，请稍后重试"; return }
         do {
             if isStored {
                 try await TiebaWriteEndpoints.removeStore(threadId: threadID)
                 isStored = false
                 toast = "已取消收藏"
             } else {
-                try await TiebaWriteEndpoints.addStore(threadId: threadID, postId: 0,
-                                                       tbs: account.tbs)
+                try await TiebaWriteEndpoints.addStore(threadId: threadID, postId: postID)
                 isStored = true
                 toast = "收藏成功"
             }
@@ -851,15 +854,18 @@ struct ThreadPage: View {
                                 authorName: post.author.name.isEmpty ? post.author.nameShow : post.author.name,
                                 comment: floor != 1 ? post.content.map(\.text).joined() : nil,
                                 hideBlocked: prefs.hideBlockedContent || immersive)
-                            switch visibility {
-                            case .visible:
-                                postCard(post, floor: floor)
-                                Divider()
-                            case .blocked:
-                                BlockedContentRow()
-                                Divider()
-                            case .hidden: EmptyView()
+                            Group {
+                                switch visibility {
+                                case .visible:
+                                    postCard(post, floor: floor)
+                                    Divider()
+                                case .blocked:
+                                    BlockedContentRow()
+                                    Divider()
+                                case .hidden: EmptyView()
+                                }
                             }
+                            .onAppear { lastVisiblePostID = post.id }
                             if post.floor == 1 {
                                 replyFilters
                                 Divider()
@@ -1257,12 +1263,11 @@ struct ThreadPage: View {
 
     /// 收藏到此楼（Android addStore with pid）
     private func storeFloor(_ post: Tieba_Post) async {
-        guard appState.isLoggedIn, let account = appState.account else { toast = "请先登录"; return }
+        guard appState.isLoggedIn else { toast = "请先登录"; return }
         if AppPreferences.shared.safeMode { toast = "安全模式已开启，写操作被拦截"; return }
         do {
             try await TiebaWriteEndpoints.addStore(threadId: threadID,
-                                                   postId: Int64(bitPattern: post.id),
-                                                   tbs: account.tbs)
+                                                   postId: Int64(bitPattern: post.id))
             toast = post.floor > 0 ? "已收藏到 \(Int(post.floor))楼" : "已收藏到此楼"
         } catch {
             toast = error.localizedDescription

@@ -1,5 +1,52 @@
 import Foundation
 
+/// Official collection endpoints share a form payload and the `ka=open` cookie.
+struct TiebaStoreRequest: Equatable {
+    let path: String
+    let parameters: [String: String]
+    let headers: [String: String]
+
+    static func add(threadId: Int64, postId: Int64, account: Account) -> Self {
+        let data = "[{\"tid\":\"\(threadId)\",\"pid\":\"\(postId)\",\"status\":1}]"
+        return Self(path: "/c/c/post/addstore",
+                    parameters: ["data": data, "stoken": account.stoken],
+                    headers: ["Cookie": "ka=open"])
+    }
+
+    static func remove(threadId: Int64, account: Account) -> Self {
+        Self(path: "/c/c/post/rmstore",
+             parameters: [
+                "tid": "\(threadId)",
+                "fid": "null",
+                "tbs": account.tbs,
+                "stoken": account.stoken,
+                "user_id": account.uid,
+             ],
+             headers: ["Cookie": "ka=open"])
+    }
+
+    static func list(offset: Int, pageSize: Int, account: Account) -> Self {
+        Self(path: "/c/f/post/threadstore",
+             parameters: [
+                "rn": "\(pageSize)",
+                "offset": "\(max(0, offset))",
+                "user_id": account.uid,
+                "stoken": account.stoken,
+                "_client_version": ClientVersion.v12.rawValue,
+             ],
+             headers: ["Cookie": "ka=open"])
+    }
+}
+
+enum TiebaStoreTarget {
+    /// Match the official client: remember the visible floor, falling back to the first loaded floor.
+    static func postID(loadedPostIDs: [UInt64], lastVisiblePostID: UInt64?) -> Int64 {
+        let selected = lastVisiblePostID.flatMap { loadedPostIDs.contains($0) ? $0 : nil }
+            ?? loadedPostIDs.first
+        return selected.map { Int64(bitPattern: $0) } ?? 0
+    }
+}
+
 /// 需要登录的 JSON 写操作与通知接口：复刻 Android `MixedTiebaApiImpl` 的
 /// opAgree（MINI 通道）、sign/mSign（official/mini 通道）、通知三接口（NEW 通道）。
 enum TiebaWriteEndpoints {
@@ -197,50 +244,41 @@ enum TiebaWriteEndpoints {
     // MARK: - 收藏（official 通道 `/c/c/post/addstore` / `/c/c/post/rmstore`）
 
     /// 收藏贴 `/c/c/post/addstore`
-    /// - Parameter data: Android `NewCollectDataBean` 列表的 JSON：
-    ///   `[{"tid":"…","pid":"0","status":1}]`
-    static func addStore(threadId: Int64, postId: Int64, tbs: String) async throws {
-        let json = "[{\"tid\":\"\(threadId)\",\"pid\":\"\(postId)\",\"status\":1}]"
-        let params: [String: String] = ["data": json, "tbs": tbs]
-        let data = try await TiebaJSONClient.shared.post(path: "/c/c/post/addstore",
-                                                         params: params, channel: .official,
-                                                         forceLogin: true)
+    /// - Parameter data: Android `NewCollectDataBean` 列表的 JSON。
+    ///   `pid` 使用当前阅读位置，找不到可见楼层时回退首楼。
+    static func addStore(threadId: Int64, postId: Int64,
+                         client: TiebaJSONClient = .shared) async throws {
+        guard let account = client.accountProvider(), !account.uid.isEmpty else {
+            throw TiebaAPIError.notLoggedIn
+        }
+        let request = TiebaStoreRequest.add(threadId: threadId, postId: postId, account: account)
+        let data = try await client.post(path: request.path, params: request.parameters,
+                                         channel: .official, forceLogin: true,
+                                         headers: request.headers)
         _ = try TiebaJSONClient.decode(SimpleErrorResponse.self, from: data)
     }
 
     /// 取消收藏 `/c/c/post/rmstore`
-    static func removeStore(threadId: Int64) async throws {
-        guard let account = TiebaJSONClient.shared.accountProvider(),
+    static func removeStore(threadId: Int64,
+                            client: TiebaJSONClient = .shared) async throws {
+        guard let account = client.accountProvider(),
               !account.uid.isEmpty else { throw TiebaAPIError.notLoggedIn }
-        let params: [String: String] = [
-            "tid": "\(threadId)",
-            "fid": "null",
-            "tbs": account.tbs,
-            "stoken": account.stoken,
-            "user_id": account.uid,
-            "client_user_token": account.uid,
-        ]
-        let data = try await TiebaJSONClient.shared.post(path: "/c/c/post/rmstore",
-                                                         params: params, channel: .official,
-                                                         forceLogin: true)
+        let request = TiebaStoreRequest.remove(threadId: threadId, account: account)
+        let data = try await client.post(path: request.path, params: request.parameters,
+                                         channel: .official, forceLogin: true,
+                                         headers: request.headers)
         _ = try TiebaJSONClient.decode(SimpleErrorResponse.self, from: data)
     }
 
     /// 收藏列表 `/c/f/post/threadstore`（official）
-    static func threadStore(offset: Int = 0, pageSize: Int = 20) async throws -> ThreadStoreResponse {
-        guard let account = TiebaJSONClient.shared.accountProvider(),
+    static func threadStore(offset: Int = 0, pageSize: Int = 20,
+                            client: TiebaJSONClient = .shared) async throws -> ThreadStoreResponse {
+        guard let account = client.accountProvider(),
               !account.uid.isEmpty else { throw TiebaAPIError.notLoggedIn }
-        let params: [String: String] = [
-            "rn": "\(pageSize)",
-            "offset": "\(max(0, offset))",
-            "user_id": account.uid,
-            "stoken": account.stoken,
-            "_client_version": ClientVersion.v12.rawValue,
-        ]
-        let data = try await TiebaJSONClient.shared.post(path: "/c/f/post/threadstore",
-                                                        params: params, channel: .official,
-                                                        forceLogin: true,
-                                                        headers: ["Cookie": "ka=open"])
+        let request = TiebaStoreRequest.list(offset: offset, pageSize: pageSize, account: account)
+        let data = try await client.post(path: request.path, params: request.parameters,
+                                         channel: .official, forceLogin: true,
+                                         headers: request.headers)
         return try TiebaJSONClient.decode(ThreadStoreResponse.self, from: data)
     }
 

@@ -8,7 +8,6 @@ import UserNotifications
 /// iOS 版合并为分组列表 + 子页面；写操作受安全模式约束（对齐 Android SafeModeInterceptor）。
 struct SettingsView: View {
     @Bindable private var prefs = AppPreferences.shared
-    @State private var showSafetyReset = false
     @State private var showOnboarding = false
 
     var body: some View {
@@ -30,11 +29,6 @@ struct SettingsView: View {
                                   subtitle: "开启后，回复发送前不再显示账号风险提醒")
                 }
                 .accessibilityIdentifier("settings.skipReplyRiskWarning")
-                Button {
-                    showSafetyReset = true
-                } label: {
-                    SettingsLabel("重置安全设置", systemImage: "arrow.counterclockwise", tint: .gray)
-                }
                 Toggle(isOn: $prefs.incognitoMode) {
                     SettingsLabel("无痕模式（不记录浏览历史）", systemImage: "eye.slash", tint: .indigo)
                 }
@@ -158,11 +152,6 @@ struct SettingsView: View {
             OnboardingView()
                 .preferredColorScheme(prefs.preferredColorScheme)
         }
-        .confirmationDialog("重置安全设置？", isPresented: $showSafetyReset, titleVisibility: .visible) {
-            Button("重置安全设置", role: .destructive) { prefs.resetSafetySettings() }
-        } message: {
-            Text("安全模式将关闭，回复发送前将恢复风险提醒。")
-        }
     }
 }
 
@@ -192,7 +181,10 @@ private struct NotificationPermissionButton: View {
                 Spacer()
                 Text(statusLabel).foregroundStyle(.secondary)
             }
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary)
         .disabled(status == nil || requesting)
         .task(id: scenePhase) { if scenePhase == .active { await refresh() } }
     }
@@ -262,7 +254,10 @@ struct ClearCacheButton: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary)
         .disabled(clearing)
         .task {
             let size = await Self.calculateSize()

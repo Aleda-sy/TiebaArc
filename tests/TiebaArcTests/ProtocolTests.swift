@@ -375,18 +375,31 @@ final class ProtocolTests: XCTestCase {
     /// 多账号切换持久化
     func testAccountStoreMultiAccount() {
         let store = AccountStore()
+        let originalUIDs = Set(store.all().map(\.uid))
+        let originalCurrentUID = store.currentUid()
         let a = Account(uid: "80001", name: "A", portrait: "", bduss: "BA", stoken: "S",
                         tbs: "", zid: "", cookie: "")
         let b = Account(uid: "80002", name: "B", portrait: "", bduss: "BB", stoken: "S",
                         tbs: "", zid: "", cookie: "")
+        defer {
+            store.remove(uid: a.uid)
+            store.remove(uid: b.uid)
+            if originalUIDs.contains(originalCurrentUID) {
+                store.setCurrent(uid: originalCurrentUID)
+            }
+        }
         store.save(a)
         store.save(b)
-        XCTAssertEqual(store.all().count, 2)
+        XCTAssertEqual(store.all().count, originalUIDs.count + 2)
         store.setCurrent(uid: "80001")
         XCTAssertEqual(AccountStore().load()?.uid, "80001")
         store.remove(uid: "80001")
-        XCTAssertEqual(AccountStore().load()?.uid, "80002", "移除当前账号后应自动切到剩余账号")
+        let remainingUIDs = Set(store.all().map(\.uid))
+        XCTAssertTrue(remainingUIDs.contains("80002"))
+        XCTAssertTrue(remainingUIDs.contains(store.load()?.uid ?? ""),
+                      "移除当前账号后应自动切到剩余账号")
         store.remove(uid: "80002")
-        XCTAssertNil(AccountStore().load())
+        XCTAssertFalse(store.all().contains { $0.uid == a.uid || $0.uid == b.uid })
+        XCTAssertEqual(Set(store.all().map(\.uid)), originalUIDs)
     }
 }

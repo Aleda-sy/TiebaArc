@@ -4,15 +4,15 @@ import SwiftUI
 
 final class P37ControlsTests: XCTestCase {
     @MainActor
-    func testFreshIndependentPreferencesUseTiebaBlueInBothAppearances() throws {
+    func testFreshIndependentPreferencesUseReadableTiebaBlueForEachAppearance() throws {
         let suite = "com.tieba.arc.tests.p37.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let prefs = AppPreferences(defaults: defaults)
         XCTAssertEqual(prefs.theme, "tieba")
         XCTAssertEqual(prefs.appearanceMode, .system)
-        XCTAssertEqual(prefs.resolvedAccentHex(for: .light), "#3566BE")
-        XCTAssertEqual(prefs.resolvedAccentHex(for: .dark), "#3566BE")
+        XCTAssertEqual(prefs.resolvedAccentHex(for: .light), "#4477E0")
+        XCTAssertEqual(prefs.resolvedAccentHex(for: .dark), "#64A1FF")
         XCTAssertFalse(prefs.safeMode)
     }
 
@@ -39,11 +39,11 @@ final class P37ControlsTests: XCTestCase {
         let prefs = AppPreferences(defaults: defaults)
         for custom in ["#FFFFFF", "#FEFEFE", "not a color", "#FF", "#123456garbage"] {
             prefs.customPrimaryColor = custom
-            XCTAssertEqual(prefs.resolvedAccentHex(for: .dark), "#3566BE")
-            XCTAssertEqual(prefs.resolvedAccentHex(for: .light), "#3566BE")
+            XCTAssertEqual(prefs.resolvedAccentHex(for: .dark), "#64A1FF")
+            XCTAssertEqual(prefs.resolvedAccentHex(for: .light), "#4477E0")
         }
         prefs.customPrimaryColor = "#000000"
-        XCTAssertEqual(prefs.resolvedAccentHex(for: .dark), "#3566BE")
+        XCTAssertEqual(prefs.resolvedAccentHex(for: .dark), "#64A1FF")
         XCTAssertEqual(prefs.resolvedAccentHex(for: .light), "#000000")
         XCTAssertEqual(prefs.customPrimaryColor, "#000000", "Contrast fallback must not overwrite a saved choice")
     }

@@ -964,3 +964,15 @@
 - 重新生成工程（150 App 源码、1 资源、325 proto、44 测试文件），清理项目内 Release DerivedData 后执行 `./scripts/build_ipa.sh`：退出码 0、Release warning/error 均为 0，adhoc/strict、`com.tieba.arc`、`1.0.2 (2)`、无描述文件/测试视频/DEBUG 场景残留校验通过。
 - 最终产物 `build/TiebaArc-1.0.2-adhoc.ipa` 为 9,065,390 bytes，SHA-256 `9ddd31e3d68d8f612ff16948612e354cd0a1ff1a5c549532fff91b897db720e8`；`./scripts/test_offline.sh` 在 iPhone 17 Pro / iOS 26.5 执行 **286/286** 通过、0 失败、0 跳过，排除 `NetworkSmokeTests`。
 - 验收数据均来自离线 DEBUG 场景；真实账号登录后不自动跳步仍在真机复验范围，iOS 17/18、iPad 与实体设备本轮的转场/滚动表现未验证。P46 单独形成一条带正文的本地提交，不执行 `git push`。
+
+## P47 — 收藏协议修复与设置页深色可读性优化（2026-11-29）
+- 对照 `Aur5411/TiebaApp@9bdce81` 核验：`/c/c/post/addstore` 为 Form 请求，载荷是 `tid`/`pid` 字符串和整数 `status=1`；`stoken` 在 Form，`client_user_token` 在 Header，并明确携带 `Cookie: ka=open`。本地真正遗漏的是收藏写请求的 `ka=open` Cookie。
+- 抽离 `TiebaStoreRequest` 统一收藏、取消收藏和收藏列表请求；`addStore` 不再显式依赖 `tbs`，`removeStore` 的 `client_user_token` 只保留在 Header，三类请求均使用官方 Cookie。
+- 主帖收藏不再固定传 `pid=0`，按当前可见楼层取 `postId`，不可用时回退首楼；楼层收藏仍使用目标楼层。新增 `TiebaStoreTarget` 纯逻辑覆盖可见楼层、失效楼层、首楼回退和空列表。
+- 新增统一的 `TiebaJSONResponseError`，兼容顶层及嵌套 `error` 对象中的 `error_code` / `errno` / `err_no` / `no`，以及 `error_msg` / `errmsg` / `usermsg` / 字符串或对象形式的 `error`，避免丢失服务端真实错误文案。
+- 设置页删除“重置安全设置”入口、确认弹窗及无调用方的重置 API；系统通知与清除缓存改用 plain 整行按钮，主标题 `.primary`、状态 `.secondary`，不再整行染蓝。
+- 默认主题蓝调整为浅色 `#4477E0`、深色 `#64A1FF`；深色解析值在设置卡片上具备更高可读性，“3 栏 / 1 栏”和“重新运行设置向导”继续保留强调色。
+- 新增 `P47StoreTests` 5 项，通过 URLProtocol 检查实际 POST 路径、Cookie、登录 Header、Form、JSON、错误文案和收藏目标楼层；更新 P37/P40 主题断言与深色对比度，并修正既有账号多账号测试对模拟器真实登录态的依赖。
+- 重新生成工程（150 App 源码、1 资源、325 proto、45 测试文件），清理项目内 Release DerivedData 后执行 `./scripts/build_ipa.sh`：退出码 0、Release warning/error 均为 0，adhoc/strict、`com.tieba.arc`、`1.0.2 (2)`、无描述文件/测试视频/DEBUG 场景残留校验通过。
+- 最终产物 `build/TiebaArc-1.0.2-adhoc.ipa` 为 9,066,517 bytes，SHA-256 `e448d27fac3657462ecede8b5981852b322f6012b319a5898249289a3f974cbc`；`./scripts/test_offline.sh` 在 iPhone 17 Pro / iOS 26.5 执行 **291/291** 通过、0 失败、0 跳过，排除 `NetworkSmokeTests`。
+- iPhone 17 Pro 深色离线模拟场景实点设置页并截图确认：安全分区无重置入口，通知/缓存行标题为高对比主文字色、状态为次要灰色，深色主题蓝清晰；未发起真实账号收藏写请求，Issue #1 的线上成功结果仍需真机复验。

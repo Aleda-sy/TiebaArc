@@ -43,20 +43,22 @@ final class AppPreferences {
     }
 
     func resolvedAccentHex(for colorScheme: ColorScheme) -> String {
-        let themeHex = (AppTheme(rawValue: theme) ?? .tieba).primaryHex
+        let selectedTheme = AppTheme(rawValue: theme) ?? .tieba
+        let defaultHex = selectedTheme.resolvedPrimaryHex(for: colorScheme)
+        let themeHex = selectedTheme.primaryHex
         let candidate = customPrimaryColor.isEmpty ? themeHex : customPrimaryColor
         let hex = candidate.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         guard hex.count == 7, hex.first == "#",
               hex.dropFirst().allSatisfy({ $0.isHexDigit }),
-              let rgb = UInt32(hex.dropFirst(), radix: 16) else { return AppTheme.tieba.primaryHex }
+              let rgb = UInt32(hex.dropFirst(), radix: 16) else { return defaultHex }
         let red = Double((rgb >> 16) & 0xFF) / 255
         let green = Double((rgb >> 8) & 0xFF) / 255
         let blue = Double(rgb & 0xFF) / 255
         // Near-white tint makes white prominent labels and switch thumbs disappear.
         // Keep the stored preference intact; only its control presentation falls back.
-        if min(red, green, blue) > 0.9 { return AppTheme.tieba.primaryHex }
-        if colorScheme == .dark, max(red, green, blue) < 0.12 { return AppTheme.tieba.primaryHex }
-        return hex
+        if min(red, green, blue) > 0.9 { return defaultHex }
+        if colorScheme == .dark, max(red, green, blue) < 0.12 { return defaultHex }
+        return customPrimaryColor.isEmpty ? defaultHex : hex
     }
 
     // MARK: - 外观/阅读
@@ -144,11 +146,6 @@ final class AppPreferences {
     var storeAutoLz: Bool { didSet { d.set(storeAutoLz, forKey: "store_auto_lz") } }
     var storeAutoDesc: Bool { didSet { d.set(storeAutoDesc, forKey: "store_auto_desc") } }
     var showFollowedOnly: Bool { didSet { d.set(showFollowedOnly, forKey: "showFollowedOnly") } }
-
-    func resetSafetySettings() {
-        safeMode = false
-        skipReplyRiskWarning = false
-    }
 
     private convenience init() { self.init(defaults: Self.defaultStore()) }
 
@@ -247,7 +244,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
     }
     var primaryHex: String {
         switch self {
-        case .tieba: return "#3566BE"
+        case .tieba: return "#4477E0"
         case .teal: return "#087F8C"
         case .green: return "#247A48"
         case .red: return "#B23C43"
@@ -255,7 +252,10 @@ enum AppTheme: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Presets keep white prominent-button labels readable in either appearance.
+    func resolvedPrimaryHex(for colorScheme: ColorScheme) -> String {
+        self == .tieba && colorScheme == .dark ? "#64A1FF" : primaryHex
+    }
+
     var primary: Color { Color(hexString: primaryHex) }
 }
 
