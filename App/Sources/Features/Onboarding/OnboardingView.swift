@@ -6,12 +6,8 @@ enum OnboardingFlowPolicy {
         !isOnboardingPresented
     }
 
-    static func shouldAdvanceToPreferences(
-        currentStep: Int,
-        loginSheetPresented: Bool,
-        isLoggedIn: Bool
-    ) -> Bool {
-        currentStep == 0 && !loginSheetPresented && isLoggedIn
+    static func stepAfterManualContinue(currentStep: Int) -> Int {
+        min(currentStep + 1, 1)
     }
 }
 
@@ -60,16 +56,6 @@ struct OnboardingView: View {
             .sheet(isPresented: $showLogin) {
                 LoginView()
                     .preferredColorScheme(prefs.preferredColorScheme)
-            }
-            .onChange(of: showLogin) { _, presented in
-                guard OnboardingFlowPolicy.shouldAdvanceToPreferences(
-                    currentStep: step,
-                    loginSheetPresented: presented,
-                    isLoggedIn: appState.isLoggedIn
-                ) else { return }
-                withAnimation(.easeInOut(duration: 0.25)) {
-                    step = 1
-                }
             }
         }
         .observeTiebaWindowSize()
@@ -338,7 +324,7 @@ struct OnboardingView: View {
                         .accessibilityIdentifier("onboarding.primaryAction")
                     } else {
                         Spacer()
-                        Button { step = 1 } label: {
+                        Button { step = OnboardingFlowPolicy.stepAfterManualContinue(currentStep: step) } label: {
                             Text(appState.isLoggedIn ? "下一步" : "暂不登录，继续")
                                 .font(.body.weight(.semibold))
                                 .padding(.horizontal, 8)

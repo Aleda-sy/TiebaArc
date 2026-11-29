@@ -12,35 +12,9 @@ final class P45OnboardingFlowTests: XCTestCase {
         )
     }
 
-    func testLoginCompletionAdvancesOnboardingOnlyFromFirstStep() {
-        XCTAssertTrue(
-            OnboardingFlowPolicy.shouldAdvanceToPreferences(
-                currentStep: 0,
-                loginSheetPresented: false,
-                isLoggedIn: true
-            )
-        )
-        XCTAssertFalse(
-            OnboardingFlowPolicy.shouldAdvanceToPreferences(
-                currentStep: 0,
-                loginSheetPresented: true,
-                isLoggedIn: true
-            )
-        )
-        XCTAssertFalse(
-            OnboardingFlowPolicy.shouldAdvanceToPreferences(
-                currentStep: 0,
-                loginSheetPresented: false,
-                isLoggedIn: false
-            )
-        )
-        XCTAssertFalse(
-            OnboardingFlowPolicy.shouldAdvanceToPreferences(
-                currentStep: 1,
-                loginSheetPresented: false,
-                isLoggedIn: true
-            )
-        )
+    func testManualContinueMovesFromLoginStepToPreferences() {
+        XCTAssertEqual(OnboardingFlowPolicy.stepAfterManualContinue(currentStep: 0), 1)
+        XCTAssertEqual(OnboardingFlowPolicy.stepAfterManualContinue(currentStep: 1), 1)
     }
 
     @MainActor

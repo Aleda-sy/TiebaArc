@@ -63,6 +63,14 @@ final class NativeTabBarTransitionCoordinator {
             container.setTabBarHidden(hidden, animated: false)
             return
         }
+        if hidden {
+            container.setTabBarHidden(true, animated: !UIAccessibility.isReduceMotionEnabled)
+            transition.animate(alongsideTransition: nil) { [weak self, weak navigation] _ in
+                guard let self, self.generation == ticket, let navigation else { return }
+                self.settle(in: navigation)
+            }
+            return
+        }
         // When returning to a bright backdrop, revealing the tab bar while the dark
         // detail view still covers most of the screen causes iOS 26 Liquid Glass to
         // sample black and stall in dark charcoal for ~0.35s. Reveal on the next

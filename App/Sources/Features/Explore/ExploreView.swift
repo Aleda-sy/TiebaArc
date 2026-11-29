@@ -98,7 +98,6 @@ final class RecommendFeedState {
     var loadedUID: String?
     var errorText: String?
     var refreshFeedback: String?
-    var scrollAnchor: Int64?
 
     func apply(_ data: Tieba_PersonalizedResponseData, refresh: Bool,
                requestedPage: Int, reportsNewCount: Bool) {
@@ -156,7 +155,6 @@ private struct RecommendFeedView: View {
                                    state.threads.removeAll { $0.tid == thread.tid }
                                    state.dislikeResources[thread.tid] = nil
                                })
-                    .scrollTargetLayout()
                 if state.hasLoaded && state.threads.isEmpty && !state.isLoading && state.errorText == nil {
                     UnavailableView(title: "暂无推荐", systemImage: "text.bubble",
                                     description: "下拉刷新再试试")
@@ -170,7 +168,6 @@ private struct RecommendFeedView: View {
             }
         }
         .scrollBounceBehavior(.always, axes: .vertical)
-        .scrollPosition(id: $state.scrollAnchor)
         .refreshable { await refreshFeed() }
         .rootTabScrollEdge()
         .background(CommunityDesign.readingBackground)
@@ -208,7 +205,6 @@ private struct RecommendFeedView: View {
                 state.isLoadingMore = false
                 state.hasMore = true
                 state.refreshFeedback = nil
-                state.scrollAnchor = nil
             }
             // A cancelled initial task must not mark an empty feed as loaded.
             if !state.hasLoaded || state.needsRevalidation {

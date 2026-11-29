@@ -952,3 +952,15 @@
 - 最终产物 `build/TiebaArc-1.0.2-adhoc.ipa` 为 9,067,928 bytes，SHA-256 `461ee5112d0c8fd42d28d6b02388b268ce31ab1ad6fd0fb8ca1b0e5e85a27cb5`；`./scripts/test_offline.sh` 在 iPhone 17 Pro / iOS 26.5 执行 **286/286** 通过、0 失败、0 跳过，排除 `NetworkSmokeTests`。
 - iPhone 17 Pro 模拟器使用 onboarding 调试入口实点确认步骤 1 正常显示，手动“暂不登录，继续”可进入步骤 2，偏好设置和预览完整出现；真实账号登录后的自动推进未输入凭据，仅由离线策略测试验证。
 - 本轮未执行真实登录或远端写操作；真机登录后自动进入步骤 2 的完整交互、iOS 17/18、iPad 与实体设备仍未验证。P45 单独形成一条带正文的本地提交，不执行 `git push`。
+
+## P46 — 向导登录停留、发现流返回定位与进帖底栏收起动画（2026-11-29）
+- 移除向导登录 sheet 关闭后自动设置 `step = 1` 的逻辑，保留 `dismissPresented: false` 的账号切换模态保护；登录成功后在步骤 1 显示“已登录：用户名”，由用户点击“下一步”进入偏好设置。
+- 发现流跳位根因是 `scrollPosition(id:)` 搭配嵌套 `LazyVStack` 的 `scrollTargetLayout()`：UIKit pop 返回后 SwiftUI 按目标 ID 与估算高度重新锚定，导致列表被推到另一段内容；移除该状态和两处滚动锚点修饰符，保留原生 `UIScrollView` 的真实 contentOffset。
+- 进帖隐藏不再手动移动原生 bar：撤回首版 `UITabBar.transform`、转场内位移和 pending ticket 方案，改为在 push 的 `alongsideTransition` 外直接调用 `setTabBarHidden(true, animated: true)`，由 iOS 26 原生底栏执行收起；转场完成回调只保留状态 `settle`。
+- 转场代码不修改 `UITabBar` 的 `frame`、`transform`、layer 动画或 `alpha`，避免污染后续返回位置与方向；`TabBarBackdropSampler` 分位数采样、`completeDeferredReveal` 延迟显示和 `rootTabScrollEdge()` 均原样保留，返回仍复用 P41 防闪黑路径。
+- `P45OnboardingFlowTests` 同步改为验证手工“下一步”从步骤 1 到步骤 2 且不会越过步骤 2；原向导模态保护与导航栈回根测试保留，聚焦测试 3/3 通过。
+- iPhone 17 Pro / iOS 26.5 离线模拟场景从高度约 3 屏处进入“最近玩到一款节奏很舒服的独立游戏”再返回；进帖前后内容区域截图像素 SSIM 为 **1.000000**，屏幕中央标题与卡片位置一致。
+- 同机开启慢动画逐帧复核亮底与暗底两组进帖/返回：系统底栏均沿原生向下轨迹自然收起，返回防闪黑路径正常，亮底延迟显示与暗底常规显示都从正常底部位置出现，没有横向、反向下坠或错误回弹。向导调试入口显示“已登录：林间来信”并停留在步骤 1，实点“下一步”后正常进入偏好和预览页。
+- 重新生成工程（150 App 源码、1 资源、325 proto、44 测试文件），清理项目内 Release DerivedData 后执行 `./scripts/build_ipa.sh`：退出码 0、Release warning/error 均为 0，adhoc/strict、`com.tieba.arc`、`1.0.2 (2)`、无描述文件/测试视频/DEBUG 场景残留校验通过。
+- 最终产物 `build/TiebaArc-1.0.2-adhoc.ipa` 为 9,065,390 bytes，SHA-256 `9ddd31e3d68d8f612ff16948612e354cd0a1ff1a5c549532fff91b897db720e8`；`./scripts/test_offline.sh` 在 iPhone 17 Pro / iOS 26.5 执行 **286/286** 通过、0 失败、0 跳过，排除 `NetworkSmokeTests`。
+- 验收数据均来自离线 DEBUG 场景；真实账号登录后不自动跳步仍在真机复验范围，iOS 17/18、iPad 与实体设备本轮的转场/滚动表现未验证。P46 单独形成一条带正文的本地提交，不执行 `git push`。
