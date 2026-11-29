@@ -28,9 +28,9 @@ final class TiebaNavigationRouter {
         container?.select(tab: tab)
     }
 
-    func reset() {
+    func reset(dismissPresented: Bool = true) {
         pending.removeAll()
-        container?.resetStacks()
+        container?.resetStacks(dismissPresented: dismissPresented)
     }
 }
 
@@ -194,10 +194,16 @@ final class TiebaTabController: UITabBarController, UITabBarControllerDelegate {
         }
     }
 
-    func resetStacks() {
+    func resetStacks(dismissPresented: Bool = true) {
         invalidateBottomBarAppearances()
+        Self.resetStacks(stacks, dismissPresented: dismissPresented)
+    }
+
+    static func resetStacks(_ stacks: [UINavigationController], dismissPresented: Bool) {
         for navigation in stacks {
-            navigation.dismiss(animated: false)
+            if dismissPresented {
+                navigation.dismiss(animated: false)
+            }
             navigation.popToRootViewController(animated: false)
         }
     }

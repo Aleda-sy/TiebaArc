@@ -69,7 +69,9 @@ struct RootView: View {
             if hidden { router.select(tab: 1) }
         }
         .onChange(of: appState.account?.uid) { _, _ in
-            router.reset()
+            router.reset(dismissPresented: OnboardingFlowPolicy.shouldDismissPresentedDuringAccountReset(
+                isOnboardingPresented: showOnboarding
+            ))
         }
         // 剪贴板链接「打开」的真实跳转（对齐 Android 深链：/p/{tid} → 帖子，/f?kw= → 吧）
         .modifier(ClipBoardLinkDialog(

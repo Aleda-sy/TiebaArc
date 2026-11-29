@@ -941,3 +941,14 @@
 - iPhone 17 Pro 模拟器无参数实点确认登录页显示全新的账号输入状态，未带出旧持久会话账号；右上菜单仍为“刷新 / 清除网页登录状态”，点击清除后立即重建页面并显示“已清除，请重新登录”。
 - 本轮未输入账号、密码或 Cookie，未执行线上登录写操作；真实账号 `[code 1]` 是否消失仍需真机复验，iOS 17/18、iPad 与实体设备会话隔离未验证。
 - 仅本轮登录配置、回归测试、生成工程和精简记录形成一个本地提交，不执行 `git push`；远端保持原状态。
+
+## P45 — 向导登录衔接与账号切换模态保护（2026-11-29）
+- 定位向导被关闭根因：向导步骤 1 的登录 sheet 更新 `AppState.account.uid` 后，根账号监听调用导航重置，`resetStacks()` 的 `navigation.dismiss()` 连带关闭了承载向导的 `fullScreenCover`。
+- `TiebaNavigationRouter.reset` 与 `TiebaTabController.resetStacks` 增加 `dismissPresented: Bool = true`，普通账号切换保持原有行为；`RootView` 仅在 onboarding 正在展示时传 `false`，仍将四条底层导航栈复位到根页。
+- `OnboardingView` 监听登录 sheet 关闭：仅在第 1 步、sheet 已关闭且 `appState.isLoggedIn == true` 时，用 0.25 秒动画推进到步骤 2；手动取消登录或未登录状态不推进。
+- 新增 `P45OnboardingFlowTests` 3 项：验证向导展示期间账号切换不关闭模态、步骤 1 登录完成推进条件，以及真实 `UINavigationController` 栈在保留当前 presentation 时仍能回到根页；目标测试 RED→GREEN 后 3/3 通过。
+- 同步把本地 P43 提交标题修正为 `P43：清理 CI Dev 命名并同步进度文档`，正文保持不变，tree 哈希前后一致；随后重放 P44，代码 tree 与原提交完全一致。
+- 重新生成工程（150 App 源码、1 资源、325 proto、44 测试文件）并清理项目内 DerivedData；`./scripts/build_ipa.sh` 退出码 0，Release 日志 warning/error 均为 0，adhoc/strict、Bundle ID、`1.0.2 (2)`、无描述文件、测试视频与 DEBUG 场景残留校验通过。
+- 最终产物 `build/TiebaArc-1.0.2-adhoc.ipa` 为 9,067,928 bytes，SHA-256 `461ee5112d0c8fd42d28d6b02388b268ce31ab1ad6fd0fb8ca1b0e5e85a27cb5`；`./scripts/test_offline.sh` 在 iPhone 17 Pro / iOS 26.5 执行 **286/286** 通过、0 失败、0 跳过，排除 `NetworkSmokeTests`。
+- iPhone 17 Pro 模拟器使用 onboarding 调试入口实点确认步骤 1 正常显示，手动“暂不登录，继续”可进入步骤 2，偏好设置和预览完整出现；真实账号登录后的自动推进未输入凭据，仅由离线策略测试验证。
+- 本轮未执行真实登录或远端写操作；真机登录后自动进入步骤 2 的完整交互、iOS 17/18、iPad 与实体设备仍未验证。P45 单独形成一条带正文的本地提交，不执行 `git push`。

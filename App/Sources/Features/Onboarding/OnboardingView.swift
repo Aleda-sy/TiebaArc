@@ -1,6 +1,20 @@
 import SwiftUI
 import UIKit
 
+enum OnboardingFlowPolicy {
+    static func shouldDismissPresentedDuringAccountReset(isOnboardingPresented: Bool) -> Bool {
+        !isOnboardingPresented
+    }
+
+    static func shouldAdvanceToPreferences(
+        currentStep: Int,
+        loginSheetPresented: Bool,
+        isLoggedIn: Bool
+    ) -> Bool {
+        currentStep == 0 && !loginSheetPresented && isLoggedIn
+    }
+}
+
 @MainActor
 struct OnboardingView: View {
     @Environment(AppState.self) private var appState
@@ -46,6 +60,16 @@ struct OnboardingView: View {
             .sheet(isPresented: $showLogin) {
                 LoginView()
                     .preferredColorScheme(prefs.preferredColorScheme)
+            }
+            .onChange(of: showLogin) { _, presented in
+                guard OnboardingFlowPolicy.shouldAdvanceToPreferences(
+                    currentStep: step,
+                    loginSheetPresented: presented,
+                    isLoggedIn: appState.isLoggedIn
+                ) else { return }
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    step = 1
+                }
             }
         }
         .observeTiebaWindowSize()
