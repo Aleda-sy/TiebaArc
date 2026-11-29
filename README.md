@@ -7,7 +7,7 @@
 <p align="center">基于 SwiftUI 与 UIKit 构建的 iOS / iPadOS 原生第三方百度贴吧客户端</p>
 
 <p align="center">
-  <a href="https://github.com/Tesget512/TiebaArc/actions/workflows/build-ipa.yml"><img alt="TiebaArc Dev Build" src="https://github.com/Tesget512/TiebaArc/actions/workflows/build-ipa.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/Tesget512/TiebaArc/actions/workflows/build-ipa.yml"><img alt="TiebaArc Build" src="https://github.com/Tesget512/TiebaArc/actions/workflows/build-ipa.yml/badge.svg?branch=main"></a>
   <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0-blue">
   <img alt="Platform" src="https://img.shields.io/badge/platform-iOS%20%7C%20iPadOS-4477E0">
   <img alt="Minimum OS" src="https://img.shields.io/badge/iOS-17%2B-555">

@@ -91,7 +91,7 @@ def build_settings(config_name, target_level):
     a("\t\t\t\tINFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;")
     a("\t\t\t\tIPHONEOS_DEPLOYMENT_TARGET = 17.0;")
     a("\t\t\t\tLD_RUNPATH_SEARCH_PATHS = (\"$(inherited)\", \"@executable_path/Frameworks\");")
-    a("\t\t\t\tMARKETING_VERSION = 1.1.0;")
+    a("\t\t\t\tMARKETING_VERSION = 1.0.2;")
     a("\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = com.tieba.arc;")
     a("\t\t\t\tPRODUCT_NAME = \"$(TARGET_NAME)\";")
     a("\t\t\t\tSDKROOT = iphoneos;")

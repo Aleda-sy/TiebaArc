@@ -1,4 +1,4 @@
-name: TiebaArc Dev Build
+name: TiebaArc Build
 
 on:
   push:
@@ -95,7 +95,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           echo "TIEBAARC_IPA_PATH=$IPA_PATH" >> "$GITHUB_ENV"
           echo "TIEBAARC_SHA_PATH=$SHA_PATH" >> "$GITHUB_ENV"
-          echo "TIEBAARC_ARTIFACT_NAME=TiebaArc-dev-${APP_VERSION}-adhoc" >> "$GITHUB_ENV"
+          echo "TIEBAARC_ARTIFACT_NAME=TiebaArc-${APP_VERSION}-adhoc" >> "$GITHUB_ENV"
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
