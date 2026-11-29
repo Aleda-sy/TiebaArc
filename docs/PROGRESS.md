@@ -930,3 +930,14 @@
 - 产物 `build/TiebaArc-1.0.2-adhoc.ipa` 为 9,066,392 bytes，SHA-256 `01c37a2799e79c8eba787ed378bedb091dafb207012bb6bf09249a5299e77d74`；`./scripts/test_offline.sh` 在 iPhone 17 Pro / iOS 26.5 执行 282/282 通过、0 失败、0 跳过，排除 `NetworkSmokeTests`。
 - iPhone 17 Pro 模拟器无参数实点确认「我的」→「登录百度账号」页面正常渲染，右上角菜单回到稳定版“刷新 / 清除网页登录状态”，未输入账号、密码或 Cookie；真实网页登录与 iOS 17/18、实体设备未验证。
 - 本轮不改变贴吧协议、账号存储格式、原生导航、生成资源或第三方依赖，也不执行 `git push`；远端仍保持原状态。
+
+## P44 — 登录 WebView 隔离 Cookie 会话（2026-11-29）
+- 基于 P43 已复原的 `1.0.2` 稳定登录实现做最小修复，不恢复 WebView 导航拦截、外跳黑名单、Universal Link 策略或登录恢复链路；`ExtraPages.swift`、贴吧协议和账号存储格式均未改动。
+- `LoginWebView` 的 `WKWebsiteDataStore` 从 `.default()` 改为 `.nonPersistent()`，每次创建登录 WebView 都使用新的隔离 Cookie Store，避免历史持久 Cookie 污染本次 `/c/s/login` 换账号请求。
+- “清除网页登录状态”现在先递增 `webViewToken` 立即重建使用 `.nonPersistent()` 的新 WebView，再在后台调用原 `clearBaiduCookies()` 清理一次 `.default()` 中可能遗留的旧百度域 Cookie。
+- 新增 `P44LoginIsolationTests` 黑盒回归：实际创建两个 SwiftUI 登录 WebView，断言两者都不复用 `WKWebsiteDataStore.default()`，且彼此的 Cookie Store 相互隔离；RED 阶段在旧 `.default()` 实现上按预期失败，GREEN 后 1/1 通过。
+- 重新生成工程（150 App 源码、1 资源、325 proto、43 测试文件）并清理项目内 DerivedData；`./scripts/build_ipa.sh` 退出码 0，Release 日志 warning/error 均为 0，adhoc/strict、Bundle ID、`1.0.2 (2)`、无描述文件、测试视频与 DEBUG 场景残留校验通过。
+- 最终产物 `build/TiebaArc-1.0.2-adhoc.ipa` 为 9,065,611 bytes，SHA-256 `32537155b4e8270b6aceae3b70230ebabee0458f1eef904004424a6977d8cc78`；`./scripts/test_offline.sh` 在 iPhone 17 Pro / iOS 26.5 执行 **283/283** 通过、0 失败、0 跳过，排除 `NetworkSmokeTests`。
+- iPhone 17 Pro 模拟器无参数实点确认登录页显示全新的账号输入状态，未带出旧持久会话账号；右上菜单仍为“刷新 / 清除网页登录状态”，点击清除后立即重建页面并显示“已清除，请重新登录”。
+- 本轮未输入账号、密码或 Cookie，未执行线上登录写操作；真实账号 `[code 1]` 是否消失仍需真机复验，iOS 17/18、iPad 与实体设备会话隔离未验证。
+- 仅本轮登录配置、回归测试、生成工程和精简记录形成一个本地提交，不执行 `git push`；远端保持原状态。

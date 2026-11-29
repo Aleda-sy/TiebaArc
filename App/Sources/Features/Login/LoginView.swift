@@ -58,6 +58,7 @@ struct LoginView: View {
                         Button(role: .destructive) {
                             isClearingCookies = true
                             statusText = "正在清除网页登录状态…"
+                            webViewToken += 1
                         } label: {
                             Label("清除网页登录状态", systemImage: "trash")
                         }
@@ -73,7 +74,6 @@ struct LoginView: View {
                 guard isClearingCookies else { return }
                 await Self.clearBaiduCookies()
                 guard !Task.isCancelled else { return }
-                webViewToken += 1
                 statusText = "已清除，请重新登录"
                 isClearingCookies = false
             }
@@ -129,7 +129,7 @@ struct LoginWebView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WKWebView {
         let cfg = WKWebViewConfiguration()
-        cfg.websiteDataStore = .default()
+        cfg.websiteDataStore = .nonPersistent()
         let web = WKWebView(frame: .zero, configuration: cfg)
         web.navigationDelegate = context.coordinator
         context.coordinator.attach(to: web)
