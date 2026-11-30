@@ -18,7 +18,7 @@
 - 原生 SwiftUI 页面与 UIKit 导航壳，支持发现、关注吧、通知、个人主页、收藏与多账号切换。
 - 完整的贴吧阅读体验：支持推荐流、吧内动态、楼层与楼中楼、等级徽章、投票、搜索及站内/原生 Safari 外链跳转。
 - 灵活的阅读排版：提供全局与单帖字号调节、帖子大图/紧凑缩略图切换、相册式 UIKit 看图器与原生视频播放。
-- 深度适配 Apple 平台：支持 iOS 26 / 27 Liquid Glass、深色外观、分层原生图标，以及 iPad 与 iPhone Duo 的横竖屏多栏自定义。
+- 深度适配 Apple 平台：支持 iOS 26 / 27 Liquid Glass、深色外观、分层原生图标、ProMotion iPhone 可选强制 120Hz 刷新率，以及 iPad 与 iPhone Duo 的横竖屏多栏自定义。
 - 便捷的首次设置向导与离线缓存，降低重复加载，开箱即可完成登录与阅读偏好配置。
 - 一键签到支持前台自动补签，并提供可选的后台静音保活与静默完成通知。
 - 内置安全模式与回帖风险提醒，可按需限制互动写操作。
@@ -68,7 +68,7 @@ python3 scripts/gen_project.py
 GitHub Actions 在 `xcode-27` 环境自动扫描并选用最新的非预览版 Xcode 27+：
 
 - `dev-build.yml`（TiebaArc Dev Build）用于 `main` 推送、Pull Request 和手动验证。分支推送生成 `TiebaArc-dev-<版本>-<短 SHA>-adhoc` Artifact。
-- `release-build.yml`（TiebaArc Release Build）用于纯版本号 Tag（如 `1.1.1`，无 `v` 前缀）和手动触发的正式版预检。Tag 触发时要求 Tag 与 App 的 `CFBundleShortVersionString` 严格一致，Artifact 为干净的 `TiebaArc-<版本>-adhoc.ipa`。
+- `release-build.yml`（TiebaArc Release Build）用于纯版本号 Tag（如 `1.1.2`，无 `v` 前缀）和手动触发的正式版预检。Tag 触发时要求 Tag 与 App 的 `CFBundleShortVersionString` 严格一致，Artifact 为干净的 `TiebaArc-<版本>-adhoc.ipa`。
 
 两套工作流只执行工程生成、IPA 构建与产物校验，不运行离线测试；均输出版本、Xcode、iOS SDK 与 SHA-256 摘要，并只申请只读仓库权限。正式版 Artifact 由维护者下载并校验后，只将 `.ipa` 手动上传至对应纯版本号 Tag 的 GitHub Release。
 

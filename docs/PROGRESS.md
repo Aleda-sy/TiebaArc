@@ -1121,3 +1121,12 @@
 - 实点对照“小字号”帖子与楼中楼详情，正文尺寸一致；下拉小幅回弹后控件恢复，长距离下拉确认关闭后控件不会闪回；排序子菜单三行文字左边缘一致。
 - 重新生成工程（155 App 源码、1 资源、325 proto、53 测试文件）；Release `1.1.1 (5)` 本地预检退出码 0、warning/error 均为 0，`CADisableMinimumFrameDurationOnPhone`、adhoc/strict、后台配置与 DEBUG 场景隔离通过。
 - 本机离线 XCTest **346/346** 通过、0 失败、0 跳过；真实 ProMotion 实机 120Hz 持续刷新和系统热降帧未验证。预检前本地产物已移至临时目录，GitHub Release 正式附件未受影响；P59 本地提交不推送。
+
+## P60 — TiebaArc 1.1.2 正式发布准备（2026-12-01）
+- 将生成工程版本升至 `1.1.2 (6)`，重新生成后四个 App 构建设置与包内版本均为 `1.1.2 (6)`。
+- Release Note 只保留 1.1.2 的 ProMotion 高刷和三项阅读/交互修复，不再附带 1.1.0 或 1.1.1 历史回顾。
+- `latest-release.json` 切换至纯版本号 `1.1.2`、新产物名与官方下载 URL；正式附件尚未上传，`assets[].size` 暂保持 `null`。
+- 更新 CHANGELOG“1.1.2”与 README 的 ProMotion 功能说明；版本 Tag 触发示例同步改为 `1.1.2`。
+- 清理 Release DerivedData 后执行 `./scripts/build_ipa.sh`：退出码 0、warning/error 均为 0，`TiebaArc-1.1.2-adhoc.ipa` 的 adhoc/strict、Bundle ID、版本、高刷 Key、后台配置及 DEBUG 隔离校验通过。
+- 产物为 9,538,249 bytes，SHA-256 `13bd8f2d16b8401ed0f3d6a19919beefe6cb6b486297dfe07d99fb6081191175`。
+- 本机离线 XCTest **346/346** 通过、0 失败、0 跳过；发布提交正文使用 `Fixes #2`，推送后自动关闭字号一致性 Issue。
