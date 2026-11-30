@@ -5,6 +5,7 @@
 .claude/
 AGENTS.local.md
 AGENTS.md
+/docs/RELEASE_NOTE_*.md
 build/
 DerivedData/
 *.ipa

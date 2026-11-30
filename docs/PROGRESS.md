@@ -1084,3 +1084,15 @@
 - 本地预检 IPA 为 `TiebaArc-1.1.1-adhoc.ipa`；该产物和本次提交均为开发预检，不代表正式 1.1.1 发布。
 - iPhone 17 Pro / iOS 26.5 Debug 启动成功；真实线上检查未呈现更新弹窗，因此“查看完整更新日志”的模拟器点击路径未验证。
 - P56 独立本地提交，不创建或推送 Tag，不执行 `git push`。
+
+## P57 — TiebaArc 1.1.1 正式发布文档收口（2026-11-30）
+- 以 GitHub 正式 `1.1.0` Release 内容为基线，合并整理 1.1.0 与 1.1.1 用户可见更新，形成可用于正式发布及 App 内完整日志的 Release Note。
+- `docs/latest-release.json` 保留纯版本号 `1.1.1`、精简摘要及 GitHub API 兼容字段，`body` 更新为合并版完整 Release Note。
+- Release Note 按“1.1.0 上一版更新回顾”和“1.1.1 本次更新”分段；Markdown 文稿供维护者审阅，App 内 `body` 保持同样分段。
+- 正式 IPA 尚未上传，资产 `size` 继续为 `null`，不使用本机预检包大小代替。
+- `docs/CHANGELOG.md` 补齐 1.1.1 更新提醒摘要/完整日志入口等用户可见变化。
+- 复核 README 功能清单、平台分发说明与最新演示截图；均符合现有约定，未作无必要扩写。
+- 重新生成工程并清理 `build/DerivedData` 后，`./scripts/build_ipa.sh` 退出码 0、无 warning/error；`TiebaArc-1.1.1-adhoc.ipa` 为 9,509,190 bytes，SHA-256 `48359c8bb3af92edd2a6356d527dc26604e1385427e742bee8ac1a46e2d7bbca`。
+- Release IPA 的 Bundle ID、`1.1.1` 版本、adhoc/strict 签名、无描述文件/测试视频及 DEBUG 场景隔离校验通过。
+- 本轮再次执行 `./scripts/build_ipa.sh` 与 `./scripts/test_offline.sh`：Release 版本/签名/DEBUG 隔离校验通过；iPhone 17 Pro / iOS 26.5 离线 XCTest **334/334** 通过、0 失败、0 跳过，线上 `NetworkSmokeTests` 按脚本排除。
+- 本地发布准备提交；不创建或推送 Tag，不执行 `git push`。
