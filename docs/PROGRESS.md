@@ -1109,3 +1109,15 @@
 - iPhone 17 Pro 离线模拟场景设置远端历史为空，实点并查看 `build/P58QA/forum-recent-local.jpg`，确认“最近访问”仍显示本地浏览过的吧；启用“记住本吧排序”并选择发帖时间后返回再进入，同一吧仍选中发帖时间，截图见 `build/P58QA/forum-sort-memory.jpg`。
 - 同时用更新后的 iPad Pro 横屏离线截图替换 README 的发现流与帖子页；真实远端最近访问协议、实体设备路径与账号间历史隔离未验证，本地提交不推送。
 - GitHub Release `1.1.1` 已发布，正式附件 `TiebaArc-1.1.1-adhoc.ipa` 实际大小为 9,517,340 bytes；`latest-release.json` 已按正式附件回填该字段。
+
+## P59 — ProMotion 高刷、楼中楼字号与看图器/菜单收尾（2026-12-01）
+- 新增仅在支持 120Hz 的 iPhone 上显示的“强制120Hz刷新率”默认关闭开关，并加入设置向导；`Info.plist` 启用 `CADisableMinimumFrameDurationOnPhone`。
+- 高刷运行采用 iOS 18+ 场景级 `UIUpdateLink(requiresContinuousUpdates: true)`，iOS 17 回退 `CADisplayLink`，前后台和开关变化时严格启停；系统仍可能按电量、温度或无障碍策略降帧。
+- 修复 Issue #2：`PbContentView` 的环境字号改为可选覆盖，未注入时回退全局字号，因此楼中楼详情与主帖正文在“小字号”下保持一致，帖子内临时字号仍优先。
+- 看图器手势增加确认关闭/取消回弹结果：确认关闭后顶部控件保持隐藏至页面退出，取消或失败才恢复显示，消除收起动画前的瞬时闪入。
+- 吧页排序子菜单的标题、两个排序选项和“记住本吧排序”统一为 20pt 前导图标列；记住排序由带状态图标的菜单按钮承担，消除系统 Toggle 勾选列造成的三种文字缩进。
+- TDD 新增 `P59PolishTests` 7 项，覆盖默认关闭与持久化、ProMotion iPhone 能力、前后台运行条件、120Hz 范围、楼中楼字号回退、确认关闭保持隐藏与取消恢复。
+- 模拟器实点确认非 ProMotion 模拟器默认隐藏高刷开关；DEBUG 强制展示参数下，设置页与向导浅色排版正常，开关可切换且不在 60Hz 模拟器启动 120Hz 驱动。
+- 实点对照“小字号”帖子与楼中楼详情，正文尺寸一致；下拉小幅回弹后控件恢复，长距离下拉确认关闭后控件不会闪回；排序子菜单三行文字左边缘一致。
+- 重新生成工程（155 App 源码、1 资源、325 proto、53 测试文件）；Release `1.1.1 (5)` 本地预检退出码 0、warning/error 均为 0，`CADisableMinimumFrameDurationOnPhone`、adhoc/strict、后台配置与 DEBUG 场景隔离通过。
+- 本机离线 XCTest **346/346** 通过、0 失败、0 跳过；真实 ProMotion 实机 120Hz 持续刷新和系统热降帧未验证。预检前本地产物已移至临时目录，GitHub Release 正式附件未受影响；P59 本地提交不推送。

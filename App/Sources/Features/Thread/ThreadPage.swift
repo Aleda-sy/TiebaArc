@@ -4,11 +4,17 @@ import PhotosUI
 import AVKit
 import ImageIO
 
-private struct ThreadFontScaleKey: EnvironmentKey { static let defaultValue = 1.0 }
+private struct ThreadFontScaleKey: EnvironmentKey { static let defaultValue: Double? = nil }
 private extension EnvironmentValues {
-    var threadFontScale: Double {
+    var threadFontScale: Double? {
         get { self[ThreadFontScaleKey.self] }
         set { self[ThreadFontScaleKey.self] = newValue }
+    }
+}
+
+enum ThreadFontScaleResolver {
+    static func resolve(override: Double?, global: Double) -> Double {
+        override ?? global
     }
 }
 
@@ -257,7 +263,8 @@ struct PbContentView: View {
         else if fontSize == .title2 { base = 22 }
         else if fontSize == .title { base = 28 }
         else { base = 17 }
-        return base * threadFontScale
+        return base * ThreadFontScaleResolver.resolve(override: threadFontScale,
+                                                       global: preferences.fontScale)
     }
 
     private var scaledFont: Font { .system(size: fontSizePointSize) }
@@ -385,7 +392,7 @@ struct ThreadPage: View {
 
     var body: some View {
         ZStack { content }
-            .environment(\.threadFontScale, temporaryFontScale ?? prefs.fontScale)
+            .environment(\.threadFontScale, Optional(temporaryFontScale ?? prefs.fontScale))
             .background(Color(.systemBackground))
             .navigationTitle(horizontalSizeClass == .regular ? "" : forumDisplayName(displayForumName, fallback: "帖子"))
             .navigationBarTitleDisplayMode(.inline)

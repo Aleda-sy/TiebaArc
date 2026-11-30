@@ -48,6 +48,14 @@ struct SettingsView: View {
                     SettingsLabel("字体大小（\(FontScaleOption.label(for: prefs.fontScale))）",
                                   systemImage: "textformat.size", tint: .indigo)
                 }
+                if PromotionCapability.showsSetting {
+                    Toggle(isOn: $prefs.forceHighRefreshRate) {
+                        SettingsLabel("强制120Hz刷新率",
+                                      systemImage: "speedometer", tint: .orange,
+                                      subtitle: "会增加耗电；系统仍可能因低电量或温度自动降帧")
+                    }
+                    .accessibilityIdentifier("settings.forceHighRefreshRate")
+                }
                 Toggle(isOn: $prefs.alignReplyBodyWithUsername) {
                     SettingsLabel("回复正文与用户名对齐",
                                   systemImage: "text.alignleft", tint: .blue,

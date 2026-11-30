@@ -45,6 +45,10 @@ if /usr/libexec/PlistBuddy -c 'Print :BGTaskSchedulerPermittedIdentifiers' "$APP
   echo "❌ 不应再声明 BGTaskSchedulerPermittedIdentifiers" >&2
   exit 1
 fi
+if [[ "$(/usr/libexec/PlistBuddy -c 'Print :CADisableMinimumFrameDurationOnPhone' "$APP_PATH/Info.plist" 2>/dev/null || true)" != "true" ]]; then
+  echo "❌ 未启用 CADisableMinimumFrameDurationOnPhone" >&2
+  exit 1
+fi
 IPA_NAME="$APP_NAME-$APP_VERSION-adhoc.ipa"
 IPA_PATH="$BUILD_DIR/$IPA_NAME"
 SHA_PATH="$IPA_PATH.sha256"

@@ -112,7 +112,9 @@ private final class PhotoModalController: UIViewController {
                                         onSelection: { [weak self] id in self?.sourceState.select(photoID: id) },
                                         onClose: { [weak self] in self?.dismiss(animated: true) },
                                         onPagerReady: { [weak self] pager in self?.pager = pager },
-                                        onDismissPan: { [weak self] pan in self?.hero.handle(pan) },
+                                        onDismissPan: { [weak self] pan in
+                                            self?.hero.handle(pan) ?? .cancelled
+                                        },
                                         showsBackground: false)
         let host = UIHostingController(rootView: content)
         self.host = host
@@ -171,21 +173,23 @@ private final class PhotoHeroTransition: NSObject, UIViewControllerTransitioning
         interaction
     }
 
-    func handle(_ pan: UIPanGestureRecognizer) {
-        guard let modal else { return }
+    func handle(_ pan: UIPanGestureRecognizer) -> PhotoDismissResolution {
+        guard let modal else { return .cancelled }
         let translation = pan.translation(in: modal.view)
         let progress = min(0.95, max(0.001, translation.y / max(1, modal.view.bounds.height * 0.65)))
         switch pan.state {
         case .began:
-            guard !modal.isBeingDismissed, !modal.isBeingPresented else { return }
+            guard !modal.isBeingDismissed, !modal.isBeingPresented else { return .cancelled }
             interaction = UIPercentDrivenInteractiveTransition()
             interaction?.completionCurve = .easeOut
             modal.dismiss(animated: true)
+            return .pending
         case .changed:
             interaction?.update(progress)
             animator?.follow(translation)
+            return .pending
         case .ended, .cancelled, .failed:
-            guard let interaction else { return }
+            guard let interaction else { return .cancelled }
             let finish = pan.state == .ended && (translation.y > 120 || pan.velocity(in: modal.view).y > 800)
             interaction.update(progress)
             animator?.follow(translation)
@@ -195,7 +199,9 @@ private final class PhotoHeroTransition: NSObject, UIViewControllerTransitioning
             let duration = animator?.transitionDuration(using: nil) ?? 0.42
             interaction.completionSpeed = max(0.001, (finish ? 1 - progress : progress) * CGFloat(duration / settleDuration))
             if finish { interaction.finish() } else { interaction.cancel() }
-        default: break
+            return finish ? .confirmed : .cancelled
+        default:
+            return .pending
         }
     }
 }

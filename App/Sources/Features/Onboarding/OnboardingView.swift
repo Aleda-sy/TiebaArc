@@ -168,6 +168,18 @@ struct OnboardingView: View {
                     .pickerStyle(.segmented)
                     .accessibilityIdentifier("onboarding.fontScale")
                 }
+                if PromotionCapability.showsSetting {
+                    Divider()
+                    Toggle("强制120Hz刷新率", isOn: $prefs.forceHighRefreshRate)
+                        .font(.body.weight(.medium))
+                        .padding(.vertical, 10)
+                        .accessibilityIdentifier("onboarding.forceHighRefreshRate")
+                    Text("在支持 ProMotion 的 iPhone 上持续请求最高刷新率；会增加耗电，系统仍可能因低电量或温度自动降帧。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.bottom, 10)
+                }
                 Divider()
                 preferenceRow("帖子图片") {
                     Picker("帖子图片", selection: $prefs.postImageStyle) {

@@ -50,13 +50,8 @@ struct ForumPage: View {
         let memory = prefs.forumSortMemory(accountUID: currentUID, forumName: forumName)
         return memory.enabled ? memory.sort : 0
     }
-    private var forumSortMemoryBinding: Binding<Bool> {
-        Binding {
-            prefs.forumSortMemory(accountUID: currentUID, forumName: forumName).enabled
-        } set: { enabled in
-            prefs.setForumSortMemory(enabled: enabled, currentSort: activeLatestSort,
-                                     accountUID: currentUID, forumName: forumName)
-        }
+    private var remembersForumSort: Bool {
+        prefs.forumSortMemory(accountUID: currentUID, forumName: forumName).enabled
     }
     private var displayedForum: Tieba_FrsPage_ForumInfo? { metadataUID == currentUID ? forum : nil }
     private var displayedTabs: [Tieba_FrsTabInfo] { metadataUID == currentUID ? generalTabs : [] }
@@ -118,21 +113,32 @@ struct ForumPage: View {
                         Divider()
                     }
                     if tab == .latest {
-                        Menu("排序方式", systemImage: "arrow.up.arrow.down") {
+                        Menu {
                             Button {
                                 selectLatestSort(0)
                             } label: {
-                                Label("按回复时间",
-                                      systemImage: activeLatestSort == 0 ? "checkmark" : "clock")
+                                sortMenuLabel(
+                                    "按回复时间",
+                                    systemImage: activeLatestSort == 0 ? "checkmark" : "clock"
+                                )
                             }
                             Button {
                                 selectLatestSort(1)
                             } label: {
-                                Label("按发帖时间",
-                                      systemImage: activeLatestSort == 1 ? "checkmark" : "calendar")
+                                sortMenuLabel(
+                                    "按发帖时间",
+                                    systemImage: activeLatestSort == 1 ? "checkmark" : "calendar"
+                                )
                             }
                             Divider()
-                            Toggle("记住本吧排序", isOn: forumSortMemoryBinding)
+                            Button {
+                                toggleForumSortMemory()
+                            } label: {
+                                sortMenuLabel("记住本吧排序",
+                                              systemImage: remembersForumSort ? "checkmark" : "pin")
+                            }
+                        } label: {
+                            sortMenuLabel("排序方式", systemImage: "arrow.up.arrow.down")
                         }
                     }
                     if displayedForum != nil {
@@ -222,6 +228,19 @@ struct ForumPage: View {
     private func selectLatestSort(_ sort: Int) {
         latestSort = sort
         prefs.rememberForumSort(sort, accountUID: currentUID, forumName: forumName)
+    }
+
+    private func toggleForumSortMemory() {
+        prefs.setForumSortMemory(enabled: !remembersForumSort, currentSort: activeLatestSort,
+                                 accountUID: currentUID, forumName: forumName)
+    }
+
+    private func sortMenuLabel(_ title: String, systemImage: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: systemImage)
+                .frame(width: 20, alignment: .center)
+            Text(title)
+        }
     }
 
     private var forumFeed: some View {

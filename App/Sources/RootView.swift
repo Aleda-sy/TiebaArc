@@ -15,6 +15,7 @@ struct RootView: View {
     @State private var availableUpdate: AboutRelease?
     @State private var showOnboarding = false
     @State private var updateCheckState = AutomaticUpdateCheckState()
+    @State private var highRefreshRateController = HighRefreshRateController()
     @AppStorage("updates.lastAutomaticCheck") private var lastAutomaticUpdateCheck = 0.0
     @AppStorage("updates.ignoredVersion") private var ignoredUpdateVersion = ""
 
@@ -62,6 +63,7 @@ struct RootView: View {
         .onAppear {
             NotifyScheduler.install()
             AppAppearanceBridge.apply(prefs.appearanceMode)
+            updateHighRefreshRate()
             let needsOnboarding = !prefs.hasCompletedOnboarding
             if needsOnboarding { showOnboarding = true }
             updateCheckState.resolveStartup()
@@ -71,6 +73,9 @@ struct RootView: View {
         }
         .onChange(of: prefs.appearanceMode) { _, mode in
             AppAppearanceBridge.apply(mode)
+        }
+        .onChange(of: prefs.forceHighRefreshRate) { _, _ in
+            updateHighRefreshRate()
         }
         .fullScreenCover(isPresented: $showOnboarding) {
             OnboardingView()
@@ -169,6 +174,7 @@ struct RootView: View {
             if scenePhase == .active { await NotifyScheduler.pollOnce() }
         }
         .onChange(of: scenePhase) { _, phase in
+            updateHighRefreshRate()
             // 回前台补执行（当天已签/未到时间由方法内部判定）
             if phase == .active {
                 Task {
@@ -177,6 +183,7 @@ struct RootView: View {
                 }
             }
         }
+        .onDisappear { highRefreshRateController.stop() }
     }
 
     private func checkForUpdate() async {
@@ -201,6 +208,11 @@ struct RootView: View {
         if release.shouldPrompt(currentVersion: currentVersion, ignoredVersion: ignoredUpdateVersion) {
             availableUpdate = release
         }
+    }
+
+    private func updateHighRefreshRate() {
+        highRefreshRateController.update(enabled: prefs.forceHighRefreshRate,
+                                         scenePhase: scenePhase)
     }
 
     private func open(_ route: AppRoute) {

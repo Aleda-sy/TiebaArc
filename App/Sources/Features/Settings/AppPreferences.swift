@@ -70,6 +70,9 @@ final class AppPreferences {
 
     // MARK: - 外观/阅读
     var fontScale: Double { didSet { d.set(fontScale, forKey: "fontScale") } }
+    var forceHighRefreshRate: Bool {
+        didSet { d.set(forceHighRefreshRate, forKey: "force_high_refresh_rate") }
+    }
     var hasCompletedOnboarding: Bool { didSet { d.set(hasCompletedOnboarding, forKey: "onboarding.completed") } }
     var hasObservedRegularLayout: Bool {
         didSet { d.set(hasObservedRegularLayout, forKey: "has_observed_regular_layout") }
@@ -230,6 +233,7 @@ final class AppPreferences {
         theme = (AppTheme(rawValue: d.string(forKey: "theme") ?? "") ?? .tieba).rawValue
         customPrimaryColor = d.string(forKey: "custom_primary_color") ?? ""
         fontScale = d.object(forKey: "fontScale") as? Double ?? 1.0
+        forceHighRefreshRate = d.object(forKey: "force_high_refresh_rate") as? Bool ?? false
         hasCompletedOnboarding = d.bool(forKey: "onboarding.completed")
         hasObservedRegularLayout = d.bool(forKey: "has_observed_regular_layout")
         postImageStyle = PostImageStyle(rawValue: d.string(forKey: "post_image_style") ?? "") ?? .fullWidth

@@ -19,7 +19,7 @@ struct NativePhotoViewer: View {
     private let onSelection: (String) -> Void
     private let onClose: (() -> Void)?
     private let onPagerReady: (PhotoPagerController) -> Void
-    private let onDismissPan: (UIPanGestureRecognizer) -> Void
+    private let onDismissPan: (UIPanGestureRecognizer) -> PhotoDismissResolution
     private let showsBackground: Bool
     @State private var dismissalActive = false
 
@@ -27,7 +27,7 @@ struct NativePhotoViewer: View {
          onSelection: @escaping (String) -> Void = { _ in },
          onClose: (() -> Void)? = nil,
          onPagerReady: @escaping (PhotoPagerController) -> Void = { _ in },
-         onDismissPan: @escaping (UIPanGestureRecognizer) -> Void = { _ in },
+         onDismissPan: @escaping (UIPanGestureRecognizer) -> PhotoDismissResolution = { _ in .cancelled },
          showsBackground: Bool = true) {
         _gallery = State(initialValue: PhotoGallerySnapshot(items: initialItems, index: initialIndex))
         self.context = context
@@ -188,7 +188,7 @@ private struct NativePhotoPager: UIViewControllerRepresentable {
     let index: Int
     let reduceMotion: Bool
     let onReady: (PhotoPagerController) -> Void
-    let onDismissPan: (UIPanGestureRecognizer) -> Void
+    let onDismissPan: (UIPanGestureRecognizer) -> PhotoDismissResolution
     let onSelect: (Int) -> Void
     let onShare: (PicViewItem) -> Void
     let onTap: () -> Void
@@ -218,7 +218,7 @@ final class PhotoPagerController: UIPageViewController, UIPageViewControllerData
     var onSelect: (Int) -> Void = { _ in }
     var onTap: () -> Void = {}
     var onShare: (PicViewItem) -> Void = { _ in }
-    var onDismissPan: (UIPanGestureRecognizer) -> Void = { _ in }
+    var onDismissPan: (UIPanGestureRecognizer) -> PhotoDismissResolution = { _ in .cancelled }
     var reduceMotion = false
     var onDismissInteraction: (Bool) -> Void = { _ in }
     private var items: [PicViewItem] = []
@@ -331,9 +331,28 @@ final class PhotoPagerController: UIPageViewController, UIPageViewControllerData
 
     @objc private func dragged(_ gesture: UIPanGestureRecognizer) {
         if gesture.state == .began { onDismissInteraction(true) }
-        onDismissPan(gesture)
+        let resolution = onDismissPan(gesture)
         if gesture.state == .ended || gesture.state == .cancelled || gesture.state == .failed {
-            onDismissInteraction(false)
+            onDismissInteraction(PhotoDismissControlPolicy.controlsRemainHidden(
+                after: resolution,
+                currentlyHidden: true
+            ))
+        }
+    }
+}
+
+enum PhotoDismissResolution: Equatable {
+    case pending
+    case confirmed
+    case cancelled
+}
+
+enum PhotoDismissControlPolicy {
+    static func controlsRemainHidden(after resolution: PhotoDismissResolution,
+                                     currentlyHidden: Bool) -> Bool {
+        switch resolution {
+        case .pending, .confirmed: return currentlyHidden
+        case .cancelled: return false
         }
     }
 }
