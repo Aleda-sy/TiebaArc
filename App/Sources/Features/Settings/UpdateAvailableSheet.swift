@@ -81,13 +81,23 @@ struct UpdateAvailableSheet: View {
             }
             .floatingButtonStyle(prominent: true)
 
-            HStack(spacing: 10) {
-                Button("稍后", action: onLater)
-                    .frame(maxWidth: .infinity)
+            FloatingControlGroup(spacing: 10) {
+                HStack(spacing: 10) {
+                    Button(action: onLater) {
+                        Text("稍后")
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .contentShape(Capsule())
+                    }
                     .floatingButtonStyle()
-                Button("忽略此版本", action: onIgnore)
-                    .frame(maxWidth: .infinity)
+                    Button(action: onIgnore) {
+                        Text("忽略此版本")
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .contentShape(Capsule())
+                    }
                     .floatingButtonStyle()
+                }
             }
         }
     }

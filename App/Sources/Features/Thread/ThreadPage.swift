@@ -1129,10 +1129,14 @@ struct ThreadPage: View {
                     postAvatar(post)
                     VStack(alignment: .leading, spacing: 0) {
                         postAuthorRow(post, floor: floor)
-                        postBody(post, floor: floor).padding(.top, 6)
+                            .frame(height: 36, alignment: .center)
+                        postBody(post, floor: floor)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, 6)
                         postSubPostPreview(post, floor: floor).padding(.top, 10)
                         postMetadata(post, floor: floor).padding(.top, 10)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 14) {
