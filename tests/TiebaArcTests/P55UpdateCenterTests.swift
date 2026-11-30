@@ -183,7 +183,7 @@ final class P55UpdateCenterTests: XCTestCase {
         configuration.protocolClasses = [UpdateEndpointProtocol.self]
         let model = AboutUpdateModel(session: URLSession(configuration: configuration))
 
-        let release = await model.check(currentVersion: "1.0.2")
+        let release = await model.check(currentVersion: "1.0.2", prioritizeGitHubAPI: false)
 
         XCTAssertEqual(release?.version.rawValue, "1.1.0")
         XCTAssertEqual(UpdateEndpointProtocol.requests.map(\.host), [

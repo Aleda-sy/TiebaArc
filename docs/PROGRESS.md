@@ -1131,3 +1131,13 @@
 - 产物为 9,538,249 bytes，SHA-256 `13bd8f2d16b8401ed0f3d6a19919beefe6cb6b486297dfe07d99fb6081191175`。
 - 本机离线 XCTest **346/346** 通过、0 失败、0 跳过；发布提交正文使用 `Fixes #2`，推送后自动关闭字号一致性 Issue。
 - GitHub Release `1.1.2` 已发布且 Release Build 成功，正式附件 `TiebaArc-1.1.2-adhoc.ipa` 状态为 `uploaded`、实际大小为 9,527,931 bytes；发布元数据已按该附件回填。
+
+## P61 — 1.1.3 更新检查缓存热修（2026-12-01）
+- 复现 1.1.1 无法发现 1.1.2：jsDelivr 对分支 JSON 返回 `max-age=604800`，旧客户端本地 HTTP 缓存可保存 7 天，且首个有效响应会立即停止后续回退。
+- 元数据检查请求改为 `.reloadIgnoringLocalCacheData`，携带 `Cache-Control: no-cache` 与 `Pragma: no-cache`；CDN 与镜像 URL 每次检查追加毫秒级 `cache_bust` 参数。
+- 手动“检查更新”改为优先 GitHub Releases API，API 不可用时再回退已绕过缓存的 CDN/镜像；自动检查继续 CDN 优先，避免大陆网络下每次等待 GitHub API。
+- TDD 新增 2 项缓存回归测试并要求原更新中心测试显式区分手动与自动路径；新增测试先因 `metadataURLs` 不存在编译失败，再实现通过。
+- 真实线上模拟已安装版本 1.1.1 后手动检查，成功显示“发现新版本 1.1.2”；旧客户端受本地缓存影响仍无法立即自愈，但缓存过期后可正常发现后续版本。
+- 将工程升级为 `1.1.3 (7)`；Release Note 仅记录 1.1.3 的更新检查缓存修复。`latest-release.json` 在正式附件上传前保持 1.1.2，避免再次提前暴露不可下载版本。
+- Release `1.1.3` 构建退出码 0、warning/error 均为 0；产物 `TiebaArc-1.1.3-adhoc.ipa` 为 9,538,795 bytes，SHA-256 `6dbeaead7f71ddf929aae2da98c5d6734d5af1eadaea2bed6b7e2c2c51a13d9d`。
+- 本机离线 XCTest **348/348** 通过、0 失败、0 跳过；版本/签名/高刷 Key/后台配置/DEBUG 隔离校验通过，P61 本地提交不创建 GitHub Release。

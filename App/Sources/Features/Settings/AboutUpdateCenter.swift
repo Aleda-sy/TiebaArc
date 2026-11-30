@@ -145,13 +145,29 @@ enum AboutReleaseSummary {
 }
 
 enum AboutUpdateEndpoints {
-    static let checkURLs: [URL] = [
-        URL(string: "https://fastly.jsdelivr.net/gh/Tesget512/TiebaArc@main/docs/latest-release.json")!,
-        URL(string: "https://cdn.jsdelivr.net/gh/Tesget512/TiebaArc@main/docs/latest-release.json")!,
-        URL(string: "https://ghfast.top/https://raw.githubusercontent.com/Tesget512/TiebaArc/main/docs/latest-release.json")!,
-        URL(string: "https://gh-proxy.com/https://raw.githubusercontent.com/Tesget512/TiebaArc/main/docs/latest-release.json")!,
-        URL(string: "https://api.github.com/repos/Tesget512/TiebaArc/releases/latest")!
-    ]
+    static var checkURLs: [URL] { metadataURLs() }
+
+    static func metadataURLs(cacheToken: String = currentCacheToken,
+                             prioritizeAPI: Bool = false) -> [URL] {
+        let mirrored = [
+            URL(string: "https://fastly.jsdelivr.net/gh/Tesget512/TiebaArc@main/docs/latest-release.json")!,
+            URL(string: "https://cdn.jsdelivr.net/gh/Tesget512/TiebaArc@main/docs/latest-release.json")!,
+            URL(string: "https://ghfast.top/https://raw.githubusercontent.com/Tesget512/TiebaArc/main/docs/latest-release.json")!,
+            URL(string: "https://gh-proxy.com/https://raw.githubusercontent.com/Tesget512/TiebaArc/main/docs/latest-release.json")!
+        ].compactMap { url in
+            var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            var items = components?.queryItems ?? []
+            items.append(URLQueryItem(name: "cache_bust", value: cacheToken))
+            components?.queryItems = items
+            return components?.url
+        }
+        let api = URL(string: "https://api.github.com/repos/Tesget512/TiebaArc/releases/latest")!
+        return prioritizeAPI ? [api] + mirrored : mirrored + [api]
+    }
+
+    private static var currentCacheToken: String {
+        String(Int64(Date().timeIntervalSince1970 * 1_000))
+    }
 
     static func downloadURLs(for release: AboutRelease) -> [URL] {
         guard let asset = release.ipaAsset else { return [] }
@@ -262,16 +278,23 @@ final class AboutUpdateModel {
     }
 
     @discardableResult
-    func check(currentVersion: String, reportsStatus: Bool = true) async -> AboutRelease? {
+    func check(currentVersion: String, reportsStatus: Bool = true,
+               prioritizeGitHubAPI: Bool? = nil) async -> AboutRelease? {
         guard !isChecking else { return nil }
         isChecking = true
         defer { isChecking = false }
 
         var failures: [String] = []
-        for endpoint in AboutUpdateEndpoints.checkURLs {
+        let endpoints = AboutUpdateEndpoints.metadataURLs(
+            prioritizeAPI: prioritizeGitHubAPI ?? reportsStatus
+        )
+        for endpoint in endpoints {
             guard !Task.isCancelled else { return nil }
             do {
                 var request = URLRequest(url: endpoint, timeoutInterval: 8)
+                request.cachePolicy = .reloadIgnoringLocalCacheData
+                request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+                request.setValue("no-cache", forHTTPHeaderField: "Pragma")
                 if endpoint.host == "api.github.com" {
                     request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
                     request.setValue("TiebaArc iOS app", forHTTPHeaderField: "User-Agent")
