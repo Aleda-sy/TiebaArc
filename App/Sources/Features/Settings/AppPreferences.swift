@@ -85,6 +85,9 @@ final class AppPreferences {
     var clipboardLinkDetectionEnabled: Bool { didSet { d.set(clipboardLinkDetectionEnabled, forKey: "clipboard_link_detection_enabled") } }
     var hideMedia: Bool { didSet { d.set(hideMedia, forKey: "hideMedia") } }
     var imageDarkenWhenNightMode: Bool { didSet { d.set(imageDarkenWhenNightMode, forKey: "imageDarkenWhenNightMode") } }
+    var alignReplyBodyWithUsername: Bool {
+        didSet { d.set(alignReplyBodyWithUsername, forKey: "align_reply_body_with_username") }
+    }
 
     func regularColumns(for orientation: WideLayoutOrientation) -> Int {
         orientation == .landscape ? regularLandscapeColumns : regularPortraitColumns
@@ -179,6 +182,7 @@ final class AppPreferences {
         clipboardLinkDetectionEnabled = d.object(forKey: "clipboard_link_detection_enabled") as? Bool ?? true
         hideMedia = d.object(forKey: "hideMedia") as? Bool ?? false
         imageDarkenWhenNightMode = d.object(forKey: "imageDarkenWhenNightMode") as? Bool ?? false
+        alignReplyBodyWithUsername = d.object(forKey: "align_reply_body_with_username") as? Bool ?? true
         safeMode = d.object(forKey: "safeMode") as? Bool ?? false
         skipReplyRiskWarning = d.object(forKey: "skip_reply_risk_warning") as? Bool ?? false
         incognitoMode = d.object(forKey: "incognitoMode") as? Bool ?? false

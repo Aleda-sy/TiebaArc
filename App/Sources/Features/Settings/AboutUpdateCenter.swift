@@ -1,0 +1,528 @@
+import Foundation
+import Observation
+
+struct AboutVersion: Equatable {
+    static var installed: String {
+        #if DEBUG
+        if let override = ProcessInfo.processInfo.environment["TIEBA_DEBUG_INSTALLED_VERSION"] {
+            let version = AboutVersion(override)
+            if version.isNumeric { return version.rawValue }
+        }
+        #endif
+        return Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+    }
+
+    let rawValue: String
+
+    var isNumeric: Bool {
+        let parts = rawValue.split(separator: ".", omittingEmptySubsequences: false)
+        return !parts.isEmpty && parts.allSatisfy { part in
+            !part.isEmpty && part.utf8.allSatisfy { (48...57).contains($0) } && Int(part) != nil
+        }
+    }
+
+    private var components: [Int] {
+        rawValue.split(separator: ".").compactMap { Int($0) }
+    }
+
+    init(_ value: String) {
+        rawValue = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "^v", with: "", options: .regularExpression)
+    }
+
+    func compare(to other: AboutVersion) -> ComparisonResult {
+        let left = components
+        let right = other.components
+        for index in 0..<max(left.count, right.count) {
+            let lhs = index < left.count ? left[index] : 0
+            let rhs = index < right.count ? right[index] : 0
+            if lhs != rhs { return lhs < rhs ? .orderedAscending : .orderedDescending }
+        }
+        return .orderedSame
+    }
+}
+
+struct AboutRelease: Decodable, Identifiable {
+    struct Asset: Decodable {
+        let name: String
+        let downloadURL: URL
+        let size: Int64?
+
+        enum CodingKeys: String, CodingKey {
+            case name
+            case downloadURL = "browser_download_url"
+            case size
+        }
+    }
+
+    let tagName: String
+    let summary: String?
+    let body: String?
+    let pageURL: URL
+    let assets: [Asset]
+
+    enum CodingKeys: String, CodingKey {
+        case tagName = "tag_name"
+        case summary
+        case body
+        case pageURL = "html_url"
+        case assets
+    }
+
+    init(tagName: String, summary: String? = nil, body: String? = nil, pageURL: URL, assets: [Asset]) {
+        self.tagName = tagName
+        self.summary = summary
+        self.body = body
+        self.pageURL = pageURL
+        self.assets = assets
+    }
+
+    var version: AboutVersion { AboutVersion(tagName) }
+    var id: String { tagName }
+    var displaySummary: String {
+        if let summary = summary?.trimmingCharacters(in: .whitespacesAndNewlines), !summary.isEmpty {
+            return summary
+        }
+        return AboutReleaseSummary.make(from: body)
+    }
+
+    func shouldPrompt(currentVersion: String, ignoredVersion: String) -> Bool {
+        let current = AboutVersion(currentVersion)
+        guard version.isNumeric, current.isNumeric,
+              version.compare(to: current) == .orderedDescending else { return false }
+        let ignored = AboutVersion(ignoredVersion)
+        return !ignored.isNumeric || version.compare(to: ignored) != .orderedSame
+    }
+
+    var ipaAsset: Asset? {
+        assets.first(where: {
+            $0.name.hasPrefix("TiebaArc-") && $0.name.hasSuffix("-adhoc.ipa")
+        }) ?? assets.first(where: { $0.name.lowercased().hasSuffix(".ipa") })
+    }
+
+    var ipaURL: URL? { ipaAsset?.downloadURL }
+}
+
+enum AboutReleaseSummary {
+    static let fallback = "此版本带来了体验改进与问题修复，查看更新页面了解详情。"
+
+    static func make(from markdown: String?) -> String {
+        let body = markdown?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !body.isEmpty else { return fallback }
+
+        let highlights = body
+            .split(whereSeparator: \.isNewline)
+            .compactMap { rawLine -> String? in
+                var line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !line.isEmpty, !line.hasPrefix("#") else { return nil }
+                if line.hasPrefix("- ") || line.hasPrefix("* ") || line.hasPrefix("• ") {
+                    line.removeFirst(2)
+                }
+                line = line
+                    .replacingOccurrences(
+                        of: #"\[([^\]]+)\]\([^)]+\)"#,
+                        with: "$1",
+                        options: .regularExpression
+                    )
+                    .replacingOccurrences(
+                        of: #"\*\*|__|~~|`|(?<!\*)\*(?!\*)|(?<!_)_(?!_)"#,
+                        with: "",
+                        options: .regularExpression
+                    )
+                let cleaned = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                return cleaned.isEmpty ? nil : String(cleaned.prefix(180))
+            }
+            .prefix(2)
+
+        let summary = highlights.joined(separator: "\n")
+        return summary.isEmpty ? fallback : summary
+    }
+}
+
+enum AboutUpdateEndpoints {
+    static let checkURLs: [URL] = [
+        URL(string: "https://fastly.jsdelivr.net/gh/Tesget512/TiebaArc@main/docs/latest-release.json")!,
+        URL(string: "https://cdn.jsdelivr.net/gh/Tesget512/TiebaArc@main/docs/latest-release.json")!,
+        URL(string: "https://ghfast.top/https://raw.githubusercontent.com/Tesget512/TiebaArc/main/docs/latest-release.json")!,
+        URL(string: "https://gh-proxy.com/https://raw.githubusercontent.com/Tesget512/TiebaArc/main/docs/latest-release.json")!,
+        URL(string: "https://api.github.com/repos/Tesget512/TiebaArc/releases/latest")!
+    ]
+
+    static func downloadURLs(for release: AboutRelease) -> [URL] {
+        guard let asset = release.ipaAsset else { return [] }
+        let official = asset.downloadURL
+        let accelerated = [
+            URL(string: "https://ghfast.top/\(official.absoluteString)"),
+            URL(string: "https://gh-proxy.com/\(official.absoluteString)")
+        ].compactMap { $0 }
+        return accelerated + [official]
+    }
+}
+
+enum AutomaticUpdateCheckPolicy {
+    static let foregroundInterval: TimeInterval = 21_600
+
+    static func shouldCheck(
+        isStartupResolved: Bool = true,
+        isOnboardingPresented: Bool,
+        isChecking: Bool,
+        didCheckThisLaunch: Bool,
+        lastCheckInProcess: TimeInterval?,
+        now: TimeInterval
+    ) -> Bool {
+        guard isStartupResolved, !isOnboardingPresented, !isChecking else { return false }
+        guard didCheckThisLaunch else { return true }
+        guard let lastCheckInProcess else { return true }
+        let elapsed = now - lastCheckInProcess
+        return elapsed < 0 || elapsed >= foregroundInterval
+    }
+}
+
+struct AutomaticUpdateCheckState: Equatable {
+    private(set) var didCheckThisLaunch = false
+    private(set) var lastCheckInProcess: TimeInterval?
+    private(set) var isStartupResolved = false
+
+    mutating func resolveStartup() {
+        isStartupResolved = true
+    }
+
+    func shouldCheck(
+        isStartupResolved: Bool? = nil,
+        isOnboardingPresented: Bool,
+        isChecking: Bool,
+        now: TimeInterval
+    ) -> Bool {
+        AutomaticUpdateCheckPolicy.shouldCheck(
+            isStartupResolved: isStartupResolved ?? self.isStartupResolved,
+            isOnboardingPresented: isOnboardingPresented,
+            isChecking: isChecking,
+            didCheckThisLaunch: didCheckThisLaunch,
+            lastCheckInProcess: lastCheckInProcess,
+            now: now
+        )
+    }
+
+    mutating func record(success: Bool, at time: TimeInterval) {
+        guard success else { return }
+        didCheckThisLaunch = true
+        lastCheckInProcess = time
+    }
+}
+
+enum UpdateProgress {
+    static func expectedBytes(responseLength: Int64, assetSize: Int64?) -> Int64? {
+        if responseLength > 0 { return responseLength }
+        guard let assetSize, assetSize > 0 else { return nil }
+        return assetSize
+    }
+
+    static func fraction(downloadedBytes: Int64, totalBytes: Int64?) -> Double? {
+        guard let totalBytes, totalBytes > 0 else { return nil }
+        return min(max(Double(downloadedBytes) / Double(totalBytes), 0), 1)
+    }
+}
+
+enum IPADownloadValidation {
+    static func hasValidArchiveHeader(_ data: Data) -> Bool {
+        data.count >= 4 && data.prefix(4).elementsEqual([0x50, 0x4B, 0x03, 0x04])
+    }
+
+    static func hasValidArchiveHeader(at url: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        return hasValidArchiveHeader((try? handle.read(upToCount: 4)) ?? Data())
+    }
+}
+
+@MainActor
+@Observable
+final class AboutUpdateModel {
+    private(set) var release: AboutRelease?
+    private(set) var isChecking = false
+    private(set) var isDownloading = false
+    private(set) var statusMessage: String?
+    private(set) var downloadedIPAURL: URL?
+    private(set) var downloadProgress: Double?
+    private(set) var downloadedBytes: Int64 = 0
+    private(set) var expectedBytes: Int64?
+    private(set) var shouldOfferDirectLinks = false
+
+    private let session: URLSession
+    private var activeTransfer: AboutDownloadTransfer?
+    private var userCancelledDownload = false
+
+    init(session: URLSession = .shared) {
+        self.session = session
+    }
+
+    @discardableResult
+    func check(currentVersion: String, reportsStatus: Bool = true) async -> AboutRelease? {
+        guard !isChecking else { return nil }
+        isChecking = true
+        defer { isChecking = false }
+
+        var failures: [String] = []
+        for endpoint in AboutUpdateEndpoints.checkURLs {
+            guard !Task.isCancelled else { return nil }
+            do {
+                var request = URLRequest(url: endpoint, timeoutInterval: 8)
+                if endpoint.host == "api.github.com" {
+                    request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+                    request.setValue("TiebaArc iOS app", forHTTPHeaderField: "User-Agent")
+                }
+                let (data, response) = try await session.data(for: request)
+                try Task.checkCancellation()
+                guard let response = response as? HTTPURLResponse else {
+                    throw AboutUpdateError.invalidResponse
+                }
+                guard (200..<300).contains(response.statusCode) else {
+                    throw AboutUpdateError.httpStatus(response.statusCode)
+                }
+                let result = try JSONDecoder().decode(AboutRelease.self, from: data)
+                guard result.version.isNumeric, result.version.rawValue != "0" else {
+                    throw AboutUpdateError.invalidVersion
+                }
+                release = result
+                updateStatus(for: result, currentVersion: currentVersion, reportsStatus: reportsStatus)
+                return result
+            } catch is CancellationError {
+                return nil
+            } catch {
+                failures.append(error.localizedDescription)
+            }
+        }
+
+        if reportsStatus, !Task.isCancelled {
+            statusMessage = "检查更新失败：\(failures.last ?? "暂时无法连接更新服务")"
+        }
+        return nil
+    }
+
+    func downloadIPA() async {
+        guard !isDownloading, let release, let asset = release.ipaAsset else { return }
+        isDownloading = true
+        userCancelledDownload = false
+        shouldOfferDirectLinks = false
+        downloadedIPAURL = nil
+        statusMessage = nil
+        resetProgress()
+        defer {
+            isDownloading = false
+            activeTransfer = nil
+        }
+
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TiebaArc/Downloads", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        } catch {
+            shouldOfferDirectLinks = true
+            statusMessage = "无法准备 IPA 保存位置"
+            return
+        }
+
+        for url in AboutUpdateEndpoints.downloadURLs(for: release) {
+            guard !Task.isCancelled else { return }
+            resetProgress()
+            let transfer = AboutDownloadTransfer(assetSize: asset.size) { [weak self] bytes, total in
+                guard let self else { return }
+                self.downloadedBytes = bytes
+                self.expectedBytes = UpdateProgress.expectedBytes(responseLength: total, assetSize: asset.size)
+                self.downloadProgress = UpdateProgress.fraction(
+                    downloadedBytes: bytes,
+                    totalBytes: self.expectedBytes
+                )
+            }
+            activeTransfer = transfer
+            do {
+                let result = try await transfer.download(from: url)
+                guard IPADownloadValidation.hasValidArchiveHeader(at: result.fileURL) else {
+                    try? FileManager.default.removeItem(at: result.fileURL)
+                    throw AboutUpdateError.invalidIPA
+                }
+                let fileName = "TiebaArc-\(release.version.rawValue)-adhoc.ipa"
+                let destination = directory.appendingPathComponent(fileName)
+                try? FileManager.default.removeItem(at: destination)
+                try FileManager.default.moveItem(at: result.fileURL, to: destination)
+                downloadedIPAURL = destination
+                downloadedBytes = result.expectedBytes ?? downloadedBytes
+                expectedBytes = result.expectedBytes ?? expectedBytes
+                downloadProgress = 1
+                statusMessage = "IPA 已下载，可通过分享面板交给侧载工具"
+                return
+            } catch {
+                if Task.isCancelled || userCancelledDownload { return }
+                continue
+            }
+        }
+
+        shouldOfferDirectLinks = !Task.isCancelled
+        if !Task.isCancelled { statusMessage = "自动下载失败，可尝试备用下载链接" }
+    }
+
+    func cancelDownload() {
+        userCancelledDownload = true
+        activeTransfer?.cancel()
+        activeTransfer = nil
+        isDownloading = false
+        resetProgress()
+    }
+
+    func clearDownloadFailure() {
+        shouldOfferDirectLinks = false
+    }
+
+    private func updateStatus(for release: AboutRelease, currentVersion: String, reportsStatus: Bool) {
+        guard reportsStatus else { return }
+        let message: String
+        switch AboutVersion(currentVersion).compare(to: release.version) {
+        case .orderedAscending:
+            message = "发现新版本 \(release.version.rawValue)"
+        case .orderedDescending:
+            message = "当前版本高于最新公开版本 (\(release.version.rawValue))"
+        case .orderedSame:
+            message = "当前已是最新版本 (\(currentVersion))"
+        }
+        statusMessage = release.ipaURL == nil ? message + "，该版本暂无 IPA 附件" : message
+    }
+
+    private func resetProgress() {
+        downloadProgress = nil
+        downloadedBytes = 0
+        expectedBytes = nil
+    }
+}
+
+private final class AboutDownloadTransfer: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+    struct Result {
+        let fileURL: URL
+        let expectedBytes: Int64?
+    }
+
+    private let assetSize: Int64?
+    private let onProgress: @MainActor @Sendable (Int64, Int64) -> Void
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Result, Error>?
+    private var session: URLSession?
+    private var task: URLSessionDownloadTask?
+    private var resultFileURL: URL?
+    private var expectedBytes: Int64?
+
+    init(
+        assetSize: Int64?,
+        onProgress: @escaping @MainActor @Sendable (Int64, Int64) -> Void
+    ) {
+        self.assetSize = assetSize
+        self.onProgress = onProgress
+    }
+
+    func download(from url: URL) async throws -> Result {
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                lock.lock()
+                self.continuation = continuation
+                let session = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: nil)
+                self.session = session
+                let task = session.downloadTask(with: url)
+                self.task = task
+                lock.unlock()
+                task.resume()
+            }
+        } onCancel: {
+            self.cancel()
+        }
+    }
+
+    func cancel() {
+        lock.lock()
+        let task = self.task
+        lock.unlock()
+        task?.cancel()
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        downloadTask: URLSessionDownloadTask,
+        didWriteData bytesWritten: Int64,
+        totalBytesWritten: Int64,
+        totalBytesExpectedToWrite: Int64
+    ) {
+        let total = totalBytesExpectedToWrite
+        let assetFallback = assetSize ?? -1
+        let expected = UpdateProgress.expectedBytes(responseLength: total, assetSize: assetSize) ?? assetFallback
+        lock.lock()
+        expectedBytes = expected > 0 ? expected : nil
+        lock.unlock()
+        Task { @MainActor in onProgress(totalBytesWritten, expected) }
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        downloadTask: URLSessionDownloadTask,
+        didFinishDownloadingTo location: URL
+    ) {
+        guard let response = downloadTask.response as? HTTPURLResponse,
+              (200..<300).contains(response.statusCode) else { return }
+        let temporary = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TiebaArc-\(UUID().uuidString).download")
+        do {
+            try FileManager.default.moveItem(at: location, to: temporary)
+            lock.lock()
+            resultFileURL = temporary
+            if expectedBytes == nil, response.expectedContentLength > 0 {
+                expectedBytes = response.expectedContentLength
+            }
+            lock.unlock()
+        } catch {
+            lock.lock()
+            resultFileURL = nil
+            lock.unlock()
+        }
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        didCompleteWithError error: Error?
+    ) {
+        lock.lock()
+        let continuation = self.continuation
+        self.continuation = nil
+        let fileURL = resultFileURL
+        let expectedBytes = self.expectedBytes
+        let response = task.response as? HTTPURLResponse
+        self.session = nil
+        self.task = nil
+        lock.unlock()
+
+        if let error {
+            if let fileURL { try? FileManager.default.removeItem(at: fileURL) }
+            continuation?.resume(throwing: error)
+        } else if let response, (200..<300).contains(response.statusCode), let fileURL {
+            continuation?.resume(returning: Result(fileURL: fileURL, expectedBytes: expectedBytes))
+        } else {
+            if let fileURL { try? FileManager.default.removeItem(at: fileURL) }
+            continuation?.resume(throwing: AboutUpdateError.downloadFailed)
+        }
+        session.finishTasksAndInvalidate()
+    }
+}
+
+private enum AboutUpdateError: LocalizedError {
+    case invalidResponse
+    case httpStatus(Int)
+    case invalidVersion
+    case downloadFailed
+    case invalidIPA
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidResponse: "更新服务返回了无效响应"
+        case .httpStatus(let status): "更新服务请求失败 (HTTP \(status))"
+        case .invalidVersion: "更新服务返回的版本号无效"
+        case .downloadFailed: "下载服务器返回了无效响应"
+        case .invalidIPA: "下载文件不是有效的 IPA 安装包"
+        }
+    }
+}

@@ -14,6 +14,7 @@ struct RootView: View {
     @State private var router: TiebaNavigationRouter
     @State private var availableUpdate: AboutRelease?
     @State private var showOnboarding = false
+    @State private var updateCheckState = AutomaticUpdateCheckState()
     @AppStorage("updates.lastAutomaticCheck") private var lastAutomaticUpdateCheck = 0.0
     @AppStorage("updates.ignoredVersion") private var ignoredUpdateVersion = ""
 
@@ -61,7 +62,12 @@ struct RootView: View {
         .onAppear {
             NotifyScheduler.install()
             AppAppearanceBridge.apply(prefs.appearanceMode)
-            if !prefs.hasCompletedOnboarding { showOnboarding = true }
+            let needsOnboarding = !prefs.hasCompletedOnboarding
+            if needsOnboarding { showOnboarding = true }
+            updateCheckState.resolveStartup()
+            if !needsOnboarding {
+                Task { await checkForUpdate() }
+            }
         }
         .onChange(of: prefs.appearanceMode) { _, mode in
             AppAppearanceBridge.apply(mode)
@@ -69,6 +75,11 @@ struct RootView: View {
         .fullScreenCover(isPresented: $showOnboarding) {
             OnboardingView()
                 .preferredColorScheme(prefs.preferredColorScheme)
+        }
+        .onChange(of: showOnboarding) { wasPresented, isPresented in
+            if wasPresented && !isPresented {
+                Task { await checkForUpdate() }
+            }
         }
         .onChange(of: prefs.hideExplore) { _, hidden in
             if hidden { router.select(tab: 1) }
@@ -135,15 +146,14 @@ struct RootView: View {
                 break
             }
         }
-        .alert("发现新版本", isPresented: Binding(
-            get: { availableUpdate != nil },
-            set: { if !$0 { availableUpdate = nil } }
-        ), presenting: availableUpdate) { release in
-            Button("查看更新") { open(.settingsPage(.about)) }
-            Button("忽略此版本") { ignoredUpdateVersion = release.version.rawValue }
-            Button("稍后", role: .cancel) {}
-        } message: { release in
-            Text("TiebaArc v\(release.version.rawValue) 已发布。")
+        .sheet(item: $availableUpdate) { release in
+            UpdateAvailableSheet(
+                release: release,
+                currentVersion: AboutVersion.installed,
+                onOpenAbout: { open(.settingsPage(.about)); availableUpdate = nil },
+                onIgnore: { ignoredUpdateVersion = release.version.rawValue; availableUpdate = nil },
+                onLater: { availableUpdate = nil }
+            )
         }
         .task(id: scenePhase) {
             if scenePhase == .active { await checkForUpdate() }
@@ -175,14 +185,20 @@ struct RootView: View {
               ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
         #endif
         let now = Date().timeIntervalSince1970
-        let timeSinceLastCheck = now - lastAutomaticUpdateCheck
-        guard availableUpdate == nil, !appState.aboutUpdater.isChecking,
-              timeSinceLastCheck >= 86_400 || timeSinceLastCheck < 0 else { return }
+        guard availableUpdate == nil,
+              updateCheckState.shouldCheck(
+                isStartupResolved: updateCheckState.isStartupResolved,
+                isOnboardingPresented: showOnboarding,
+                isChecking: appState.aboutUpdater.isChecking,
+                now: now
+              ) else { return }
         let currentVersion = AboutVersion.installed
         let release = await appState.aboutUpdater.check(currentVersion: currentVersion, reportsStatus: false)
         guard !Task.isCancelled else { return }
+        guard let release else { return }
+        updateCheckState.record(success: true, at: now)
         lastAutomaticUpdateCheck = now
-        if let release, release.shouldPrompt(currentVersion: currentVersion, ignoredVersion: ignoredUpdateVersion) {
+        if release.shouldPrompt(currentVersion: currentVersion, ignoredVersion: ignoredUpdateVersion) {
             availableUpdate = release
         }
     }

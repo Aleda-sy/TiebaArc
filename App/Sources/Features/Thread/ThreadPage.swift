@@ -24,6 +24,12 @@ enum ThreadImageLayout {
     }
 }
 
+enum ThreadReplyBodyLayout {
+    static func usesUsernameColumn(floor: Int, alignWithUsername: Bool) -> Bool {
+        floor > 1 && alignWithUsername
+    }
+}
+
 /// PbContent 富文本渲染（对应 Android PbContentRender 的 iOS 版）：
 /// type 0/9/27/35/40=文字、1=链接、2=表情、3/20=图片、4=@用户、5=视频、10=语音
 @MainActor
@@ -1115,108 +1121,34 @@ struct ThreadPage: View {
 
     @ViewBuilder
     private func postCard(_ post: Tieba_Post, floor: Int) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 8) {
-                TiebaRouteLink(value: AppRoute.user(uid: post.authorID != 0 ? post.authorID : post.author.id)) {
-                    AvatarView(url: post.authorAvatarURL, size: 36)
-                }
-                .buttonStyle(.plain)
-                HStack(spacing: 6) {
-                    Text(post.displayAuthorName)
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    if floor == 1 || (threadAuthorID != 0 && post.author.id == threadAuthorID) {
-                        Text("楼主").font(.caption2.weight(.medium))
-                            .foregroundStyle(Color.accentColor)
-                            .padding(.horizontal, 5).padding(.vertical, 2)
-                            .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 6))
-                    }
-                    if post.author.levelID > 0 {
-                        let levelName = post.author.levelName.trimmingCharacters(in: .whitespacesAndNewlines)
-                        Text(levelName.isEmpty ? "Lv.\(post.author.levelID)" : "Lv.\(post.author.levelID) \(levelName)")
-                            .font(.caption2.weight(.medium))
-                            .lineLimit(1).truncationMode(.tail)
-                            .foregroundStyle(ThreadLevelBadgeStyle.foreground(for: Int(post.author.levelID)))
-                            .padding(.horizontal, 6).padding(.vertical, 3)
-                            .background(ThreadLevelBadgeStyle.background(for: Int(post.author.levelID)), in: Capsule())
-                            .accessibilityLabel(post.author.levelName.isEmpty ? "贴吧等级 \(post.author.levelID)级" : post.author.levelName)
+        let aligned = ThreadReplyBodyLayout.usesUsernameColumn(
+            floor: floor, alignWithUsername: prefs.alignReplyBodyWithUsername)
+        Group {
+            if aligned {
+                HStack(alignment: .top, spacing: 8) {
+                    postAvatar(post)
+                    VStack(alignment: .leading, spacing: 0) {
+                        postAuthorRow(post, floor: floor)
+                        postBody(post, floor: floor).padding(.top, 6)
+                        postSubPostPreview(post, floor: floor).padding(.top, 10)
+                        postMetadata(post, floor: floor).padding(.top, 10)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if floor > 1 {
-                    LikeButton(threadId: threadID, postId: Int64(bitPattern: post.id),
-                               isLiked: post.agree.hasAgree_p == 1, count: post.agree.agreeNum,
-                               floating: true)
-                        .font(.subheadline)
-                }
-            }
-            if floor == 1, !immersive, let topicVideo,
-               !TiebaVideoDescriptor.hasInlineVideo(in: post.content, fallback: topicVideo) {
-                NativeVideoCard(video: topicVideo)
-            }
-            // 图片点击进查看器：手势挂在每张图片自身（Android PbContentRender 对齐），
-            // 不再用整层透明 overlay（会拦截文字点击且与渲染条件不一致）
-            PbContentView(contents: post.content, hideImages: immersive,
-                          onImageTap: { urls, index in
-                              guard !immersive else { return }
-                              photoTransition.begin(at: PhotoSourceID(postID: post.id, index: index))
-                              openPhoto(urls, index)
-                          }, photoPostID: post.id, photoTransition: photoTransition,
-                          videoFallback: floor == 1 ? topicVideo : nil)
-            if !immersive {
-                // 楼中楼预览（对齐 Android ThreadPage.kt:2305：sub_post_number>0 时楼层内直接渲染子回复）
-                let subs = post.subPostList.subPostList.map { sub in
-                    (sub, blocker.visibility(for: sub, hideBlocked: prefs.hideBlockedContent))
-                }.filter { $0.1 != .hidden }.prefix(3)
-                if !subs.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach(Array(subs.enumerated()), id: \.offset) { _, entry in
-                            let (sub, visibility) = entry
-                            if visibility == .blocked {
-                                BlockedContentRow()
-                            } else {
-                            TiebaRouteLink(value: floorRoute(post, floor: floor)) {
-                                EmoticonText(text: sub.content.previewText,
-                                             font: .system(size: 13 * activeFontScale),
-                                             pointSize: 13 * activeFontScale,
-                                             color: .primary, lineLimit: 2,
-                                             prefix: "\(sub.displayAuthorName)：", parseHTML: false)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                            .buttonStyle(.plain)
-                            }
-                        }
-                        if post.subPostNumber > 3 {
-                            TiebaRouteLink(value: floorRoute(post, floor: floor)) {
-                                Label("查看全部 \(post.subPostNumber) 条回复", systemImage: "chevron.right")
-                                    .font(.footnote.weight(.medium)).foregroundStyle(Color.accentColor)
-                            }
-                            .buttonStyle(.plain)
-                        }
+            } else {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 8) {
+                        postAvatar(post)
+                        postAuthorRow(post, floor: floor)
                     }
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(.tertiarySystemFill),
-                                in: RoundedRectangle(cornerRadius: 12))
+                    if floor == 1, !immersive, let topicVideo,
+                       !TiebaVideoDescriptor.hasInlineVideo(in: post.content, fallback: topicVideo) {
+                        NativeVideoCard(video: topicVideo)
+                    }
+                    postBody(post, floor: floor)
+                    postSubPostPreview(post, floor: floor)
+                    postMetadata(post, floor: floor)
                 }
             }
-            HStack(spacing: 8) {
-                Text(floor > 0 ? "\(floor)楼" : "回复")
-                if post.time > 0 { Text(formattedTime(fromUnixSeconds: Int64(post.time))) }
-                if !post.author.ipAddress.isEmpty { Text("IP \(post.author.ipAddress)") }
-                Spacer(minLength: 8)
-                Menu {
-                    floorMenuItems(post, floor: floor)
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .frame(width: 40, height: 32)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel(floor > 0 ? "\(floor)楼更多操作" : "回复更多操作")
-            }
-            .font(.caption2)
-            .foregroundStyle(.secondary)
         }
         .padding(16)
         .contentShape(Rectangle())
@@ -1225,6 +1157,116 @@ struct ThreadPage: View {
         }
         // 楼层长按菜单（对齐 Android LongClickMenu：复制/回复/收藏到此楼/举报/删除）
         .contextMenu { floorMenuItems(post, floor: floor) }
+    }
+
+    private func postAvatar(_ post: Tieba_Post) -> some View {
+        TiebaRouteLink(value: AppRoute.user(uid: post.authorID != 0 ? post.authorID : post.author.id)) {
+            AvatarView(url: post.authorAvatarURL, size: 36)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func postAuthorRow(_ post: Tieba_Post, floor: Int) -> some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                Text(post.displayAuthorName)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if floor == 1 || (threadAuthorID != 0 && post.author.id == threadAuthorID) {
+                    Text("楼主").font(.caption2.weight(.medium))
+                        .foregroundStyle(Color.accentColor)
+                        .padding(.horizontal, 5).padding(.vertical, 2)
+                        .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 6))
+                }
+                if post.author.levelID > 0 {
+                    let levelName = post.author.levelName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    Text(levelName.isEmpty ? "Lv.\(post.author.levelID)" : "Lv.\(post.author.levelID) \(levelName)")
+                        .font(.caption2.weight(.medium))
+                        .lineLimit(1).truncationMode(.tail)
+                        .foregroundStyle(ThreadLevelBadgeStyle.foreground(for: Int(post.author.levelID)))
+                        .padding(.horizontal, 6).padding(.vertical, 3)
+                        .background(ThreadLevelBadgeStyle.background(for: Int(post.author.levelID)), in: Capsule())
+                        .accessibilityLabel(post.author.levelName.isEmpty ? "贴吧等级 \(post.author.levelID)级" : post.author.levelName)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if floor > 1 {
+                LikeButton(threadId: threadID, postId: Int64(bitPattern: post.id),
+                           isLiked: post.agree.hasAgree_p == 1, count: post.agree.agreeNum,
+                           floating: true)
+                    .font(.subheadline)
+            }
+        }
+    }
+
+    private func postBody(_ post: Tieba_Post, floor: Int) -> some View {
+        // 图片点击进查看器：手势挂在每张图片自身，避免整层 overlay 拦截文字点击。
+        PbContentView(contents: post.content, hideImages: immersive,
+                      onImageTap: { urls, index in
+                          guard !immersive else { return }
+                          photoTransition.begin(at: PhotoSourceID(postID: post.id, index: index))
+                          openPhoto(urls, index)
+                      }, photoPostID: post.id, photoTransition: photoTransition,
+                      videoFallback: floor == 1 ? topicVideo : nil)
+    }
+
+    @ViewBuilder
+    private func postSubPostPreview(_ post: Tieba_Post, floor: Int) -> some View {
+        if !immersive {
+            let subs = post.subPostList.subPostList.map { sub in
+                (sub, blocker.visibility(for: sub, hideBlocked: prefs.hideBlockedContent))
+            }.filter { $0.1 != .hidden }.prefix(3)
+            if !subs.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Array(subs.enumerated()), id: \.offset) { _, entry in
+                        let (sub, visibility) = entry
+                        if visibility == .blocked {
+                            BlockedContentRow()
+                        } else {
+                            TiebaRouteLink(value: floorRoute(post, floor: floor)) {
+                                EmoticonText(text: sub.content.previewText,
+                                             font: .system(size: 13 * activeFontScale),
+                                             pointSize: 13 * activeFontScale,
+                                             color: .primary, lineLimit: 2,
+                                             prefix: "\(sub.displayAuthorName)：", parseHTML: false)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    if post.subPostNumber > 3 {
+                        TiebaRouteLink(value: floorRoute(post, floor: floor)) {
+                            Label("查看全部 \(post.subPostNumber) 条回复", systemImage: "chevron.right")
+                                .font(.footnote.weight(.medium)).foregroundStyle(Color.accentColor)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
+            }
+        }
+    }
+
+    private func postMetadata(_ post: Tieba_Post, floor: Int) -> some View {
+        HStack(spacing: 8) {
+            Text(floor > 0 ? "\(floor)楼" : "回复")
+            if post.time > 0 { Text(formattedTime(fromUnixSeconds: Int64(post.time))) }
+            if !post.author.ipAddress.isEmpty { Text("IP \(post.author.ipAddress)") }
+            Spacer(minLength: 8)
+            Menu {
+                floorMenuItems(post, floor: floor)
+            } label: {
+                Image(systemName: "ellipsis")
+                    .frame(width: 40, height: 32)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(floor > 0 ? "\(floor)楼更多操作" : "回复更多操作")
+        }
+        .font(.caption2)
+        .foregroundStyle(.secondary)
     }
 
     /// 楼层菜单项（Menu 与 contextMenu 共用）
@@ -1484,12 +1526,14 @@ struct FloorDetailPage: View {
                               photoTransition.begin(at: PhotoSourceID(postID: sub.id, index: index))
                               openPhoto(items, index)
                           }, photoPostID: sub.id, photoTransition: photoTransition)
+            .padding(.leading, prefs.alignReplyBodyWithUsername ? 42 : 0)
             HStack(spacing: 12) {
                 // 楼中楼点赞（对齐 Android SubPostItem 点赞可点）
                 LikeButton(threadId: threadId, postId: Int64(bitPattern: sub.id),
                            isLiked: sub.agree.hasAgree_p == 1,
                            count: sub.agree.agreeNum)
             }
+            .padding(.leading, prefs.alignReplyBodyWithUsername ? 42 : 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 8)

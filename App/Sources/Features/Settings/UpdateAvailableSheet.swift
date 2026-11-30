@@ -1,0 +1,135 @@
+import SwiftUI
+
+struct UpdateAvailableSheet: View {
+    let release: AboutRelease
+    let currentVersion: String
+    let onOpenAbout: () -> Void
+    let onIgnore: () -> Void
+    let onLater: () -> Void
+
+    @State private var measuredHeight: CGFloat = 360
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            header
+            updateSummary
+            actions
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 22)
+        .padding(.bottom, 18)
+        .background {
+            GeometryReader { proxy in
+                Color.clear.preference(key: UpdateSheetHeightKey.self, value: proxy.size.height)
+            }
+        }
+        .onPreferenceChange(UpdateSheetHeightKey.self, perform: updateMeasuredHeight)
+        .modifier(UpdateSheetGeometryHeight(measuredHeight: $measuredHeight))
+        .presentationDetents([.height(measuredHeight), .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private var header: some View {
+        HStack(alignment: .bottom, spacing: 12) {
+            Image("TiebaArcAboutIcon")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 56, height: 56)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 7) {
+                Text("发现新版本")
+                    .font(.headline)
+                FloatingControlGroup(spacing: 7) {
+                    HStack(spacing: 7) {
+                        versionCapsule(AboutVersion(currentVersion).rawValue)
+                        Image(systemName: "arrow.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        versionCapsule(release.version.rawValue)
+                    }
+                }
+            }
+            .padding(.bottom, 1)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var updateSummary: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("本次更新", systemImage: "sparkles")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+            Text(release.displaySummary)
+                .font(.body)
+                .foregroundStyle(.primary)
+                .lineSpacing(3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+        }
+        .padding(15)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassSurface(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private var actions: some View {
+        VStack(spacing: 10) {
+            Button(action: onOpenAbout) {
+                Label("前往更新", systemImage: "arrow.down.circle")
+                    .frame(maxWidth: .infinity)
+            }
+            .floatingButtonStyle(prominent: true)
+
+            HStack(spacing: 10) {
+                Button("稍后", action: onLater)
+                    .frame(maxWidth: .infinity)
+                    .floatingButtonStyle()
+                Button("忽略此版本", action: onIgnore)
+                    .frame(maxWidth: .infinity)
+                    .floatingButtonStyle()
+            }
+        }
+    }
+
+    private func versionCapsule(_ version: String) -> some View {
+        Text(version)
+            .font(.caption.monospacedDigit().weight(.medium))
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .glassSurface(in: Capsule())
+    }
+
+    private func updateMeasuredHeight(_ height: CGFloat) {
+        let resolved = max(height, 1)
+        if abs(resolved - measuredHeight) > 1 {
+            measuredHeight = resolved
+        }
+    }
+}
+
+private struct UpdateSheetGeometryHeight: ViewModifier {
+    @Binding var measuredHeight: CGFloat
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18, *) {
+            content.onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.size.height
+            } action: { height in
+                let resolved = max(height, 1)
+                if abs(resolved - measuredHeight) > 1 {
+                    measuredHeight = resolved
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
+
+private struct UpdateSheetHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}

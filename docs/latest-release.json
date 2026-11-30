@@ -1,0 +1,13 @@
+{
+  "tag_name": "1.1.1",
+  "summary": "更新检查更可靠，下载进度清晰可见；回复正文默认与作者对齐，主屏幕图标层次更清楚。",
+  "body": "## 新功能\n\n### 更新与下载\n自动检查更新增加多源回退。下载 IPA 时可查看实时进度、随时取消；自动下载线路均不可用时，可选择备用链接。\n\n### 回复排版\n回复正文默认与用户名对齐，也可在设置中切回原版布局。\n\n## 优化\n\n### 主屏幕图标\n优化透明与色调图标的层次，让图标文字更清晰。",
+  "html_url": "https://github.com/Tesget512/TiebaArc/releases/tag/1.1.1",
+  "assets": [
+    {
+      "name": "TiebaArc-1.1.1-adhoc.ipa",
+      "browser_download_url": "https://github.com/Tesget512/TiebaArc/releases/download/1.1.1/TiebaArc-1.1.1-adhoc.ipa",
+      "size": null
+    }
+  ]
+}

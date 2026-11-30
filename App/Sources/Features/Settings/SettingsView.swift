@@ -48,6 +48,11 @@ struct SettingsView: View {
                     SettingsLabel("字体大小（\(FontScaleOption.label(for: prefs.fontScale))）",
                                   systemImage: "textformat.size", tint: .indigo)
                 }
+                Toggle(isOn: $prefs.alignReplyBodyWithUsername) {
+                    SettingsLabel("回复正文与用户名对齐",
+                                  systemImage: "text.alignleft", tint: .blue,
+                                  subtitle: "关闭后恢复正文与头像左侧对齐")
+                }
                 if regularColumnPresentation.showsOptions {
                     Picker(selection: $prefs.regularLandscapeColumns) {
                         ForEach(1...3, id: \.self) { count in Text("\(count) 栏").tag(count) }
@@ -766,6 +771,12 @@ struct AboutView: View {
             }
 
             Section("版本与更新") {
+                if let release = updater.release,
+                   release.shouldPrompt(currentVersion: AboutVersion.installed, ignoredVersion: "") {
+                    Text("发现新版本 \(release.version.rawValue)")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.secondary)
+                }
                 Button {
                     Task { await updater.check(currentVersion: AboutVersion.installed) }
                 } label: {
@@ -783,25 +794,37 @@ struct AboutView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                if let release = updater.release, release.ipaURL != nil {
+                if updater.isDownloading {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            SettingsLabel("正在下载 IPA…", systemImage: "arrow.down.circle", tint: .blue)
+                            Spacer(minLength: 8)
+                            Button("取消") { updater.cancelDownload() }
+                                .font(.subheadline)
+                                .buttonStyle(.borderless)
+                        }
+                        if let progress = updater.downloadProgress {
+                            ProgressView(value: progress)
+                        } else {
+                            ProgressView()
+                        }
+                        Text(downloadProgressText)
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 3)
+                } else if let release = updater.release, release.ipaURL != nil {
                     Button {
                         Task {
                             await updater.downloadIPA()
                             if updater.downloadedIPAURL != nil { showShare = true }
                         }
                     } label: {
-                        if updater.isDownloading {
-                            Label("正在下载 IPA…", systemImage: "arrow.down.circle")
-                        } else {
-                            Label("下载并分享最新 IPA", systemImage: "square.and.arrow.down")
-                        }
+                        SettingsLabel("下载并分享最新 IPA", systemImage: "square.and.arrow.down", tint: .blue)
                     }
                     .disabled(updater.isDownloading)
                 }
 
-                Link(destination: releasesURL) {
-                    SettingsLabel("在 GitHub Releases 查看下载", systemImage: "arrow.up.right.square", tint: .blue)
-                }
             }
 
             Section("开源项目信息") {
@@ -849,6 +872,33 @@ struct AboutView: View {
         }
         .navigationTitle("关于")
         .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog("自动下载失败", isPresented: Binding(
+            get: { updater.shouldOfferDirectLinks },
+            set: { if !$0 { updater.clearDownloadFailure() } }
+        ), titleVisibility: .visible) {
+            if let release = updater.release {
+                let urls = AboutUpdateEndpoints.downloadURLs(for: release)
+                ForEach(Array(urls.enumerated()), id: \.offset) { index, url in
+                    Button("在浏览器打开下载链接 \(index + 1)") {
+                        UIApplication.shared.open(url)
+                        updater.clearDownloadFailure()
+                    }
+                }
+                Button("复制加速下载链接") {
+                    if let url = urls.first { UIPasteboard.general.url = url }
+                    updater.clearDownloadFailure()
+                }
+                if let official = urls.last {
+                    Button("复制备用下载链接") {
+                        UIPasteboard.general.url = official
+                        updater.clearDownloadFailure()
+                    }
+                }
+            }
+            Button("取消", role: .cancel) { updater.clearDownloadFailure() }
+        } message: {
+            Text("你可以在浏览器打开下载链接，或复制后交给侧载工具。")
+        }
         .sheet(isPresented: $showShare) {
             if let fileURL = updater.downloadedIPAURL {
                 IPAActivitySheet(fileURL: fileURL)
@@ -861,10 +911,20 @@ struct AboutView: View {
         return "v\(AboutVersion.installed) (\(build))"
     }
 
+    private var downloadProgressText: String {
+        let formatter = ByteCountFormatter()
+        formatter.allowedUnits = [.useMB, .useGB]
+        formatter.countStyle = .file
+        let downloaded = formatter.string(fromByteCount: updater.downloadedBytes)
+        guard let expected = updater.expectedBytes, expected > 0 else { return downloaded }
+        let total = formatter.string(fromByteCount: expected)
+        let percentage = Int(((updater.downloadProgress ?? 0) * 100).rounded())
+        return "\(downloaded) / \(total) · \(percentage)%"
+    }
+
     private var projectURL: URL { URL(string: "https://github.com/Tesget512/TiebaArc")! }
     private var developerURL: URL { URL(string: "https://github.com/Tesget512")! }
     private var licenseURL: URL { URL(string: "https://www.gnu.org/licenses/gpl-3.0.html")! }
-    private var releasesURL: URL { URL(string: "https://github.com/Tesget512/TiebaArc/releases")! }
 }
 
 // MARK: - 颜色扩展（主题自定义主色用）
@@ -888,185 +948,6 @@ extension Color {
         let g = Double((value >> 8) & 0xFF) / 255.0
         let b = Double(value & 0xFF) / 255.0
         self.init(red: r, green: g, blue: b)
-    }
-}
-
-// MARK: - About page release updates
-
-struct AboutVersion: Equatable {
-    static var installed: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-    }
-
-    let rawValue: String
-
-    var isNumeric: Bool {
-        let parts = rawValue.split(separator: ".", omittingEmptySubsequences: false)
-        return !parts.isEmpty && parts.allSatisfy { part in
-            !part.isEmpty && part.utf8.allSatisfy { (48...57).contains($0) } && Int(part) != nil
-        }
-    }
-
-    private var components: [Int] {
-        rawValue.split(separator: ".").compactMap { Int($0) }
-    }
-
-    init(_ value: String) {
-        rawValue = value.trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: "^v", with: "", options: .regularExpression)
-    }
-
-    func compare(to other: AboutVersion) -> ComparisonResult {
-        let left = components
-        let right = other.components
-        for index in 0..<max(left.count, right.count) {
-            let lhs = index < left.count ? left[index] : 0
-            let rhs = index < right.count ? right[index] : 0
-            if lhs != rhs { return lhs < rhs ? .orderedAscending : .orderedDescending }
-        }
-        return .orderedSame
-    }
-}
-
-struct AboutRelease: Decodable {
-    struct Asset: Decodable {
-        let name: String
-        let downloadURL: URL
-
-        enum CodingKeys: String, CodingKey {
-            case name
-            case downloadURL = "browser_download_url"
-        }
-    }
-
-    let tagName: String
-    let pageURL: URL
-    let assets: [Asset]
-
-    enum CodingKeys: String, CodingKey {
-        case tagName = "tag_name"
-        case pageURL = "html_url"
-        case assets
-    }
-
-    var version: AboutVersion { AboutVersion(tagName) }
-
-    func shouldPrompt(currentVersion: String, ignoredVersion: String) -> Bool {
-        let current = AboutVersion(currentVersion)
-        guard version.isNumeric, current.isNumeric,
-              version.compare(to: current) == .orderedDescending else { return false }
-        let ignored = AboutVersion(ignoredVersion)
-        return !ignored.isNumeric || version.compare(to: ignored) != .orderedSame
-    }
-
-    var ipaURL: URL? {
-        assets.first(where: {
-            $0.name.hasPrefix("TiebaArc-") && $0.name.hasSuffix("-adhoc.ipa")
-        })?.downloadURL ?? assets.first(where: { $0.name.lowercased().hasSuffix(".ipa") })?.downloadURL
-    }
-}
-
-@MainActor
-@Observable
-final class AboutUpdateModel {
-    private(set) var release: AboutRelease?
-    private(set) var isChecking = false
-    private(set) var isDownloading = false
-    private(set) var statusMessage: String?
-    private(set) var downloadedIPAURL: URL?
-
-    private let session: URLSession
-    private let releaseEndpoint = URL(string: "https://api.github.com/repos/Tesget512/TiebaArc/releases/latest")!
-
-    init(session: URLSession = .shared) {
-        self.session = session
-    }
-
-    @discardableResult
-    func check(currentVersion: String, reportsStatus: Bool = true) async -> AboutRelease? {
-        guard !isChecking else { return nil }
-        isChecking = true
-        defer { isChecking = false }
-
-        do {
-            var request = URLRequest(url: releaseEndpoint, timeoutInterval: 15)
-            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-            request.setValue("TiebaArc iOS app", forHTTPHeaderField: "User-Agent")
-            let (data, response) = try await session.data(for: request)
-            try Task.checkCancellation()
-            guard let response = response as? HTTPURLResponse else {
-                throw AboutUpdateError.invalidResponse
-            }
-            guard response.statusCode != 404 else {
-                release = nil
-                if reportsStatus { statusMessage = "暂无已发布版本" }
-                return nil
-            }
-            guard (200..<300).contains(response.statusCode) else {
-                throw AboutUpdateError.httpStatus(response.statusCode)
-            }
-
-            let result = try JSONDecoder().decode(AboutRelease.self, from: data)
-            release = result
-            if reportsStatus {
-                let message: String
-                switch AboutVersion(currentVersion).compare(to: result.version) {
-                case .orderedAscending:
-                    message = "发现新版本 v\(result.version.rawValue)"
-                case .orderedDescending:
-                    message = "当前版本高于最新公开版本 (v\(result.version.rawValue))"
-                case .orderedSame:
-                    message = "当前已是最新版本 (v\(currentVersion))"
-                }
-                statusMessage = result.ipaURL == nil ? message + "，该版本暂无 IPA 附件" : message
-            }
-            return result
-        } catch {
-            if reportsStatus, !Task.isCancelled {
-                statusMessage = "检查更新失败：\(error.localizedDescription)"
-            }
-            return nil
-        }
-    }
-
-    func downloadIPA() async {
-        guard !isDownloading, let release, let ipaURL = release.ipaURL else { return }
-        isDownloading = true
-        downloadedIPAURL = nil
-        defer { isDownloading = false }
-
-        do {
-            let (temporaryURL, response) = try await session.download(from: ipaURL)
-            guard let response = response as? HTTPURLResponse,
-                  (200..<300).contains(response.statusCode) else {
-                throw AboutUpdateError.downloadFailed
-            }
-
-            let directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("TiebaArc/Downloads", isDirectory: true)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let destination = directory.appendingPathComponent("TiebaArc-v\(release.version.rawValue).ipa")
-            try? FileManager.default.removeItem(at: destination)
-            try FileManager.default.moveItem(at: temporaryURL, to: destination)
-            downloadedIPAURL = destination
-            statusMessage = "IPA 已下载，可通过分享面板交给侧载工具"
-        } catch {
-            statusMessage = "下载失败：\(error.localizedDescription)"
-        }
-    }
-}
-
-private enum AboutUpdateError: LocalizedError {
-    case invalidResponse
-    case httpStatus(Int)
-    case downloadFailed
-
-    var errorDescription: String? {
-        switch self {
-        case .invalidResponse: "GitHub 返回了无效响应"
-        case .httpStatus(let status): "GitHub 请求失败 (HTTP \(status))"
-        case .downloadFailed: "下载服务器返回了无效响应"
-        }
     }
 }
 
