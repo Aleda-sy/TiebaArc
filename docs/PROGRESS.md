@@ -1130,3 +1130,4 @@
 - 清理 Release DerivedData 后执行 `./scripts/build_ipa.sh`：退出码 0、warning/error 均为 0，`TiebaArc-1.1.2-adhoc.ipa` 的 adhoc/strict、Bundle ID、版本、高刷 Key、后台配置及 DEBUG 隔离校验通过。
 - 产物为 9,538,249 bytes，SHA-256 `13bd8f2d16b8401ed0f3d6a19919beefe6cb6b486297dfe07d99fb6081191175`。
 - 本机离线 XCTest **346/346** 通过、0 失败、0 跳过；发布提交正文使用 `Fixes #2`，推送后自动关闭字号一致性 Issue。
+- GitHub Release `1.1.2` 已发布且 Release Build 成功，正式附件 `TiebaArc-1.1.2-adhoc.ipa` 状态为 `uploaded`、实际大小为 9,527,931 bytes；发布元数据已按该附件回填。
