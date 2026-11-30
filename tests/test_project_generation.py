@@ -1,4 +1,5 @@
 import pathlib
+import re
 import subprocess
 import sys
 import unittest
@@ -19,18 +20,24 @@ class ProjectGenerationTests(unittest.TestCase):
 
         self.assertIn('os.path.join(ROOT, "tests")',
                       (ROOT / "scripts/gen_project.py").read_text())
-        self.assertIn("测试 38 个", result.stdout)
+        self.assertRegex(result.stdout, re.compile(r"测试 \d+ 个"))
         project = (ROOT / "TiebaArc.xcodeproj/project.pbxproj").read_text()
         self.assertIn("P40PhotoShareTests.swift", project)
+        self.assertIn("P58ForumHistoryAndSortTests.swift", project)
         self.assertIn("NetworkSmokeTests.swift", project)
 
-    def test_ci_uses_current_xcode_and_discovers_simulator(self):
-        workflow = (ROOT / ".github/workflows/build-ipa.yml").read_text()
+    def test_ci_builds_with_current_xcode_without_running_offline_tests(self):
+        dev_workflow = (ROOT / ".github/workflows/dev-build.yml").read_text()
+        release_workflow = (ROOT / ".github/workflows/release-build.yml").read_text()
         test_script = (ROOT / "scripts/test_offline.sh").read_text()
         build_script = (ROOT / "scripts/build_ipa.sh").read_text()
 
-        self.assertIn("runs-on: xcode-27", workflow)
-        self.assertIn("run: ./scripts/test_offline.sh", workflow)
+        for workflow in (dev_workflow, release_workflow):
+            self.assertIn("runs-on: xcode-27", workflow)
+            self.assertIn("python3 scripts/gen_project.py", workflow)
+            self.assertNotIn("./scripts/test_offline.sh", workflow)
+        self.assertIn("./scripts/build_ipa.sh", dev_workflow)
+        self.assertIn("./scripts/build_ipa.sh", release_workflow)
         self.assertIn("simctl list devices available --json", test_script)
         self.assertIn('"iPhone" in d.get("name", "")', test_script)
         self.assertNotIn("iPhone 17", test_script)

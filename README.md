@@ -56,7 +56,7 @@ IPA 使用 ad-hoc 签名，不包含开发者描述文件，不能直接安装�
 
 ## 构建与发布分工
 
-日常开发、离线单测与基础模拟器验收可在本地 macOS（Xcode 26+，如 Xcode 26.6 / iOS 26.5 SDK）配合 Python 3 完成，工程不依赖 Swift Package Manager：
+日常开发、离线单测与基础模拟器验收在本地 macOS（Xcode 26+，如 Xcode 26.6 / iOS 26.5 SDK）配合 Python 3 完成，工程不依赖 Swift Package Manager：
 
 ```bash
 python3 scripts/gen_project.py
@@ -67,12 +67,12 @@ python3 scripts/gen_project.py
 
 GitHub Actions 在 `xcode-27` 环境自动扫描并选用最新的非预览版 Xcode 27+：
 
-- `dev-build.yml`（TiebaArc Dev Build）用于 `main` 推送、Pull Request 和手动验证。分支推送生成 `TiebaArc-dev-<版本>-<短 SHA>-adhoc` Artifact；PR 始终运行离线测试，手动触发可勾选是否运行测试。
-- `release-build.yml`（TiebaArc Release Build）用于纯版本号 Tag（如 `1.1.0`，无 `v` 前缀）和手动触发的正式版预检，始终运行全量离线测试。Tag 触发时要求 Tag 与 App 的 `CFBundleShortVersionString` 严格一致，Artifact 为干净的 `TiebaArc-<版本>-adhoc.ipa`。
+- `dev-build.yml`（TiebaArc Dev Build）用于 `main` 推送、Pull Request 和手动验证。分支推送生成 `TiebaArc-dev-<版本>-<短 SHA>-adhoc` Artifact。
+- `release-build.yml`（TiebaArc Release Build）用于纯版本号 Tag（如 `1.1.1`，无 `v` 前缀）和手动触发的正式版预检。Tag 触发时要求 Tag 与 App 的 `CFBundleShortVersionString` 严格一致，Artifact 为干净的 `TiebaArc-<版本>-adhoc.ipa`。
 
-两套工作流均输出版本、Xcode、iOS SDK 与 SHA-256 摘要，只申请只读仓库权限。正式版 Artifact 由维护者下载并校验后，只将 `.ipa` 手动上传至对应纯版本号 Tag 的 GitHub Release。
+两套工作流只执行工程生成、IPA 构建与产物校验，不运行离线测试；均输出版本、Xcode、iOS SDK 与 SHA-256 摘要，并只申请只读仓库权限。正式版 Artifact 由维护者下载并校验后，只将 `.ipa` 手动上传至对应纯版本号 Tag 的 GitHub Release。
 
-离线测试会通过 `simctl` 从当前可用设备中动态选择 iPhone Simulator：
+离线测试仅在本机运行，会通过 `simctl` 从当前可用设备中动态选择 iPhone Simulator：
 
 ```bash
 ./scripts/test_offline.sh

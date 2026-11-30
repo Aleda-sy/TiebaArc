@@ -102,6 +102,7 @@ struct HomeFeedPage: View {
     @State private var likeForums: [Tieba_ForumRecommend_LikeForum] = []
     @State private var sortedForums: [Tieba_ForumRecommend_LikeForum] = []
     @State private var historyForums: [Tieba_HistoryForumInfo] = []
+    @State private var localRecentForums: [HistoryStore.Item] = []
     @State private var isLoading = false
     @State private var errorText: String?
     @State private var toast: String?
@@ -224,7 +225,10 @@ struct HomeFeedPage: View {
             SignSettingsSheet()
         }
         .sheet(isPresented: $showLogin) { LoginView() }
-        .onAppear { navigationGate.reset() }
+        .onAppear {
+            navigationGate.reset()
+            refreshLocalRecentForums()
+        }
         .task(id: currentUID) {
             await load(restoringCache: true)
         }
@@ -262,10 +266,12 @@ struct HomeFeedPage: View {
     }
 
     private func forumDirectory(_ snapshot: ForumTabSnapshot) -> some View {
-        RootTabScrollView(tab: 1, isRefreshing: isLoading, onRefresh: { await load() }) {
+        let recent = RecentForumHistory.merged(local: localRecentForums,
+                                               remote: snapshot.historyForums)
+        return RootTabScrollView(tab: 1, isRefreshing: isLoading, onRefresh: { await load() }) {
             LazyVStack(alignment: .leading, spacing: 24) {
-                if prefs.showRecentForums, !snapshot.historyForums.isEmpty {
-                    recentForums(snapshot.historyForums)
+                if prefs.showRecentForums, !recent.isEmpty {
+                    recentForums(recent)
                 }
                 VStack(alignment: .leading, spacing: 12) {
                     forumSectionTitle("关注的吧")
@@ -295,18 +301,18 @@ struct HomeFeedPage: View {
         .rootTabScrollEdge()
     }
 
-    private func recentForums(_ forums: [Tieba_HistoryForumInfo]) -> some View {
+    private func recentForums(_ forums: [RecentForumItem]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            forumSectionTitle("浏览过的吧")
+            forumSectionTitle("最近访问")
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 16) {
-                    ForEach(forums, id: \.forumID) { forum in
-                        Button { navigate(to: .forum(forum.forumName, preview: ForumPreview(history: forum))) } label: {
+                    ForEach(forums) { forum in
+                        Button { navigate(to: .forum(forum.name, preview: forum.preview)) } label: {
                             VStack(spacing: 6) {
                                 RemoteImage(url: tiebaImageURL(forum.avatar), allowsRetry: false)
                                     .frame(width: 48, height: 48)
                                     .clipShape(RoundedRectangle(cornerRadius: 12))
-                                Text(forumDisplayName(forum.forumName))
+                                Text(forumDisplayName(forum.name))
                                     .font(.caption2)
                                     .foregroundStyle(.primary)
                                     .lineLimit(2, reservesSpace: true)
@@ -316,11 +322,15 @@ struct HomeFeedPage: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityIdentifier("forum.history.\(forum.forumName)")
+                        .accessibilityIdentifier("forum.history.\(forum.name)")
                     }
                 }
             }
         }
+    }
+
+    private func refreshLocalRecentForums() {
+        localRecentForums = HistoryStore.all()
     }
 
     private struct SignSettingsSheet: View {

@@ -9,11 +9,6 @@ on:
       - LICENSE
   pull_request:
   workflow_dispatch:
-    inputs:
-      run_offline_tests:
-        description: Run offline unit tests
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -57,14 +52,9 @@ jobs:
         run: |
           xcodebuild -version
           xcodebuild -showsdks
-          xcrun simctl list runtimes
 
       - name: Generate Xcode project
         run: python3 scripts/gen_project.py
-
-      - name: Run offline unit tests
-        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.run_offline_tests)
-        run: ./scripts/test_offline.sh
 
       - name: Build and verify adhoc IPA
         run: |

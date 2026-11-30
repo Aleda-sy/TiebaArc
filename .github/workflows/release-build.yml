@@ -47,13 +47,9 @@ jobs:
         run: |
           xcodebuild -version
           xcodebuild -showsdks
-          xcrun simctl list runtimes
 
       - name: Generate Xcode project
         run: python3 scripts/gen_project.py
-
-      - name: Run offline unit tests
-        run: ./scripts/test_offline.sh
 
       - name: Build, validate and verify release IPA
         run: |

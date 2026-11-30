@@ -78,7 +78,7 @@ def build_settings(config_name, target_level):
     a("\t\t\t\tCLANG_ENABLE_MODULES = YES;")
     a("\t\t\t\tCODE_SIGN_IDENTITY = \"-\";")
     a("\t\t\t\tCODE_SIGN_STYLE = Manual;")
-    a("\t\t\t\tCURRENT_PROJECT_VERSION = 4;")
+    a("\t\t\t\tCURRENT_PROJECT_VERSION = 5;")
     a("\t\t\t\tDEVELOPMENT_TEAM = \"\";")
     a("\t\t\t\tDEVELOPMENT_LANGUAGE = zh_CN;")
     a("\t\t\t\tENABLE_APP_INTENTS_METADATA_GENERATION = NO;")

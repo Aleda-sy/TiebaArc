@@ -46,3 +46,71 @@ enum HistoryStore {
         }
     }
 }
+
+struct RecentForumItem: Identifiable, Equatable {
+    let name: String
+    let avatar: String
+    let intro: String
+    let forumID: Int64
+    let level: Int32
+
+    var id: String { name.lowercased() }
+
+    var preview: ForumPreview {
+        ForumPreview(id: forumID, name: name, avatar: avatar, level: level, intro: intro)
+    }
+}
+
+enum RecentForumHistory {
+    /// Local visits are authoritative because ForumPage records them after a
+    /// successful load. Remote history only fills metadata and additional rows.
+    static func merged(local: [HistoryStore.Item],
+                       remote: [Tieba_HistoryForumInfo],
+                       limit: Int = 12) -> [RecentForumItem] {
+        guard limit > 0 else { return [] }
+        var order: [String] = []
+        var entries: [String: RecentForumItem] = [:]
+
+        for visit in local.filter({ $0.type == 1 }).sorted(by: { $0.timestamp > $1.timestamp }) {
+            let name = visit.id.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { continue }
+            let key = name.lowercased()
+            guard entries[key] == nil else { continue }
+            order.append(key)
+            entries[key] = RecentForumItem(
+                name: name,
+                avatar: visit.avatar.trimmingCharacters(in: .whitespacesAndNewlines),
+                intro: visit.subtitle.trimmingCharacters(in: .whitespacesAndNewlines),
+                forumID: 0,
+                level: 0
+            )
+        }
+
+        for forum in remote {
+            let name = forum.forumName.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { continue }
+            let key = name.lowercased()
+            if var entry = entries[key] {
+                entry = RecentForumItem(
+                    name: name,
+                    avatar: entry.avatar.isEmpty ? forum.avatar : entry.avatar,
+                    intro: entry.intro,
+                    forumID: entry.forumID == 0 ? forum.forumID : entry.forumID,
+                    level: entry.level == 0 ? forum.levelID : entry.level
+                )
+                entries[key] = entry
+            } else {
+                order.append(key)
+                entries[key] = RecentForumItem(
+                    name: name,
+                    avatar: forum.avatar.trimmingCharacters(in: .whitespacesAndNewlines),
+                    intro: "",
+                    forumID: forum.forumID,
+                    level: forum.levelID
+                )
+            }
+        }
+
+        return order.prefix(limit).compactMap { entries[$0] }
+    }
+}

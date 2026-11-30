@@ -547,7 +547,9 @@ final class DebugOfflineURLProtocol: URLProtocol, @unchecked Sendable {
             return try proto(response)
         case "/c/f/forum/gethistoryforum":
             var response = Tieba_GetHistoryForum_GetHistoryForumResponse()
-            response.data.historyForum = DebugOfflineScenario.forumNames.prefix(4).enumerated().map { index, name in
+            let names = ProcessInfo.processInfo.arguments.contains("-p58EmptyRemoteHistory")
+                ? [] : Array(DebugOfflineScenario.forumNames.prefix(4))
+            response.data.historyForum = names.enumerated().map { index, name in
                 var forum = Tieba_HistoryForumInfo()
                 forum.forumID = DebugOfflineScenario.primaryForumID + Int64(index)
                 forum.forumName = name

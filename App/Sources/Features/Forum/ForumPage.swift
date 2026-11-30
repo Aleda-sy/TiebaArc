@@ -14,7 +14,7 @@ struct ForumPage: View {
     @Bindable private var prefs = AppPreferences.shared
     @State private var forum: Tieba_FrsPage_ForumInfo?
     @State private var tab: ForumTab = .latest
-    @State private var latestSort = 0          // 0=回复时间 1=发帖时间（Android ForumSortType）
+    @State private var latestSort: Int?        // nil 时读取本吧持久化偏好，默认 0
     @State private var signStatus: String?
     @State private var isSigning = false
     /// 签到结果弹窗（对齐 Android ForumViewModel:100-112 经验/排名/连续天数）
@@ -45,6 +45,19 @@ struct ForumPage: View {
     }
 
     private var currentUID: String { appState.account?.uid ?? "" }
+    private var activeLatestSort: Int {
+        if let latestSort { return latestSort }
+        let memory = prefs.forumSortMemory(accountUID: currentUID, forumName: forumName)
+        return memory.enabled ? memory.sort : 0
+    }
+    private var forumSortMemoryBinding: Binding<Bool> {
+        Binding {
+            prefs.forumSortMemory(accountUID: currentUID, forumName: forumName).enabled
+        } set: { enabled in
+            prefs.setForumSortMemory(enabled: enabled, currentSort: activeLatestSort,
+                                     accountUID: currentUID, forumName: forumName)
+        }
+    }
     private var displayedForum: Tieba_FrsPage_ForumInfo? { metadataUID == currentUID ? forum : nil }
     private var displayedTabs: [Tieba_FrsTabInfo] { metadataUID == currentUID ? generalTabs : [] }
     private var avatarURL: URL? {
@@ -107,15 +120,19 @@ struct ForumPage: View {
                     if tab == .latest {
                         Menu("排序方式", systemImage: "arrow.up.arrow.down") {
                             Button {
-                                latestSort = 0
+                                selectLatestSort(0)
                             } label: {
-                                Label("按回复时间", systemImage: latestSort == 0 ? "checkmark" : "clock")
+                                Label("按回复时间",
+                                      systemImage: activeLatestSort == 0 ? "checkmark" : "clock")
                             }
                             Button {
-                                latestSort = 1
+                                selectLatestSort(1)
                             } label: {
-                                Label("按发帖时间", systemImage: latestSort == 1 ? "checkmark" : "calendar")
+                                Label("按发帖时间",
+                                      systemImage: activeLatestSort == 1 ? "checkmark" : "calendar")
                             }
+                            Divider()
+                            Toggle("记住本吧排序", isOn: forumSortMemoryBinding)
                         }
                     }
                     if displayedForum != nil {
@@ -187,6 +204,7 @@ struct ForumPage: View {
         .toast($toast)
         .onChange(of: currentUID, initial: true) { _, uid in
             if entryAccountUID == nil { entryAccountUID = uid }
+            latestSort = nil
             signStatus = nil
             signResult = nil
             showSignResult = false
@@ -201,9 +219,14 @@ struct ForumPage: View {
         appState.isLoggedIn && !prefs.safeMode && (displayedForum?.id ?? 0) > 0
     }
 
+    private func selectLatestSort(_ sort: Int) {
+        latestSort = sort
+        prefs.rememberForumSort(sort, accountUID: currentUID, forumName: forumName)
+    }
+
     private var forumFeed: some View {
         ForumThreadFeed(forumName: forumName, isGood: tab == .good,
-                        sort: tab == .latest ? latestSort : 0,
+                        sort: tab == .latest ? activeLatestSort : 0,
                         state: tab == .latest ? latestFeed : goodFeed,
                         header: { forumHeader },
                         filters: { forumFilter }, onData: { data in

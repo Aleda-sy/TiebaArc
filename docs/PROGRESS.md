@@ -1096,3 +1096,15 @@
 - Release IPA 的 Bundle ID、`1.1.1` 版本、adhoc/strict 签名、无描述文件/测试视频及 DEBUG 场景隔离校验通过。
 - 本轮再次执行 `./scripts/build_ipa.sh` 与 `./scripts/test_offline.sh`：Release 版本/签名/DEBUG 隔离校验通过；iPhone 17 Pro / iOS 26.5 离线 XCTest **334/334** 通过、0 失败、0 跳过，线上 `NetworkSmokeTests` 按脚本排除。
 - 本地发布准备提交；不创建或推送 Tag，不执行 `git push`。
+
+## P58 — 最近访问兜底、吧内排序记忆与 CI 收敛（2026-11-30）
+- “最近访问”原先只读取远端历史接口，而吧页成功加载后写入的是本地 `HistoryStore`；远端失败被静默折叠为空，导致开关开启也不显示。
+- 进吧页现在以本地访问记录为权威来源，按时间倒序合并远端头像/等级元数据并去重；远端为空或失败时仍显示“最近访问”，入口继续使用现有帖子路由。
+- 吧页排序新增默认关闭的“记住本吧排序”子菜单开关，按账号和规范化吧名持久化；启用后首次渲染即恢复所选排序，关闭后重新进入恢复默认回复时间。
+- TDD 新增 `P58ForumHistoryAndSortTests` 5 项，先验证接口缺失导致失败，再覆盖默认关闭、按账号/吧隔离持久化、独立清除、本地历史兜底和远端元数据合并。
+- GitHub Actions 的 Dev/Release 工作流均移除离线测试与模拟器运行时枚举，仅保留工程生成、IPA 构建、产物校验和 Artifact 上传；本机 `test_offline.sh` 保持用于日常验收。
+- README 与本机 AGENTS.md 明确离线测试只在维护者 Mac 运行，避免 CI 模拟器环境造成耗时和结果不稳定。
+- 重新生成工程（154 App 源码、1 资源、325 proto、52 测试文件），Release `1.1.1 (5)` 构建退出码 0、warning/error 均为 0；adhoc/strict、Bundle ID、仅 `audio` 后台模式和 DEBUG 场景隔离校验通过。
+- 产物 `build/TiebaArc-1.1.1-adhoc.ipa` 为 9,526,470 bytes，SHA-256 `8a8eb81c7dcd0b0c723d2cd7c4d94c59c53c4a28db5115d0270d4dc96d83daa3`；`./scripts/test_offline.sh` 在 iPhone 17 Pro / iOS 26.5 执行 **339/339** 通过、0 失败、0 跳过。
+- iPhone 17 Pro 离线模拟场景设置远端历史为空，实点并查看 `build/P58QA/forum-recent-local.jpg`，确认“最近访问”仍显示本地浏览过的吧；启用“记住本吧排序”并选择发帖时间后返回再进入，同一吧仍选中发帖时间，截图见 `build/P58QA/forum-sort-memory.jpg`。
+- 同时用更新后的 iPad Pro 横屏离线截图替换 README 的发现流与帖子页；真实远端最近访问协议、实体设备路径与账号间历史隔离未验证，本地提交不推送。

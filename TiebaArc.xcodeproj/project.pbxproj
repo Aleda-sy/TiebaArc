@@ -629,9 +629,10 @@
 		TB00000000000014D9 /* P51BackgroundOptionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000014D8 /* P51BackgroundOptionsTests.swift */; };
 		TB00000000000014DB /* P55ReplyAlignmentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000014DA /* P55ReplyAlignmentTests.swift */; };
 		TB00000000000014DD /* P55UpdateCenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000014DC /* P55UpdateCenterTests.swift */; };
-		TB00000000000014DF /* ProtocolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000014DE /* ProtocolTests.swift */; };
-		TB00000000000014E1 /* ThreadLevelBadgeStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000014E0 /* ThreadLevelBadgeStyleTests.swift */; };
-		TB00000000000014E3 /* P38Video.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = TB00000000000014E2 /* P38Video.mp4 */; };
+		TB00000000000014DF /* P58ForumHistoryAndSortTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000014DE /* P58ForumHistoryAndSortTests.swift */; };
+		TB00000000000014E1 /* ProtocolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000014E0 /* ProtocolTests.swift */; };
+		TB00000000000014E3 /* ThreadLevelBadgeStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TB00000000000014E2 /* ThreadLevelBadgeStyleTests.swift */; };
+		TB00000000000014E5 /* P38Video.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = TB00000000000014E4 /* P38Video.mp4 */; };
 		TB0000000000001001 /* libSwiftProtobufCore.a in Frameworks */ = {isa = PBXBuildFile; fileRef = AA1000000000000000000027 /* libSwiftProtobufCore.a */; };
 /* End PBXBuildFile section */
 
@@ -1258,9 +1259,10 @@
 		TB00000000000014D8 /* P51BackgroundOptionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "P51BackgroundOptionsTests.swift"; path = "tests/TiebaArcTests/P51BackgroundOptionsTests.swift"; sourceTree = "<group>"; };
 		TB00000000000014DA /* P55ReplyAlignmentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "P55ReplyAlignmentTests.swift"; path = "tests/TiebaArcTests/P55ReplyAlignmentTests.swift"; sourceTree = "<group>"; };
 		TB00000000000014DC /* P55UpdateCenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "P55UpdateCenterTests.swift"; path = "tests/TiebaArcTests/P55UpdateCenterTests.swift"; sourceTree = "<group>"; };
-		TB00000000000014DE /* ProtocolTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ProtocolTests.swift"; path = "tests/TiebaArcTests/ProtocolTests.swift"; sourceTree = "<group>"; };
-		TB00000000000014E0 /* ThreadLevelBadgeStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ThreadLevelBadgeStyleTests.swift"; path = "tests/TiebaArcTests/ThreadLevelBadgeStyleTests.swift"; sourceTree = "<group>"; };
-		TB00000000000014E2 /* P38Video.mp4 */ = {isa = PBXFileReference; lastKnownFileType = video.mpeg4; name = "P38Video.mp4"; path = "tests/Resources/P38Video.mp4"; sourceTree = "<group>"; };
+		TB00000000000014DE /* P58ForumHistoryAndSortTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "P58ForumHistoryAndSortTests.swift"; path = "tests/TiebaArcTests/P58ForumHistoryAndSortTests.swift"; sourceTree = "<group>"; };
+		TB00000000000014E0 /* ProtocolTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ProtocolTests.swift"; path = "tests/TiebaArcTests/ProtocolTests.swift"; sourceTree = "<group>"; };
+		TB00000000000014E2 /* ThreadLevelBadgeStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ThreadLevelBadgeStyleTests.swift"; path = "tests/TiebaArcTests/ThreadLevelBadgeStyleTests.swift"; sourceTree = "<group>"; };
+		TB00000000000014E4 /* P38Video.mp4 */ = {isa = PBXFileReference; lastKnownFileType = video.mpeg4; name = "P38Video.mp4"; path = "tests/Resources/P38Video.mp4"; sourceTree = "<group>"; };
 		AA1000000000000000000009 /* TiebaArc.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TiebaArc.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA1000000000000000000019 /* TiebaArcTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TiebaArcTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA1000000000000000000027 /* libSwiftProtobufCore.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libSwiftProtobufCore.a; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -1937,9 +1939,10 @@
 				TB00000000000014D8 /* P51BackgroundOptionsTests.swift */,
 				TB00000000000014DA /* P55ReplyAlignmentTests.swift */,
 				TB00000000000014DC /* P55UpdateCenterTests.swift */,
-				TB00000000000014DE /* ProtocolTests.swift */,
-				TB00000000000014E0 /* ThreadLevelBadgeStyleTests.swift */,
-				TB00000000000014E2 /* P38Video.mp4 */,
+				TB00000000000014DE /* P58ForumHistoryAndSortTests.swift */,
+				TB00000000000014E0 /* ProtocolTests.swift */,
+				TB00000000000014E2 /* ThreadLevelBadgeStyleTests.swift */,
+				TB00000000000014E4 /* P38Video.mp4 */,
 			);
 			sourceTree = "<group>";
 		};
@@ -2646,6 +2649,7 @@
 				TB00000000000014DD,
 				TB00000000000014DF,
 				TB00000000000014E1,
+				TB00000000000014E3,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2759,7 +2763,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				TB00000000000014E3,
+				TB00000000000014E5,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2776,7 +2780,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = "";
 				DEVELOPMENT_LANGUAGE = zh_CN;
 				ENABLE_APP_INTENTS_METADATA_GENERATION = NO;
@@ -2809,7 +2813,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = "";
 				DEVELOPMENT_LANGUAGE = zh_CN;
 				ENABLE_APP_INTENTS_METADATA_GENERATION = NO;
@@ -2845,7 +2849,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = "";
 				DEVELOPMENT_LANGUAGE = zh_CN;
 				ENABLE_APP_INTENTS_METADATA_GENERATION = NO;
@@ -2881,7 +2885,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = "";
 				DEVELOPMENT_LANGUAGE = zh_CN;
 				ENABLE_APP_INTENTS_METADATA_GENERATION = NO;

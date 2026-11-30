@@ -1,6 +1,13 @@
 import SwiftUI
 import Observation
 
+struct ForumSortMemory: Codable, Equatable, Sendable {
+    let enabled: Bool
+    let sort: Int
+
+    static let disabled = ForumSortMemory(enabled: false, sort: 0)
+}
+
 /// 应用设置（对应 Android `AppPreferencesUtils` 的 iOS 版）。
 /// UserDefaults 持久化；键名尽量与 Android 对齐，便于对照。
 @MainActor
@@ -131,6 +138,12 @@ final class AppPreferences {
     }
 
     // MARK: - 使用习惯（对齐 Android HabitSettingsPage）
+    private var forumSortMemories: [String: ForumSortMemory] {
+        didSet {
+            guard let data = try? JSONEncoder().encode(forumSortMemories) else { return }
+            d.set(data, forKey: "forum_sort_memories")
+        }
+    }
     /// 图片加载：0 智能加载 / 1 全部原图 / 2 全部不加载
     var imageLoadMode: Int { didSet { d.set(imageLoadMode, forKey: "image_load_mode") } }
     /// 图片水印：0 无 / 1 用户名 / 2 吧名
@@ -153,6 +166,47 @@ final class AppPreferences {
         }
         pinnedForums = list
     }
+
+    func forumSortMemory(accountUID: String, forumName: String) -> ForumSortMemory {
+        let stored = forumSortMemories[Self.forumSortScopeKey(accountUID: accountUID, forumName: forumName)]
+        guard let stored, stored.enabled else { return .disabled }
+        return ForumSortMemory(enabled: true, sort: Self.normalizedForumSort(stored.sort))
+    }
+
+    func setForumSortMemory(enabled: Bool, currentSort: Int,
+                            accountUID: String, forumName: String) {
+        let key = Self.forumSortScopeKey(accountUID: accountUID, forumName: forumName)
+        guard !key.isEmpty else { return }
+        if enabled {
+            forumSortMemories[key] = ForumSortMemory(
+                enabled: true,
+                sort: Self.normalizedForumSort(currentSort)
+            )
+        } else {
+            forumSortMemories.removeValue(forKey: key)
+        }
+    }
+
+    func rememberForumSort(_ sort: Int, accountUID: String, forumName: String) {
+        let key = Self.forumSortScopeKey(accountUID: accountUID, forumName: forumName)
+        guard !key.isEmpty, forumSortMemories[key]?.enabled == true else { return }
+        forumSortMemories[key] = ForumSortMemory(
+            enabled: true,
+            sort: Self.normalizedForumSort(sort)
+        )
+    }
+
+    private static func normalizedForumSort(_ sort: Int) -> Int {
+        sort == 1 ? 1 : 0
+    }
+
+    private static func forumSortScopeKey(accountUID: String, forumName: String) -> String {
+        let name = forumName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return "" }
+        let account = accountUID.isEmpty ? "guest" : "account:\(accountUID)"
+        return "\(account.utf8.count):\(account)|\(name)"
+    }
+
     /// 启动首选页：0 发现 / 1 进吧 / 2 通知
     var startPage: Int { didSet { d.set(startPage, forKey: "start_page") } }
     var storeAutoLz: Bool { didSet { d.set(storeAutoLz, forKey: "store_auto_lz") } }
@@ -163,6 +217,8 @@ final class AppPreferences {
 
     init(defaults: UserDefaults) {
         d = defaults
+        forumSortMemories = defaults.data(forKey: "forum_sort_memories")
+            .flatMap { try? JSONDecoder().decode([String: ForumSortMemory].self, from: $0) } ?? [:]
         if let stored = d.string(forKey: "appearance_mode"), let mode = AppearanceMode(rawValue: stored) {
             appearanceMode = mode
         } else {
