@@ -8,6 +8,7 @@ struct UpdateAvailableSheet: View {
     let onLater: () -> Void
 
     @State private var measuredHeight: CGFloat = 360
+    @State private var isShowingFullReleaseNotes = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -27,6 +28,11 @@ struct UpdateAvailableSheet: View {
         .modifier(UpdateSheetGeometryHeight(measuredHeight: $measuredHeight))
         .presentationDetents([.height(measuredHeight), .large])
         .presentationDragIndicator(.visible)
+        .sheet(isPresented: $isShowingFullReleaseNotes) {
+            if let notes = release.fullReleaseNotes {
+                ReleaseNotesReaderSheet(version: release.version.rawValue, markdown: notes)
+            }
+        }
     }
 
     private var header: some View {
@@ -67,6 +73,18 @@ struct UpdateAvailableSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
+
+            if release.fullReleaseNotes != nil {
+                Button {
+                    isShowingFullReleaseNotes = true
+                } label: {
+                    Label("查看完整更新日志", systemImage: "doc.text")
+                        .font(.subheadline.weight(.medium))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.tint)
+                .accessibilityIdentifier("update.fullReleaseNotes")
+            }
         }
         .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -115,6 +133,38 @@ struct UpdateAvailableSheet: View {
         if abs(resolved - measuredHeight) > 1 {
             measuredHeight = resolved
         }
+    }
+}
+
+private struct ReleaseNotesReaderSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let version: String
+    let markdown: String
+
+    private var formattedNotes: AttributedString {
+        (try? AttributedString(markdown: markdown)) ?? AttributedString(markdown)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                Text(formattedNotes)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 16)
+            }
+            .navigationTitle("\(version) 更新日志")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }
 

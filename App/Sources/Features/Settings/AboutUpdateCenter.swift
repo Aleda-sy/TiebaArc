@@ -85,6 +85,11 @@ struct AboutRelease: Decodable, Identifiable {
         }
         return AboutReleaseSummary.make(from: body)
     }
+    var fullReleaseNotes: String? {
+        guard let body = body?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !body.isEmpty else { return nil }
+        return body
+    }
 
     func shouldPrompt(currentVersion: String, ignoredVersion: String) -> Bool {
         let current = AboutVersion(currentVersion)

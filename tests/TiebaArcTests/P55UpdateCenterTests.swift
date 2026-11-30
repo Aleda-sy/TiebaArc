@@ -146,6 +146,26 @@ final class P55UpdateCenterTests: XCTestCase {
         XCTAssertFalse(release.displaySummary.contains("`"))
     }
 
+    func testFullReleaseNotesExposeCompleteBodyAndHideEmptyBody() throws {
+        let withNotes = AboutRelease(
+            tagName: "1.1.1",
+            summary: "更新摘要",
+            body: "## 新功能\n\n- 完整更新条目\n- 第二条详细说明",
+            pageURL: URL(string: "https://example.com/release")!,
+            assets: []
+        )
+        let withoutNotes = AboutRelease(
+            tagName: "1.1.1",
+            summary: "更新摘要",
+            body: " \n\t ",
+            pageURL: URL(string: "https://example.com/release")!,
+            assets: []
+        )
+
+        XCTAssertEqual(withNotes.fullReleaseNotes, "## 新功能\n\n- 完整更新条目\n- 第二条详细说明")
+        XCTAssertNil(withoutNotes.fullReleaseNotes)
+    }
+
     func testCDNCheckOrderPlacesGitHubAPILast() {
         XCTAssertEqual(AboutUpdateEndpoints.checkURLs.map(\.host), [
             "fastly.jsdelivr.net",
