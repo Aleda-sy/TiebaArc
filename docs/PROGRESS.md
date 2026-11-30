@@ -1108,3 +1108,4 @@
 - 产物 `build/TiebaArc-1.1.1-adhoc.ipa` 为 9,526,470 bytes，SHA-256 `8a8eb81c7dcd0b0c723d2cd7c4d94c59c53c4a28db5115d0270d4dc96d83daa3`；`./scripts/test_offline.sh` 在 iPhone 17 Pro / iOS 26.5 执行 **339/339** 通过、0 失败、0 跳过。
 - iPhone 17 Pro 离线模拟场景设置远端历史为空，实点并查看 `build/P58QA/forum-recent-local.jpg`，确认“最近访问”仍显示本地浏览过的吧；启用“记住本吧排序”并选择发帖时间后返回再进入，同一吧仍选中发帖时间，截图见 `build/P58QA/forum-sort-memory.jpg`。
 - 同时用更新后的 iPad Pro 横屏离线截图替换 README 的发现流与帖子页；真实远端最近访问协议、实体设备路径与账号间历史隔离未验证，本地提交不推送。
+- GitHub Release `1.1.1` 已发布，正式附件 `TiebaArc-1.1.1-adhoc.ipa` 实际大小为 9,517,340 bytes；`latest-release.json` 已按正式附件回填该字段。
