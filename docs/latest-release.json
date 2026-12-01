@@ -1,13 +1,13 @@
 {
-  "tag_name": "1.1.2",
-  "summary": "新增 ProMotion iPhone 强制120Hz刷新率选项，并修复楼中楼字号、看图器顶部控件闪现和吧页排序菜单对齐。",
-  "body": "# TiebaArc 1.1.2 Release Note\n\n## 新功能\n\n### 高刷新率\n\n- 支持 ProMotion iPhone 可选“强制 120Hz 刷新率”，开启后持续请求最高刷新率；设置页与首次设置向导均可配置。\n- 系统仍可能根据低电量模式、温度或辅助功能策略降低帧率，该选项会增加耗电。\n\n## 修复\n\n### 阅读与交互\n\n- 修复全局小字号下，楼中楼详情正文未跟随阅读字号的问题。\n- 修复看图器下拉关闭时顶部关闭、页码和更多按钮短暂闪现的问题。\n- 修复吧页排序子菜单标题、排序选项和“记住本吧排序”文字缩进不一致的问题。\n",
-  "html_url": "https://github.com/Tesget512/TiebaArc/releases/tag/1.1.2",
+  "tag_name": "1.1.3",
+  "summary": "新增 ProMotion iPhone 强制120Hz刷新率，修复更新检查旧缓存，并改善楼中楼字号、看图器控件和排序菜单。",
+  "body": "# TiebaArc 1.1.3 Release Note\n\n本次更新包含 1.1.2 的高刷新率与阅读体验改进，并修复更新检查可能读取旧缓存的问题。\n\n## 新功能\n\n### ProMotion 高刷新率\n\n- 支持 ProMotion iPhone 可选“强制 120Hz 刷新率”，开启后持续请求最高刷新率；设置页与首次设置向导均可配置。\n- 系统仍可能根据低电量模式、温度或辅助功能策略降低帧率，该选项会增加耗电。\n\n## 修复\n\n### 更新检查\n\n- 修复检查更新时可能持续读到旧缓存、无法及时发现新版本的问题。\n- 手动检查更新现在会绕过本地缓存并优先获取最新发布信息；主线路不可用时仍会自动尝试备用线路。\n\n### 阅读与交互\n\n- 修复全局小字号下，楼中楼详情正文未跟随阅读字号的问题。\n- 修复看图器下拉关闭时，顶部关闭、页码和更多按钮短暂闪现的问题。\n- 修复吧页排序子菜单标题、排序选项和“记住本吧排序”文字缩进不一致的问题。\n",
+  "html_url": "https://github.com/Tesget512/TiebaArc/releases/tag/1.1.3",
   "assets": [
     {
-      "name": "TiebaArc-1.1.2-adhoc.ipa",
-      "browser_download_url": "https://github.com/Tesget512/TiebaArc/releases/download/1.1.2/TiebaArc-1.1.2-adhoc.ipa",
-      "size": 9527931
+      "name": "TiebaArc-1.1.3-adhoc.ipa",
+      "browser_download_url": "https://github.com/Tesget512/TiebaArc/releases/download/1.1.3/TiebaArc-1.1.3-adhoc.ipa",
+      "size": 9528293
     }
   ]
 }
