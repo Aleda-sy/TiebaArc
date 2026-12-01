@@ -43,57 +43,106 @@ private final class UpdateEndpointProtocol: URLProtocol {
     override func stopLoading() {}
 }
 
+private final class StaleFirstUpdateProtocol: URLProtocol {
+    private static let lock = NSLock()
+    private static var recordedHosts: [String] = []
+
+    static func reset() {
+        lock.lock()
+        recordedHosts = []
+        lock.unlock()
+    }
+
+    static var hosts: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recordedHosts
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url, let host = url.host else { return }
+        Self.lock.lock()
+        Self.recordedHosts.append(host)
+        Self.lock.unlock()
+
+        let version = host == "fastly.jsdelivr.net" ? "1.1.2" : "1.1.4"
+        let body = """
+        {"tag_name":"\(version)","summary":"更新","body":"更新","html_url":"https://github.com/Tesget512/TiebaArc/releases/tag/\(version)","assets":[{"name":"TiebaArc-\(version)-adhoc.ipa","browser_download_url":"https://github.com/Tesget512/TiebaArc/releases/download/\(version)/TiebaArc-\(version)-adhoc.ipa","size":1}]}
+        """
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
+                                       headerFields: ["Content-Type": "application/json"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
 final class P55UpdateCenterTests: XCTestCase {
     func testAutomaticCheckSkipsOnboardingAndConcurrentChecks() {
         XCTAssertFalse(AutomaticUpdateCheckPolicy.shouldCheck(
             isOnboardingPresented: true,
             isChecking: false,
-            didCheckThisLaunch: false,
-            lastCheckInProcess: nil,
-            now: 1_000
+            didCheckThisLaunch: false
         ))
         XCTAssertFalse(AutomaticUpdateCheckPolicy.shouldCheck(
             isOnboardingPresented: false,
             isChecking: true,
-            didCheckThisLaunch: false,
-            lastCheckInProcess: nil,
-            now: 1_000
+            didCheckThisLaunch: false
         ))
     }
 
-    func testAutomaticCheckAllowsColdLaunchAndThrottlesForegroundForSixHours() {
+    func testAutomaticCheckRunsOncePerColdLaunchWithoutForegroundCooldown() {
         XCTAssertTrue(AutomaticUpdateCheckPolicy.shouldCheck(
             isOnboardingPresented: false,
             isChecking: false,
-            didCheckThisLaunch: false,
-            lastCheckInProcess: 900_000,
-            now: 900_001
+            didCheckThisLaunch: false
         ))
         XCTAssertFalse(AutomaticUpdateCheckPolicy.shouldCheck(
             isOnboardingPresented: false,
             isChecking: false,
-            didCheckThisLaunch: true,
-            lastCheckInProcess: 1_000,
-            now: 22_599
-        ))
-        XCTAssertTrue(AutomaticUpdateCheckPolicy.shouldCheck(
-            isOnboardingPresented: false,
-            isChecking: false,
-            didCheckThisLaunch: true,
-            lastCheckInProcess: 1_000,
-            now: 22_600
+            didCheckThisLaunch: true
         ))
     }
 
-    func testAutomaticCheckTimestampIsRecordedOnlyAfterSuccess() {
+    func testAutomaticCheckMarksLaunchOnlyAfterSuccess() {
         var state = AutomaticUpdateCheckState()
-        XCTAssertFalse(state.shouldCheck(isOnboardingPresented: false, isChecking: false, now: 9_999))
+        XCTAssertFalse(state.shouldCheck(isOnboardingPresented: false, isChecking: false))
         state.resolveStartup()
-        state.record(success: false, at: 10_000)
-        XCTAssertTrue(state.shouldCheck(isOnboardingPresented: false, isChecking: false, now: 10_001))
-        state.record(success: true, at: 10_001)
-        XCTAssertFalse(state.shouldCheck(isOnboardingPresented: false, isChecking: false, now: 10_002))
-        XCTAssertTrue(state.shouldCheck(isOnboardingPresented: false, isChecking: false, now: 31_601))
+        state.record(success: false)
+        XCTAssertTrue(state.shouldCheck(isOnboardingPresented: false, isChecking: false))
+        state.record(success: true)
+        XCTAssertFalse(state.shouldCheck(isOnboardingPresented: false, isChecking: false))
+    }
+
+    func testUpdateStatusDoesNotRepeatReleaseBanner() {
+        let release = AboutRelease(
+            tagName: "1.1.4",
+            summary: nil,
+            body: nil,
+            pageURL: URL(string: "https://example.com/1.1.4")!,
+            assets: []
+        )
+
+        XCTAssertFalse(AboutUpdatePresentation.shouldShowStatusMessage(
+            "发现新版本 1.1.4", release: release
+        ))
+        XCTAssertFalse(AboutUpdatePresentation.shouldShowStatusMessage(
+            "发现新版本 1.1.4，该版本暂无 IPA 附件", release: release
+        ))
+        XCTAssertTrue(AboutUpdatePresentation.shouldShowStatusMessage(
+            "当前已是最新版本 (1.1.4)", release: release
+        ))
+        XCTAssertTrue(AboutUpdatePresentation.shouldShowStatusMessage(
+            "检查更新失败：网络超时", release: release
+        ))
+        XCTAssertTrue(AboutUpdatePresentation.shouldShowStatusMessage(
+            "发现新版本 1.1.4", release: nil
+        ))
     }
 
     func testUpdateSheetSummarySkipsMarkdownHeadingsAndKeepsOnlyShortHighlights() {
@@ -190,6 +239,21 @@ final class P55UpdateCenterTests: XCTestCase {
             "fastly.jsdelivr.net", "cdn.jsdelivr.net"
         ])
         XCTAssertEqual(model.statusMessage, "发现新版本 1.1.0")
+    }
+
+    @MainActor
+    func testAutomaticCheckContinuesPastStaleValidSource() async {
+        StaleFirstUpdateProtocol.reset()
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StaleFirstUpdateProtocol.self]
+        let model = AboutUpdateModel(session: URLSession(configuration: configuration))
+
+        let release = await model.check(currentVersion: "1.1.3", prioritizeGitHubAPI: false)
+
+        XCTAssertEqual(release?.version.rawValue, "1.1.4")
+        XCTAssertEqual(StaleFirstUpdateProtocol.hosts, [
+            "fastly.jsdelivr.net", "cdn.jsdelivr.net"
+        ])
     }
 
     func testDownloadRoutesPreferAcceleratorsThenOfficialDirectLink() throws {

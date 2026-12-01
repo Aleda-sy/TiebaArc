@@ -181,27 +181,19 @@ enum AboutUpdateEndpoints {
 }
 
 enum AutomaticUpdateCheckPolicy {
-    static let foregroundInterval: TimeInterval = 21_600
-
     static func shouldCheck(
         isStartupResolved: Bool = true,
         isOnboardingPresented: Bool,
         isChecking: Bool,
-        didCheckThisLaunch: Bool,
-        lastCheckInProcess: TimeInterval?,
-        now: TimeInterval
+        didCheckThisLaunch: Bool
     ) -> Bool {
         guard isStartupResolved, !isOnboardingPresented, !isChecking else { return false }
-        guard didCheckThisLaunch else { return true }
-        guard let lastCheckInProcess else { return true }
-        let elapsed = now - lastCheckInProcess
-        return elapsed < 0 || elapsed >= foregroundInterval
+        return !didCheckThisLaunch
     }
 }
 
 struct AutomaticUpdateCheckState: Equatable {
     private(set) var didCheckThisLaunch = false
-    private(set) var lastCheckInProcess: TimeInterval?
     private(set) var isStartupResolved = false
 
     mutating func resolveStartup() {
@@ -211,23 +203,28 @@ struct AutomaticUpdateCheckState: Equatable {
     func shouldCheck(
         isStartupResolved: Bool? = nil,
         isOnboardingPresented: Bool,
-        isChecking: Bool,
-        now: TimeInterval
+        isChecking: Bool
     ) -> Bool {
         AutomaticUpdateCheckPolicy.shouldCheck(
             isStartupResolved: isStartupResolved ?? self.isStartupResolved,
             isOnboardingPresented: isOnboardingPresented,
             isChecking: isChecking,
-            didCheckThisLaunch: didCheckThisLaunch,
-            lastCheckInProcess: lastCheckInProcess,
-            now: now
+            didCheckThisLaunch: didCheckThisLaunch
         )
     }
 
-    mutating func record(success: Bool, at time: TimeInterval) {
+    mutating func record(success: Bool) {
         guard success else { return }
         didCheckThisLaunch = true
-        lastCheckInProcess = time
+    }
+}
+
+enum AboutUpdatePresentation {
+    static func shouldShowStatusMessage(_ message: String?, release: AboutRelease?) -> Bool {
+        guard let message, !message.isEmpty else { return false }
+        guard let version = release?.version.rawValue, !version.isEmpty else { return true }
+        let banner = "发现新版本 \(version)"
+        return message != banner && !message.hasPrefix(banner + "，")
     }
 }
 
@@ -285,6 +282,8 @@ final class AboutUpdateModel {
         defer { isChecking = false }
 
         var failures: [String] = []
+        var bestRelease: AboutRelease?
+        let current = AboutVersion(currentVersion)
         let endpoints = AboutUpdateEndpoints.metadataURLs(
             prioritizeAPI: prioritizeGitHubAPI ?? reportsStatus
         )
@@ -311,9 +310,19 @@ final class AboutUpdateModel {
                 guard result.version.isNumeric, result.version.rawValue != "0" else {
                     throw AboutUpdateError.invalidVersion
                 }
-                release = result
-                updateStatus(for: result, currentVersion: currentVersion, reportsStatus: reportsStatus)
-                return result
+                if let bestRelease,
+                   result.version.compare(to: bestRelease.version) != .orderedDescending {
+                    // Keep the newest valid candidate while continuing past stale mirror responses.
+                } else {
+                    bestRelease = result
+                }
+                if result.version.compare(to: current) == .orderedDescending ||
+                    endpoint.host == "api.github.com" {
+                    let selected = bestRelease ?? result
+                    release = selected
+                    updateStatus(for: selected, currentVersion: currentVersion, reportsStatus: reportsStatus)
+                    return selected
+                }
             } catch is CancellationError {
                 return nil
             } catch {
@@ -321,6 +330,11 @@ final class AboutUpdateModel {
             }
         }
 
+        if let bestRelease {
+            release = bestRelease
+            updateStatus(for: bestRelease, currentVersion: currentVersion, reportsStatus: reportsStatus)
+            return bestRelease
+        }
         if reportsStatus, !Task.isCancelled {
             statusMessage = "检查更新失败：\(failures.last ?? "暂时无法连接更新服务")"
         }

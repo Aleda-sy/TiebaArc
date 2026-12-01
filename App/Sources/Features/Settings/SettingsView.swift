@@ -796,7 +796,8 @@ struct AboutView: View {
                 }
                 .disabled(updater.isChecking)
 
-                if let message = updater.statusMessage {
+                if AboutUpdatePresentation.shouldShowStatusMessage(updater.statusMessage, release: updater.release),
+                   let message = updater.statusMessage {
                     Text(message)
                         .font(.footnote)
                         .foregroundStyle(.secondary)

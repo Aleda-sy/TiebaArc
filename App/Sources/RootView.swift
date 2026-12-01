@@ -16,7 +16,6 @@ struct RootView: View {
     @State private var showOnboarding = false
     @State private var updateCheckState = AutomaticUpdateCheckState()
     @State private var highRefreshRateController = HighRefreshRateController()
-    @AppStorage("updates.lastAutomaticCheck") private var lastAutomaticUpdateCheck = 0.0
     @AppStorage("updates.ignoredVersion") private var ignoredUpdateVersion = ""
 
     struct ExternalRoute: Identifiable {
@@ -191,20 +190,17 @@ struct RootView: View {
         guard !DebugOfflineURLProtocol.enabled,
               ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
         #endif
-        let now = Date().timeIntervalSince1970
         guard availableUpdate == nil,
               updateCheckState.shouldCheck(
                 isStartupResolved: updateCheckState.isStartupResolved,
                 isOnboardingPresented: showOnboarding,
-                isChecking: appState.aboutUpdater.isChecking,
-                now: now
+                isChecking: appState.aboutUpdater.isChecking
               ) else { return }
         let currentVersion = AboutVersion.installed
         let release = await appState.aboutUpdater.check(currentVersion: currentVersion, reportsStatus: false)
         guard !Task.isCancelled else { return }
         guard let release else { return }
-        updateCheckState.record(success: true, at: now)
-        lastAutomaticUpdateCheck = now
+        updateCheckState.record(success: true)
         if release.shouldPrompt(currentVersion: currentVersion, ignoredVersion: ignoredUpdateVersion) {
             availableUpdate = release
         }
