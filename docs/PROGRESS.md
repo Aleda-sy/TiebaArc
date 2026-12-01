@@ -1173,3 +1173,14 @@
 - Release 构建退出码 0、0 告警，包内为 `1.1.4 (9)` 且 adhoc/strict、高刷 Key、后台配置与 DEBUG 场景隔离校验通过。
 - 产物 `TiebaArc-1.1.4-adhoc.ipa` 为 9,538,492 bytes，SHA-256 `bc7a6f713c51a2150686f658b3df53285d1c578eece468fd2fe8cc8236d1bd11`；离线 XCTest **354/354** 通过、0 失败、0 跳过。
 - `1.1.4` 热修标签与 main 已推送，Release Build `46569882137` 成功；CI 正式附件为 9,531,766 bytes，已替换 GitHub Release 同名旧 IPA 并回填 `latest-release.json`。
+
+## P65 — 更新检查并发多源择优（2026-12-01）
+- 线上多源仍不一致：Fastly 返回 1.1.2、主 jsDelivr 返回 1.1.3、GitHub API 为 1.1.4；串行首个更新响应仍可能把用户截停在中间版本。
+- `AboutUpdateModel.check()` 改为并发请求全部 5 个来源，每个来源通过独立任务组执行 6 秒硬超时，整体最坏耗时由约 40 秒降至约 6 秒。
+- GitHub API 成功时合并已收到结果并取消慢源；首个非权威 CDN/镜像成功后只启动一次 1.75 秒宽限窗口，到期取消仍挂起请求并返回汇总最高版本。
+- 同版本响应合并非空 `summary`、完整正文和 IPA 非空大小，保留更完整 manifest；取消或全部失败时不发布中间结果、不写失败提示，模型仅在汇总完成后统一更新。
+- TDD 新增 `P65UpdateConcurrencyTests` 6 项，覆盖旧 CDN 后到新版、API 同版本合并、API 低于已收到新版、全失败、单源硬超时、父任务取消；原有更新中心与缓存测试同步改为并发集合断言。
+- 真实线上 Debug 链路分别模拟 1.1.3 与 1.1.1 冷启动，均自动直接提示 1.1.4，未被 Fastly 的旧版响应截停；截图保存在 `build/P65QA/`。
+- 1.1.4 热修构建号升至 `10`；CHANGELOG、`latest-release.json` 与独立 Release Note 已补充并发多源择优和约 6 秒超时说明，正式替换前保留当前附件大小。
+- Release 构建退出码 0、0 告警，包内为 `1.1.4 (10)` 且 adhoc/strict、高刷 Key、后台配置与 DEBUG 场景隔离校验通过。
+- 本机离线 XCTest **359/359** 通过、0 失败、0 跳过；本地产物 9,555,894 bytes，SHA-256 `e44543221f1c14556940ed96ab88d52331f828389ada284f7726ee8c96062fe8`。

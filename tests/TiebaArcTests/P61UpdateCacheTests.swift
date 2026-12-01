@@ -69,7 +69,7 @@ final class P61UpdateCacheTests: XCTestCase {
     }
 
     @MainActor
-    func testManualCheckUsesFreshGitHubAPIFirstAndBypassesCache() async {
+    func testManualCheckIncludesFreshGitHubAPIAndBypassesCache() async {
         P61UpdateProtocol.reset()
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [P61UpdateProtocol.self]
@@ -78,10 +78,12 @@ final class P61UpdateCacheTests: XCTestCase {
         let release = await model.check(currentVersion: "1.1.1")
 
         XCTAssertEqual(release?.version.rawValue, "1.1.2")
-        let request = try? XCTUnwrap(P61UpdateProtocol.requests.first)
-        XCTAssertEqual(request?.url?.host, "api.github.com")
-        XCTAssertEqual(request?.cachePolicy, .reloadIgnoringLocalCacheData)
-        XCTAssertEqual(request?.value(forHTTPHeaderField: "Cache-Control"), "no-cache")
-        XCTAssertEqual(request?.value(forHTTPHeaderField: "Pragma"), "no-cache")
+        let requests = P61UpdateProtocol.requests
+        XCTAssertTrue(requests.contains { $0.url?.host == "api.github.com" })
+        for request in requests {
+            XCTAssertEqual(request.cachePolicy, .reloadIgnoringLocalCacheData)
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Cache-Control"), "no-cache")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Pragma"), "no-cache")
+        }
     }
 }

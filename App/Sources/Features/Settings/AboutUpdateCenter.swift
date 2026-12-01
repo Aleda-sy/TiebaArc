@@ -42,8 +42,8 @@ struct AboutVersion: Equatable {
     }
 }
 
-struct AboutRelease: Decodable, Identifiable {
-    struct Asset: Decodable {
+struct AboutRelease: Decodable, Identifiable, Sendable {
+    struct Asset: Decodable, Sendable {
         let name: String
         let downloadURL: URL
         let size: Int64?
@@ -106,6 +106,45 @@ struct AboutRelease: Decodable, Identifiable {
     }
 
     var ipaURL: URL? { ipaAsset?.downloadURL }
+
+    func merged(with other: AboutRelease) -> AboutRelease {
+        switch version.compare(to: other.version) {
+        case .orderedDescending:
+            return self
+        case .orderedAscending:
+            return other
+        case .orderedSame:
+            return AboutRelease(
+                tagName: tagName,
+                summary: Self.nonempty(summary) ?? Self.nonempty(other.summary),
+                body: Self.nonempty(body) ?? Self.nonempty(other.body),
+                pageURL: pageURL,
+                assets: Self.mergeAssets(assets, other.assets)
+            )
+        }
+    }
+
+    private static func nonempty(_ value: String?) -> String? {
+        guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty else { return nil }
+        return trimmed
+    }
+
+    private static func mergeAssets(_ first: [Asset], _ second: [Asset]) -> [Asset] {
+        var order: [String] = []
+        var assetsByName: [String: Asset] = [:]
+        for asset in first + second {
+            if let existing = assetsByName[asset.name] {
+                if existing.size == nil, asset.size != nil {
+                    assetsByName[asset.name] = asset
+                }
+            } else {
+                order.append(asset.name)
+                assetsByName[asset.name] = asset
+            }
+        }
+        return order.compactMap { assetsByName[$0] }
+    }
 }
 
 enum AboutReleaseSummary {
@@ -228,6 +267,164 @@ enum AboutUpdatePresentation {
     }
 }
 
+private enum AboutUpdateSource {
+    static func fetch(
+        endpoint: URL,
+        session: URLSession,
+        requestTimeout: TimeInterval
+    ) async throws -> AboutRelease {
+        var request = URLRequest(url: endpoint, timeoutInterval: requestTimeout)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        request.setValue("no-cache", forHTTPHeaderField: "Pragma")
+        if endpoint.host == "api.github.com" {
+            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+            request.setValue("TiebaArc iOS app", forHTTPHeaderField: "User-Agent")
+        }
+        let (data, response) = try await session.data(for: request)
+        try Task.checkCancellation()
+        guard let response = response as? HTTPURLResponse else {
+            throw AboutUpdateError.invalidResponse
+        }
+        guard (200..<300).contains(response.statusCode) else {
+            throw AboutUpdateError.httpStatus(response.statusCode)
+        }
+        let result = try JSONDecoder().decode(AboutRelease.self, from: data)
+        guard result.version.isNumeric, result.version.rawValue != "0" else {
+            throw AboutUpdateError.invalidVersion
+        }
+        return result
+    }
+}
+
+private enum AboutUpdateFetchEvent: Sendable {
+    case success(release: AboutRelease, isAuthoritative: Bool)
+    case failure(index: Int, message: String)
+    case cancelled
+    case graceExpired
+}
+
+private struct AboutUpdateCheckResult: Sendable {
+    let release: AboutRelease?
+    let failures: [String]
+    let wasCancelled: Bool
+}
+
+private struct AboutUpdateCheckRunner: Sendable {
+    let endpoints: [URL]
+    let requestTimeout: TimeInterval
+    let graceInterval: Duration
+    let fetchRelease: @Sendable (URL, TimeInterval) async throws -> AboutRelease
+    let sleeper: @Sendable (Duration) async throws -> Void
+
+    func run() async -> AboutUpdateCheckResult {
+        if Task.isCancelled {
+            return AboutUpdateCheckResult(release: nil, failures: [], wasCancelled: true)
+        }
+
+        return await withTaskGroup(of: AboutUpdateFetchEvent.self) { group in
+            for (index, endpoint) in endpoints.enumerated() {
+                group.addTask {
+                    if Task.isCancelled { return .cancelled }
+                    do {
+                        let release = try await self.fetchOne(endpoint)
+                        return .success(
+                            release: release,
+                            isAuthoritative: endpoint.host == "api.github.com"
+                        )
+                    } catch is CancellationError {
+                        return .cancelled
+                    } catch {
+                        return .failure(index: index, message: error.localizedDescription)
+                    }
+                }
+            }
+
+            var bestRelease: AboutRelease?
+            var failures = Array<String?>(repeating: nil, count: endpoints.count)
+            var remainingSources = endpoints.count
+            var graceScheduled = false
+            var stopCollecting = false
+            var parentCancelled = false
+
+            while remainingSources > 0 {
+                if Task.isCancelled {
+                    parentCancelled = true
+                    stopCollecting = true
+                    group.cancelAll()
+                }
+                guard let event = await group.next() else { break }
+                if Task.isCancelled {
+                    parentCancelled = true
+                    stopCollecting = true
+                    group.cancelAll()
+                }
+
+                switch event {
+                case .success(let release, let isAuthoritative):
+                    remainingSources -= 1
+                    bestRelease = bestRelease?.merged(with: release) ?? release
+                    if isAuthoritative {
+                        stopCollecting = true
+                        group.cancelAll()
+                    } else if !stopCollecting, !graceScheduled {
+                        graceScheduled = true
+                        group.addTask { [sleeper, graceInterval] in
+                            do {
+                                try await sleeper(graceInterval)
+                            } catch {
+                                return .graceExpired
+                            }
+                            return .graceExpired
+                        }
+                    }
+                case .failure(let index, let message):
+                    remainingSources -= 1
+                    failures[index] = message
+                case .cancelled:
+                    remainingSources -= 1
+                case .graceExpired:
+                    if !stopCollecting {
+                        stopCollecting = true
+                        group.cancelAll()
+                    }
+                }
+
+                if remainingSources == 0 {
+                    group.cancelAll()
+                }
+            }
+
+            if parentCancelled || Task.isCancelled {
+                return AboutUpdateCheckResult(release: nil, failures: [], wasCancelled: true)
+            }
+            return AboutUpdateCheckResult(
+                release: bestRelease,
+                failures: failures.compactMap { $0 },
+                wasCancelled: false
+            )
+        }
+    }
+
+    private func fetchOne(_ endpoint: URL) async throws -> AboutRelease {
+        try await withThrowingTaskGroup(of: AboutRelease.self) { group in
+            group.addTask { [fetchRelease, requestTimeout] in
+                try await fetchRelease(endpoint, requestTimeout)
+            }
+            group.addTask { [sleeper, requestTimeout] in
+                let milliseconds = max(1, Int64(requestTimeout * 1_000))
+                try await sleeper(.milliseconds(milliseconds))
+                throw AboutUpdateError.timedOut
+            }
+            defer { group.cancelAll() }
+            guard let release = try await group.next() else {
+                throw AboutUpdateError.timedOut
+            }
+            return release
+        }
+    }
+}
+
 enum UpdateProgress {
     static func expectedBytes(responseLength: Int64, assetSize: Int64?) -> Int64? {
         if responseLength > 0 { return responseLength }
@@ -267,11 +464,33 @@ final class AboutUpdateModel {
     private(set) var shouldOfferDirectLinks = false
 
     private let session: URLSession
+    private let requestTimeout: TimeInterval
+    private let graceInterval: Duration
+    private let fetchRelease: @Sendable (URL, TimeInterval) async throws -> AboutRelease
+    private let sleeper: @Sendable (Duration) async throws -> Void
     private var activeTransfer: AboutDownloadTransfer?
     private var userCancelledDownload = false
 
-    init(session: URLSession = .shared) {
+    init(
+        session: URLSession = .shared,
+        requestTimeout: TimeInterval = 6,
+        graceInterval: Duration = .milliseconds(1_750),
+        fetchRelease: (@Sendable (URL, TimeInterval) async throws -> AboutRelease)? = nil,
+        sleeper: (@Sendable (Duration) async throws -> Void)? = nil
+    ) {
         self.session = session
+        self.requestTimeout = requestTimeout
+        self.graceInterval = graceInterval
+        self.fetchRelease = fetchRelease ?? { endpoint, timeout in
+            try await AboutUpdateSource.fetch(
+                endpoint: endpoint,
+                session: session,
+                requestTimeout: timeout
+            )
+        }
+        self.sleeper = sleeper ?? { duration in
+            try await Task.sleep(for: duration)
+        }
     }
 
     @discardableResult
@@ -281,62 +500,24 @@ final class AboutUpdateModel {
         isChecking = true
         defer { isChecking = false }
 
-        var failures: [String] = []
-        var bestRelease: AboutRelease?
-        let current = AboutVersion(currentVersion)
         let endpoints = AboutUpdateEndpoints.metadataURLs(
             prioritizeAPI: prioritizeGitHubAPI ?? reportsStatus
         )
-        for endpoint in endpoints {
-            guard !Task.isCancelled else { return nil }
-            do {
-                var request = URLRequest(url: endpoint, timeoutInterval: 8)
-                request.cachePolicy = .reloadIgnoringLocalCacheData
-                request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
-                request.setValue("no-cache", forHTTPHeaderField: "Pragma")
-                if endpoint.host == "api.github.com" {
-                    request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-                    request.setValue("TiebaArc iOS app", forHTTPHeaderField: "User-Agent")
-                }
-                let (data, response) = try await session.data(for: request)
-                try Task.checkCancellation()
-                guard let response = response as? HTTPURLResponse else {
-                    throw AboutUpdateError.invalidResponse
-                }
-                guard (200..<300).contains(response.statusCode) else {
-                    throw AboutUpdateError.httpStatus(response.statusCode)
-                }
-                let result = try JSONDecoder().decode(AboutRelease.self, from: data)
-                guard result.version.isNumeric, result.version.rawValue != "0" else {
-                    throw AboutUpdateError.invalidVersion
-                }
-                if let bestRelease,
-                   result.version.compare(to: bestRelease.version) != .orderedDescending {
-                    // Keep the newest valid candidate while continuing past stale mirror responses.
-                } else {
-                    bestRelease = result
-                }
-                if result.version.compare(to: current) == .orderedDescending ||
-                    endpoint.host == "api.github.com" {
-                    let selected = bestRelease ?? result
-                    release = selected
-                    updateStatus(for: selected, currentVersion: currentVersion, reportsStatus: reportsStatus)
-                    return selected
-                }
-            } catch is CancellationError {
-                return nil
-            } catch {
-                failures.append(error.localizedDescription)
-            }
-        }
-
-        if let bestRelease {
-            release = bestRelease
-            updateStatus(for: bestRelease, currentVersion: currentVersion, reportsStatus: reportsStatus)
-            return bestRelease
+        let outcome = await AboutUpdateCheckRunner(
+            endpoints: endpoints,
+            requestTimeout: requestTimeout,
+            graceInterval: graceInterval,
+            fetchRelease: fetchRelease,
+            sleeper: sleeper
+        ).run()
+        guard !outcome.wasCancelled, !Task.isCancelled else { return nil }
+        if let selected = outcome.release {
+            release = selected
+            updateStatus(for: selected, currentVersion: currentVersion, reportsStatus: reportsStatus)
+            return selected
         }
         if reportsStatus, !Task.isCancelled {
-            statusMessage = "检查更新失败：\(failures.last ?? "暂时无法连接更新服务")"
+            statusMessage = "检查更新失败：\(outcome.failures.first ?? "暂时无法连接更新服务")"
         }
         return nil
     }
@@ -555,6 +736,7 @@ private enum AboutUpdateError: LocalizedError {
     case invalidResponse
     case httpStatus(Int)
     case invalidVersion
+    case timedOut
     case downloadFailed
     case invalidIPA
 
@@ -563,6 +745,7 @@ private enum AboutUpdateError: LocalizedError {
         case .invalidResponse: "更新服务返回了无效响应"
         case .httpStatus(let status): "更新服务请求失败 (HTTP \(status))"
         case .invalidVersion: "更新服务返回的版本号无效"
+        case .timedOut: "更新服务请求超时"
         case .downloadFailed: "下载服务器返回了无效响应"
         case .invalidIPA: "下载文件不是有效的 IPA 安装包"
         }
