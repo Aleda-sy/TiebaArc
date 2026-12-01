@@ -85,6 +85,60 @@ final class P65UpdateConcurrencyTests: XCTestCase {
     }
 
     @MainActor
+    func testAuthoritativeAPIWaitsForManifestBuildNumber() async {
+        let recorder = P65FetchRecorder()
+        let model = makeModel(recorder: recorder, graceInterval: .milliseconds(500), requestTimeout: 1) { host in
+            switch host {
+            case "ghfast.top":
+                try await Task.sleep(for: .milliseconds(150))
+                return Self.release("1.1.4", summary: "Hotfix", size: 10, buildNumber: 10)
+            case "api.github.com":
+                try await Task.sleep(for: .milliseconds(50))
+                return Self.release("1.1.4", summary: nil, size: nil, buildNumber: nil)
+            default:
+                throw URLError(.cannotConnectToHost)
+            }
+        }
+
+        let release = await model.check(
+            currentVersion: "1.1.4",
+            currentBuild: 9,
+            prioritizeGitHubAPI: false
+        )
+
+        XCTAssertEqual(release?.buildNumber, 10)
+        XCTAssertEqual(release?.summary, "Hotfix")
+    }
+
+    @MainActor
+    func testAuthoritativeSameVersionWithoutBuildWaitsForHighestManifestBuild() async {
+        let recorder = P65FetchRecorder()
+        let model = makeModel(recorder: recorder, graceInterval: .milliseconds(500), requestTimeout: 1) { host in
+            switch host {
+            case "fastly.jsdelivr.net":
+                try await Task.sleep(for: .milliseconds(30))
+                return Self.release("1.1.5", summary: "build 10", size: 10, buildNumber: 10)
+            case "api.github.com":
+                try await Task.sleep(for: .milliseconds(100))
+                return Self.release("1.1.5", summary: nil, size: 12_345, buildNumber: nil)
+            case "cdn.jsdelivr.net":
+                try await Task.sleep(for: .milliseconds(250))
+                return Self.release("1.1.5", summary: "build 11", size: 11, buildNumber: 11)
+            default:
+                throw URLError(.cannotConnectToHost)
+            }
+        }
+
+        let release = await model.check(
+            currentVersion: "1.1.5",
+            currentBuild: 9,
+            prioritizeGitHubAPI: false
+        )
+
+        XCTAssertEqual(release?.buildNumber, 11)
+    }
+
+    @MainActor
     func testAuthoritativeAPIReturnsHighestAlreadyReceivedAndCancelsSlowSources() async {
         let recorder = P65FetchRecorder()
         let model = makeModel(recorder: recorder, graceInterval: .milliseconds(500), requestTimeout: 1) { host in
@@ -188,9 +242,15 @@ final class P65UpdateConcurrencyTests: XCTestCase {
         )
     }
 
-    private nonisolated static func release(_ version: String, summary: String?, size: Int64?) -> AboutRelease {
+    private nonisolated static func release(
+        _ version: String,
+        summary: String?,
+        size: Int64?,
+        buildNumber: Int? = nil
+    ) -> AboutRelease {
         AboutRelease(
             tagName: version,
+            buildNumber: buildNumber,
             summary: summary,
             body: "完整更新日志",
             pageURL: URL(string: "https://example.com/\(version)")!,

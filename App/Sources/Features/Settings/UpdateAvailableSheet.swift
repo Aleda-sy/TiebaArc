@@ -3,6 +3,7 @@ import SwiftUI
 struct UpdateAvailableSheet: View {
     let release: AboutRelease
     let currentVersion: String
+    let currentBuild: Int
     let onOpenAbout: () -> Void
     let onIgnore: () -> Void
     let onLater: () -> Void
@@ -30,7 +31,7 @@ struct UpdateAvailableSheet: View {
         .presentationDragIndicator(.visible)
         .sheet(isPresented: $isShowingFullReleaseNotes) {
             if let notes = release.fullReleaseNotes {
-                ReleaseNotesReaderSheet(version: release.version.rawValue, markdown: notes)
+                ReleaseNotesReaderSheet(version: release.displayVersion, markdown: notes)
             }
         }
     }
@@ -48,11 +49,11 @@ struct UpdateAvailableSheet: View {
                     .font(.headline)
                 FloatingControlGroup(spacing: 7) {
                     HStack(spacing: 7) {
-                        versionCapsule(AboutVersion(currentVersion).rawValue)
+                        versionCapsule(currentVersionLabel)
                         Image(systemName: "arrow.right")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
-                        versionCapsule(release.version.rawValue)
+                        versionCapsule(release.displayVersion)
                     }
                 }
             }
@@ -126,6 +127,11 @@ struct UpdateAvailableSheet: View {
             .padding(.horizontal, 9)
             .padding(.vertical, 5)
             .glassSurface(in: Capsule())
+    }
+
+    private var currentVersionLabel: String {
+        let version = AboutVersion(currentVersion).rawValue
+        return currentBuild > 0 ? "\(version) (\(currentBuild))" : version
     }
 
     private func updateMeasuredHeight(_ height: CGFloat) {

@@ -154,8 +154,9 @@ struct RootView: View {
             UpdateAvailableSheet(
                 release: release,
                 currentVersion: AboutVersion.installed,
+                currentBuild: AboutInstalledBuild.current,
                 onOpenAbout: { open(.settingsPage(.about)); availableUpdate = nil },
-                onIgnore: { ignoredUpdateVersion = release.version.rawValue; availableUpdate = nil },
+                onIgnore: { ignoredUpdateVersion = release.ignoredToken; availableUpdate = nil },
                 onLater: { availableUpdate = nil }
             )
         }
@@ -197,11 +198,20 @@ struct RootView: View {
                 isChecking: appState.aboutUpdater.isChecking
               ) else { return }
         let currentVersion = AboutVersion.installed
-        let release = await appState.aboutUpdater.check(currentVersion: currentVersion, reportsStatus: false)
+        let currentBuild = AboutInstalledBuild.current
+        let release = await appState.aboutUpdater.check(
+            currentVersion: currentVersion,
+            currentBuild: currentBuild,
+            reportsStatus: false
+        )
         guard !Task.isCancelled else { return }
         guard let release else { return }
         updateCheckState.record(success: true)
-        if release.shouldPrompt(currentVersion: currentVersion, ignoredVersion: ignoredUpdateVersion) {
+        if release.shouldPrompt(
+            currentVersion: currentVersion,
+            currentBuild: currentBuild,
+            ignoredVersion: ignoredUpdateVersion
+        ) {
             availableUpdate = release
         }
     }

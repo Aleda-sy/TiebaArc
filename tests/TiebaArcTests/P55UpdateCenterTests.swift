@@ -104,6 +104,190 @@ final class P55UpdateCenterTests: XCTestCase {
         XCTAssertTrue(AboutUpdatePresentation.shouldShowStatusMessage(
             "发现新版本 1.1.4", release: nil
         ))
+
+        let buildRelease = AboutRelease(
+            tagName: "1.1.4",
+            buildNumber: 10,
+            pageURL: URL(string: "https://example.com/1.1.4")!,
+            assets: []
+        )
+        XCTAssertFalse(AboutUpdatePresentation.shouldShowStatusMessage(
+            "发现新版本 1.1.4 (10)", release: buildRelease
+        ))
+    }
+
+    func testUpdatePromptUsesInternalBuildWhenMarketingVersionsMatch() {
+        let release = AboutRelease(
+            tagName: "1.1.4",
+            buildNumber: 10,
+            pageURL: URL(string: "https://example.com/1.1.4")!,
+            assets: []
+        )
+
+        XCTAssertTrue(release.shouldPrompt(
+            currentVersion: "1.1.4", currentBuild: 9, ignoredVersion: ""
+        ))
+        XCTAssertFalse(release.shouldPrompt(
+            currentVersion: "1.1.4", currentBuild: 10, ignoredVersion: ""
+        ))
+        XCTAssertTrue(release.shouldPrompt(
+            currentVersion: "1.1.4", currentBuild: 9, ignoredVersion: "1.1.4#9"
+        ))
+        XCTAssertFalse(release.shouldPrompt(
+            currentVersion: "1.1.4", currentBuild: 9, ignoredVersion: "1.1.4#10"
+        ))
+        XCTAssertFalse(release.shouldPrompt(
+            currentVersion: "1.1.4", currentBuild: 9, ignoredVersion: "1.1.4#11"
+        ))
+        XCTAssertFalse(release.shouldPrompt(
+            currentVersion: "1.1.4", currentBuild: 9, ignoredVersion: "1.1.4"
+        ))
+    }
+
+    func testNewMarketingVersionPromptsEveryOlderInstall() {
+        let release = AboutRelease(
+            tagName: "1.1.5",
+            buildNumber: 11,
+            pageURL: URL(string: "https://example.com/1.1.5")!,
+            assets: []
+        )
+
+        XCTAssertTrue(release.shouldPrompt(
+            currentVersion: "1.1.4", currentBuild: 10, ignoredVersion: ""
+        ))
+        XCTAssertTrue(release.shouldPrompt(
+            currentVersion: "1.1.4", currentBuild: 10, ignoredVersion: "1.1.4"
+        ))
+        XCTAssertTrue(release.shouldPrompt(
+            currentVersion: "1.1.4", currentBuild: 10, ignoredVersion: "1.1.4#10"
+        ))
+    }
+
+    func testReleaseMetadataDecodesInternalBuildNumber() throws {
+        let json = #"""
+        {
+          "tag_name":"1.1.4",
+          "build_number":10,
+          "body":"Release notes",
+          "html_url":"https://github.com/Tesget512/TiebaArc/releases/tag/1.1.4",
+          "assets":[]
+        }
+        """#
+
+        let release = try JSONDecoder().decode(AboutRelease.self, from: Data(json.utf8))
+        XCTAssertEqual(release.buildNumber, 10)
+    }
+
+    func testInstalledBuildParsesBundleVersionPrefix() {
+        XCTAssertEqual(AboutInstalledBuild.parsed("10"), 10)
+        XCTAssertEqual(AboutInstalledBuild.parsed(" 11.0 "), 11)
+        XCTAssertEqual(AboutInstalledBuild.parsed(nil), 0)
+        XCTAssertEqual(AboutInstalledBuild.parsed("build-12"), 0)
+    }
+
+    func testMissingReleaseBuildIsUnknownInsteadOfOlder() {
+        let release = AboutRelease(
+            tagName: "1.1.5",
+            pageURL: URL(string: "https://example.com/1.1.5")!,
+            assets: []
+        )
+
+        XCTAssertNil(release.comparison(currentVersion: "1.1.5", currentBuild: 10))
+        XCTAssertFalse(release.shouldPrompt(
+            currentVersion: "1.1.5",
+            currentBuild: 10,
+            ignoredVersion: ""
+        ))
+    }
+
+    func testMissingBuildIgnoreTokenStillAllowsKnownHotfix() {
+        let unknownBuild = AboutRelease(
+            tagName: "1.1.4",
+            pageURL: URL(string: "https://example.com/1.1.4")!,
+            assets: []
+        )
+        let hotfix = AboutRelease(
+            tagName: "1.1.4",
+            buildNumber: 10,
+            pageURL: URL(string: "https://example.com/1.1.4")!,
+            assets: []
+        )
+
+        XCTAssertEqual(unknownBuild.ignoredToken, "1.1.4#0")
+        XCTAssertTrue(hotfix.shouldPrompt(
+            currentVersion: "1.1.4",
+            currentBuild: 0,
+            ignoredVersion: unknownBuild.ignoredToken
+        ))
+    }
+
+    func testReleaseIdentityIncludesInternalBuild() {
+        let first = AboutRelease(
+            tagName: "1.1.4",
+            buildNumber: 10,
+            pageURL: URL(string: "https://example.com/1.1.4")!,
+            assets: []
+        )
+        let second = AboutRelease(
+            tagName: "1.1.4",
+            buildNumber: 11,
+            pageURL: URL(string: "https://example.com/1.1.4")!,
+            assets: []
+        )
+
+        XCTAssertNotEqual(first.id, second.id)
+    }
+
+    func testSameVersionMergePrefersHigherBuildMetadata() {
+        let older = AboutRelease(
+            tagName: "1.1.4",
+            buildNumber: 10,
+            summary: "旧构建摘要",
+            body: "旧构建日志",
+            pageURL: URL(string: "https://example.com/1.1.4")!,
+            assets: [
+                .init(
+                    name: "TiebaArc-1.1.4-adhoc.ipa",
+                    downloadURL: URL(string: "https://example.com/old.ipa")!,
+                    size: 10
+                )
+            ]
+        )
+        let newer = AboutRelease(
+            tagName: "1.1.4",
+            buildNumber: 11,
+            summary: "新构建摘要",
+            body: "新构建日志",
+            pageURL: URL(string: "https://example.com/1.1.4")!,
+            assets: [
+                .init(
+                    name: "TiebaArc-1.1.4-adhoc.ipa",
+                    downloadURL: URL(string: "https://example.com/new.ipa")!,
+                    size: 11
+                )
+            ]
+        )
+
+        let merged = older.merged(with: newer)
+
+        XCTAssertEqual(merged.buildNumber, 11)
+        XCTAssertEqual(merged.summary, "新构建摘要")
+        XCTAssertEqual(merged.body, "新构建日志")
+        XCTAssertEqual(merged.ipaAsset?.size, 11)
+
+        let sparseNewer = AboutRelease(
+            tagName: "1.1.4",
+            buildNumber: 11,
+            pageURL: URL(string: "https://example.com/1.1.4")!,
+            assets: [
+                .init(
+                    name: "TiebaArc-1.1.4-adhoc.ipa",
+                    downloadURL: URL(string: "https://example.com/new.ipa")!,
+                    size: nil
+                )
+            ]
+        )
+        XCTAssertNil(older.merged(with: sparseNewer).ipaAsset?.size)
     }
 
     func testUpdateSheetSummarySkipsMarkdownHeadingsAndKeepsOnlyShortHighlights() {

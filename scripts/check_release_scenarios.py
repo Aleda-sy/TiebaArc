@@ -11,7 +11,7 @@ from pathlib import Path
 MARKERS = re.compile(
     rb"-p(?:34Scenario|39SignScenario|41Scenario|41Onboarding|49Clipboard|49AutoSign|50Settings|59ForcePromotion)|"
     rb"P(?:34Populated|34|35|41)Scenario|DebugOfflineScenario|"
-    rb"demo\.tieba\.invalid|offline-p41\.tieba\.invalid|TIEBA_DEBUG_INSTALLED_VERSION|"
+    rb"demo\.tieba\.invalid|offline-p41\.tieba\.invalid|TIEBA_DEBUG_INSTALLED_(?:VERSION|BUILD)|"
     rb"TiebaArc-P41-OFFLINE-ONLY|p39-fixture-|p41-offline-|P38Video",
     re.IGNORECASE,
 )

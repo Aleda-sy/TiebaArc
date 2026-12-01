@@ -42,6 +42,24 @@ struct AboutVersion: Equatable {
     }
 }
 
+enum AboutInstalledBuild {
+    static var current: Int {
+        #if DEBUG
+        if let override = ProcessInfo.processInfo.environment["TIEBA_DEBUG_INSTALLED_BUILD"] {
+            return parsed(override)
+        }
+        #endif
+        return parsed(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String)
+    }
+
+    static func parsed(_ rawValue: String?) -> Int {
+        guard let rawValue else { return 0 }
+        let digits = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            .prefix { (48...57).contains($0.asciiValue ?? 0) }
+        return Int(digits) ?? 0
+    }
+}
+
 struct AboutRelease: Decodable, Identifiable, Sendable {
     struct Asset: Decodable, Sendable {
         let name: String
@@ -56,6 +74,7 @@ struct AboutRelease: Decodable, Identifiable, Sendable {
     }
 
     let tagName: String
+    let buildNumber: Int?
     let summary: String?
     let body: String?
     let pageURL: URL
@@ -63,14 +82,23 @@ struct AboutRelease: Decodable, Identifiable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case tagName = "tag_name"
+        case buildNumber = "build_number"
         case summary
         case body
         case pageURL = "html_url"
         case assets
     }
 
-    init(tagName: String, summary: String? = nil, body: String? = nil, pageURL: URL, assets: [Asset]) {
+    init(
+        tagName: String,
+        buildNumber: Int? = nil,
+        summary: String? = nil,
+        body: String? = nil,
+        pageURL: URL,
+        assets: [Asset]
+    ) {
         self.tagName = tagName
+        self.buildNumber = buildNumber
         self.summary = summary
         self.body = body
         self.pageURL = pageURL
@@ -78,7 +106,13 @@ struct AboutRelease: Decodable, Identifiable, Sendable {
     }
 
     var version: AboutVersion { AboutVersion(tagName) }
-    var id: String { tagName }
+    var displayVersion: String {
+        buildNumber.map { "\(version.rawValue) (\($0))" } ?? version.rawValue
+    }
+    var ignoredToken: String {
+        "\(version.rawValue)#\(buildNumber ?? 0)"
+    }
+    var id: String { ignoredToken }
     var displaySummary: String {
         if let summary = summary?.trimmingCharacters(in: .whitespacesAndNewlines), !summary.isEmpty {
             return summary
@@ -91,12 +125,33 @@ struct AboutRelease: Decodable, Identifiable, Sendable {
         return body
     }
 
-    func shouldPrompt(currentVersion: String, ignoredVersion: String) -> Bool {
+    func comparison(currentVersion: String, currentBuild: Int) -> ComparisonResult? {
         let current = AboutVersion(currentVersion)
-        guard version.isNumeric, current.isNumeric,
-              version.compare(to: current) == .orderedDescending else { return false }
-        let ignored = AboutVersion(ignoredVersion)
-        return !ignored.isNumeric || version.compare(to: ignored) != .orderedSame
+        let versionComparison = version.compare(to: current)
+        guard versionComparison == .orderedSame else { return versionComparison }
+        guard let releaseBuild = buildNumber else { return nil }
+        let installedBuild = max(currentBuild, 0)
+        if releaseBuild > installedBuild { return .orderedDescending }
+        if releaseBuild < installedBuild { return .orderedAscending }
+        return .orderedSame
+    }
+
+    func shouldPrompt(
+        currentVersion: String,
+        currentBuild: Int = 0,
+        ignoredVersion: String
+    ) -> Bool {
+        guard version.isNumeric,
+              AboutVersion(currentVersion).isNumeric,
+              comparison(currentVersion: currentVersion, currentBuild: currentBuild) == .orderedDescending
+        else { return false }
+
+        let ignoredParts = ignoredVersion.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
+        let ignored = AboutVersion(String(ignoredParts.first ?? ""))
+        guard ignored.isNumeric, ignored.compare(to: version) == .orderedSame else { return true }
+        guard ignoredParts.count == 2, let ignoredBuild = Int(ignoredParts[1]) else { return false }
+        guard let buildNumber else { return false }
+        return buildNumber > ignoredBuild
     }
 
     var ipaAsset: Asset? {
@@ -114,12 +169,22 @@ struct AboutRelease: Decodable, Identifiable, Sendable {
         case .orderedAscending:
             return other
         case .orderedSame:
+            let firstBuild = buildNumber ?? 0
+            let secondBuild = other.buildNumber ?? 0
+            let preferred = firstBuild >= secondBuild ? self : other
+            let fallback = firstBuild >= secondBuild ? other : self
+            let hasConflictingBuilds = buildNumber != nil &&
+                other.buildNumber != nil &&
+                buildNumber != other.buildNumber
             return AboutRelease(
-                tagName: tagName,
-                summary: Self.nonempty(summary) ?? Self.nonempty(other.summary),
-                body: Self.nonempty(body) ?? Self.nonempty(other.body),
-                pageURL: pageURL,
-                assets: Self.mergeAssets(assets, other.assets)
+                tagName: preferred.tagName,
+                buildNumber: [buildNumber, other.buildNumber].compactMap { $0 }.max(),
+                summary: Self.nonempty(preferred.summary) ?? Self.nonempty(fallback.summary),
+                body: Self.nonempty(preferred.body) ?? Self.nonempty(fallback.body),
+                pageURL: preferred.pageURL,
+                assets: hasConflictingBuilds
+                    ? preferred.assets
+                    : Self.mergeAssets(preferred.assets, fallback.assets)
             )
         }
     }
@@ -261,9 +326,11 @@ struct AutomaticUpdateCheckState: Equatable {
 enum AboutUpdatePresentation {
     static func shouldShowStatusMessage(_ message: String?, release: AboutRelease?) -> Bool {
         guard let message, !message.isEmpty else { return false }
-        guard let version = release?.version.rawValue, !version.isEmpty else { return true }
-        let banner = "发现新版本 \(version)"
-        return message != banner && !message.hasPrefix(banner + "，")
+        guard let release else { return true }
+        return [release.version.rawValue, release.displayVersion].allSatisfy { version in
+            let banner = "发现新版本 \(version)"
+            return message != banner && !message.hasPrefix(banner + "，")
+        }
     }
 }
 
@@ -312,6 +379,7 @@ private struct AboutUpdateCheckResult: Sendable {
 
 private struct AboutUpdateCheckRunner: Sendable {
     let endpoints: [URL]
+    let currentVersion: String
     let requestTimeout: TimeInterval
     let graceInterval: Duration
     let fetchRelease: @Sendable (URL, TimeInterval) async throws -> AboutRelease
@@ -363,8 +431,14 @@ private struct AboutUpdateCheckRunner: Sendable {
                 switch event {
                 case .success(let release, let isAuthoritative):
                     remainingSources -= 1
-                    bestRelease = bestRelease?.merged(with: release) ?? release
-                    if isAuthoritative {
+                    let selected = bestRelease?.merged(with: release) ?? release
+                    bestRelease = selected
+                    let apiMatchesInstalledVersion = release.version.compare(
+                        to: AboutVersion(currentVersion)
+                    ) == .orderedSame
+                    let authoritativeEndsCollection = !apiMatchesInstalledVersion ||
+                        release.buildNumber != nil
+                    if isAuthoritative, authoritativeEndsCollection {
                         stopCollecting = true
                         group.cancelAll()
                     } else if !stopCollecting, !graceScheduled {
@@ -494,7 +568,7 @@ final class AboutUpdateModel {
     }
 
     @discardableResult
-    func check(currentVersion: String, reportsStatus: Bool = true,
+    func check(currentVersion: String, currentBuild: Int = 0, reportsStatus: Bool = true,
                prioritizeGitHubAPI: Bool? = nil) async -> AboutRelease? {
         guard !isChecking else { return nil }
         isChecking = true
@@ -505,6 +579,7 @@ final class AboutUpdateModel {
         )
         let outcome = await AboutUpdateCheckRunner(
             endpoints: endpoints,
+            currentVersion: currentVersion,
             requestTimeout: requestTimeout,
             graceInterval: graceInterval,
             fetchRelease: fetchRelease,
@@ -513,7 +588,12 @@ final class AboutUpdateModel {
         guard !outcome.wasCancelled, !Task.isCancelled else { return nil }
         if let selected = outcome.release {
             release = selected
-            updateStatus(for: selected, currentVersion: currentVersion, reportsStatus: reportsStatus)
+            updateStatus(
+                for: selected,
+                currentVersion: currentVersion,
+                currentBuild: currentBuild,
+                reportsStatus: reportsStatus
+            )
             return selected
         }
         if reportsStatus, !Task.isCancelled {
@@ -596,16 +676,23 @@ final class AboutUpdateModel {
         shouldOfferDirectLinks = false
     }
 
-    private func updateStatus(for release: AboutRelease, currentVersion: String, reportsStatus: Bool) {
+    private func updateStatus(
+        for release: AboutRelease,
+        currentVersion: String,
+        currentBuild: Int,
+        reportsStatus: Bool
+    ) {
         guard reportsStatus else { return }
         let message: String
-        switch AboutVersion(currentVersion).compare(to: release.version) {
-        case .orderedAscending:
-            message = "发现新版本 \(release.version.rawValue)"
-        case .orderedDescending:
-            message = "当前版本高于最新公开版本 (\(release.version.rawValue))"
-        case .orderedSame:
+        switch release.comparison(currentVersion: currentVersion, currentBuild: currentBuild) {
+        case .orderedDescending?:
+            message = "发现新版本 \(release.displayVersion)"
+        case .orderedAscending?:
+            message = "当前版本高于最新公开版本 (\(release.displayVersion))"
+        case .orderedSame?:
             message = "当前已是最新版本 (\(currentVersion))"
+        case nil:
+            message = "已获取公开版本 \(release.displayVersion)，当前内部构建号未知"
         }
         statusMessage = release.ipaURL == nil ? message + "，该版本暂无 IPA 附件" : message
     }

@@ -780,13 +780,22 @@ struct AboutView: View {
 
             Section("版本与更新") {
                 if let release = updater.release,
-                   release.shouldPrompt(currentVersion: AboutVersion.installed, ignoredVersion: "") {
-                    Text("发现新版本 \(release.version.rawValue)")
+                   release.shouldPrompt(
+                       currentVersion: AboutVersion.installed,
+                       currentBuild: AboutInstalledBuild.current,
+                       ignoredVersion: ""
+                   ) {
+                    Text("发现新版本 \(release.displayVersion)")
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(.secondary)
                 }
                 Button {
-                    Task { await updater.check(currentVersion: AboutVersion.installed) }
+                    Task {
+                        await updater.check(
+                            currentVersion: AboutVersion.installed,
+                            currentBuild: AboutInstalledBuild.current
+                        )
+                    }
                 } label: {
                     if updater.isChecking {
                         Label("正在检查更新…", systemImage: "arrow.clockwise")
@@ -916,8 +925,9 @@ struct AboutView: View {
     }
 
     private var versionText: String {
-        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
-        return "v\(AboutVersion.installed) (\(build))"
+        let build = AboutInstalledBuild.current
+        let suffix = build > 0 ? " (\(build))" : ""
+        return "v\(AboutVersion.installed)\(suffix)"
     }
 
     private var downloadProgressText: String {
