@@ -1172,3 +1172,4 @@
 - 1.1.4 热修构建号升至 `9`；CHANGELOG、`latest-release.json` 与独立 Release Note 已并入本次更新检查修复，正式 IPA 上传前元数据大小保持 `null`。
 - Release 构建退出码 0、0 告警，包内为 `1.1.4 (9)` 且 adhoc/strict、高刷 Key、后台配置与 DEBUG 场景隔离校验通过。
 - 产物 `TiebaArc-1.1.4-adhoc.ipa` 为 9,538,492 bytes，SHA-256 `bc7a6f713c51a2150686f658b3df53285d1c578eece468fd2fe8cc8236d1bd11`；离线 XCTest **354/354** 通过、0 失败、0 跳过。
+- `1.1.4` 热修标签与 main 已推送，Release Build `46569882137` 成功；CI 正式附件为 9,531,766 bytes，已替换 GitHub Release 同名旧 IPA 并回填 `latest-release.json`。
