@@ -1184,3 +1184,4 @@
 - 1.1.4 热修构建号升至 `10`；CHANGELOG、`latest-release.json` 与独立 Release Note 已补充并发多源择优和约 6 秒超时说明，正式替换前保留当前附件大小。
 - Release 构建退出码 0、0 告警，包内为 `1.1.4 (10)` 且 adhoc/strict、高刷 Key、后台配置与 DEBUG 场景隔离校验通过。
 - 本机离线 XCTest **359/359** 通过、0 失败、0 跳过；本地产物 9,555,894 bytes，SHA-256 `e44543221f1c14556940ed96ab88d52331f828389ada284f7726ee8c96062fe8`。
+- `1.1.4` 热修标签再次移至最终源码 `407436a`，Release Build `46576391259` 成功；CI 正式附件为 9,546,497 bytes，SHA-256 `b85e78f1d573eb80500ae342aa154cd5c63effa7f6d8bc78789b04dbffc306df`，已安全替换 GitHub Release IPA 并回填元数据。
