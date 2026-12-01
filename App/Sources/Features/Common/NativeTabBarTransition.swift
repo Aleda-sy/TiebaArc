@@ -88,16 +88,24 @@ final class NativeTabBarTransitionCoordinator {
             }
             return
         }
-        transition.animate(alongsideTransition: { _ in
-            container.setTabBarHidden(hidden, animated: true)
-        }) { [weak self, weak navigation] context in
+        container.setTabBarHidden(hidden, animated: !UIAccessibility.isReduceMotionEnabled)
+        transition.animate(alongsideTransition: nil) { [weak self, weak navigation] _ in
             guard let self, self.generation == ticket, let navigation else { return }
             self.settle(in: navigation)
         }
-        // UIKit reverses alongside-transition animations when an interactive pop is
-        // cancelled. Do not start a second visibility animation from
-        // notifyWhenInteractionChanges: it competes with that reversal and can make
-        // the glass bar flash while the navigation controller settles its traits.
+        transition.notifyWhenInteractionChanges { [weak self, weak navigation] context in
+            guard let self, self.generation == ticket, let navigation else { return }
+            self.handleInteractionChange(isCancelled: context.isCancelled, in: navigation)
+        }
+    }
+
+    func handleInteractionChange(isCancelled: Bool, in navigation: UINavigationController) {
+        guard isCancelled, #available(iOS 18, *),
+              let container = navigation.tabBarController,
+              container.selectedViewController === navigation,
+              !keepsPersistentBar(in: navigation, container: container),
+              !container.isTabBarHidden else { return }
+        container.setTabBarHidden(true, animated: !UIAccessibility.isReduceMotionEnabled)
     }
 
     private func completeDeferredReveal(in navigation: UINavigationController, ticket: Int) {

@@ -41,6 +41,18 @@ enum HighRefreshRatePolicy {
     }
 }
 
+@available(iOS 18.0, *)
+@MainActor
+enum HighRefreshRateUpdateLinkFactory {
+    /// UIKit rejects continuous updates unless the link owns at least one phase action.
+    static func make(windowScene: UIWindowScene) -> UIUpdateLink {
+        let link = UIUpdateLink(windowScene: windowScene) { _, _ in }
+        link.requiresContinuousUpdates = true
+        link.preferredFrameRateRange = HighRefreshRatePolicy.frameRateRange
+        return link
+    }
+}
+
 @MainActor
 final class HighRefreshRateController {
     /// Requests scene-wide continuous 120Hz updates. iOS retains final authority
@@ -74,9 +86,7 @@ final class HighRefreshRateController {
         if #available(iOS 18.0, *) {
             guard updateLinkStorage == nil else { return }
             guard let scene = PromotionCapability.currentWindowScene else { return }
-            let link = UIUpdateLink(windowScene: scene)
-            link.requiresContinuousUpdates = true
-            link.preferredFrameRateRange = HighRefreshRatePolicy.frameRateRange
+            let link = HighRefreshRateUpdateLinkFactory.make(windowScene: scene)
             link.isEnabled = true
             updateLinkStorage = link
         } else {

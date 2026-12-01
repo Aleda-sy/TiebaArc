@@ -36,6 +36,70 @@ final class P39NavigationTests: XCTestCase {
     }
 
     @MainActor
+    func testCancelledInteractivePopRestoresHiddenTabBar() {
+        guard #available(iOS 18, *) else { return }
+        let root = UIViewController()
+        let detail = UIViewController()
+        let navigation = TiebaNavigationController(rootViewController: root)
+        let container = UITabBarController()
+        container.viewControllers = [navigation]
+        container.loadViewIfNeeded()
+        navigation.loadViewIfNeeded()
+        navigation.pushViewController(detail, animated: false)
+        container.setTabBarHidden(false, animated: false)
+
+        NativeTabBarTransitionCoordinator().handleInteractionChange(
+            isCancelled: true,
+            in: navigation
+        )
+
+        XCTAssertTrue(container.isTabBarHidden)
+    }
+
+    @MainActor
+    func testCompletedInteractivePopKeepsTabBarVisible() {
+        guard #available(iOS 18, *) else { return }
+        let root = UIViewController()
+        let detail = UIViewController()
+        let navigation = TiebaNavigationController(rootViewController: root)
+        let container = UITabBarController()
+        container.viewControllers = [navigation]
+        container.loadViewIfNeeded()
+        navigation.loadViewIfNeeded()
+        navigation.pushViewController(detail, animated: false)
+        container.setTabBarHidden(false, animated: false)
+
+        NativeTabBarTransitionCoordinator().handleInteractionChange(
+            isCancelled: false,
+            in: navigation
+        )
+
+        XCTAssertFalse(container.isTabBarHidden)
+    }
+
+    @MainActor
+    func testCancelledInteractivePopKeepsRegularWidthTabBarVisible() {
+        guard #available(iOS 18, *) else { return }
+        let root = UIViewController()
+        let detail = UIViewController()
+        let navigation = TiebaNavigationController(rootViewController: root)
+        let container = UITabBarController()
+        container.viewControllers = [navigation]
+        container.loadViewIfNeeded()
+        navigation.loadViewIfNeeded()
+        navigation.traitOverrides.horizontalSizeClass = .regular
+        navigation.pushViewController(detail, animated: false)
+        container.setTabBarHidden(false, animated: false)
+
+        NativeTabBarTransitionCoordinator().handleInteractionChange(
+            isCancelled: true,
+            in: navigation
+        )
+
+        XCTAssertFalse(container.isTabBarHidden)
+    }
+
+    @MainActor
     func testRegularNavigationUsesLeadingTitleAndPreservesNativePopGesture() {
         let root = TiebaHostingController(rootView: AnyView(Text("root")))
         let navigation = TiebaNavigationController(rootViewController: root)
