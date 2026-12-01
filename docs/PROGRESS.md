@@ -1142,3 +1142,23 @@
 - Release `1.1.3` 构建退出码 0、warning/error 均为 0；产物 `TiebaArc-1.1.3-adhoc.ipa` 为 9,538,795 bytes，SHA-256 `6dbeaead7f71ddf929aae2da98c5d6734d5af1eadaea2bed6b7e2c2c51a13d9d`。
 - 本机离线 XCTest **348/348** 通过、0 失败、0 跳过；版本/签名/高刷 Key/后台配置/DEBUG 隔离校验通过，P61 本地提交不创建 GitHub Release。
 - GitHub Release `1.1.3` 已发布且 Release Build 成功，正式附件 `TiebaArc-1.1.3-adhoc.ipa` 状态为 `uploaded`、实际大小为 9,528,293 bytes；发布元数据切换到 1.1.3 并回填实际大小。
+
+## P62 — 修复强制120Hz开启闪退（2026-12-01）
+- 两份本机崩溃报告均指向 `HighRefreshRate.swift` 的 `UIUpdateLink.requiresContinuousUpdates` setter，异常为 `EXC_BAD_INSTRUCTION`；UIKit 断言明确为“没有关联 phase action 的 UIUpdateLink 不能请求连续更新”。
+- 新增 `HighRefreshRateUpdateLinkFactory`，改用带 action handler 的 `UIUpdateLink(windowScene:actionHandler:)` 创建 Link，再设置连续更新与 120Hz 帧率范围；控制器只负责启用和停用该 Link。
+- TDD 先新增真实 UIKit 边界测试并确认因工厂缺失而编译失败，再实现最小修复；测试要求当前窗口场景必须存在，并实际覆盖 `isEnabled=true → false`。
+- iPhone 17 Pro / iOS 26.5 模拟器持久化开启高刷偏好后冷启动当前 Debug 构建，真实经过 `RootView.onAppear → HighRefreshRateController` 路径，进程持续存活且未生成新崩溃报告。
+- 清理 Release DerivedData 后重新生成工程并执行 `./scripts/build_ipa.sh`：退出码 0、0 告警，`TiebaArc-1.1.3-adhoc.ipa` 的 adhoc/strict、版本、高刷 Key、后台配置与 DEBUG 隔离校验通过。
+- 本机离线 XCTest 在 iPhone 17 Pro / iOS 26.5 执行 **349/349** 通过、0 失败、0 跳过。
+- 当前修复覆盖崩溃链路；真实 ProMotion 真机上的持续 120Hz、前后台切换及系统热降帧仍需实体设备复验。
+
+## P63 — 修复中断返回底栏闪烁并准备 1.1.4（2026-12-01）
+- 定位交互式返回取消闪跳：普通返回分支把 `setTabBarHidden(false, animated: true)` 放入 `alongsideTransition`，取消时 UIKit 的转场回滚与系统浮层动画竞争；completion 随后只经 `settle` 无动画隐藏。
+- 保持 `shouldDeferReveal` 的亮背景延迟路径不变；普通提前显示改为在转场外调用原生显隐 API，不再让 Tab Bar 动画参与 alongside 的取消倒放。
+- 增加 `notifyWhenInteractionChanges` 取消监听：compact 底部 Tab Bar 在中途松手取消时立即以动画收起并随帖子回弹；完成返回仍保持显示，Reduce Motion 下使用无动画切换。
+- 取消处理额外排除 regular 宽度与竖侧栏，避免 iPad 或持久侧栏在取消手势中被短暂隐藏后再由 `settle` 恢复。
+- TDD 新增取消隐藏、完成保持显示与 regular 取消保持显示 3 项；regular 测试先实际失败，补上持久栏守卫后 3/3 通过。维护者已实机验证取消返回动画正常。
+- 工程版本升级为 `1.1.4 (8)`；README、CHANGELOG、`latest-release.json` 与独立 `RELEASE_NOTE_1.1.4.md` 已收口，Release Note 仅包含 1.1.4 的两项修复。正式 IPA 未上传，元数据附件大小保持 `null`。
+- 清理 Release DerivedData 后执行 `./scripts/build_ipa.sh`：退出码 0、0 告警，`TiebaArc-1.1.4-adhoc.ipa` 的版本、adhoc/strict、高刷 Key、后台配置与 DEBUG 场景隔离校验通过。
+- 产物为 9,538,909 bytes，SHA-256 `cb39c8a163125835b4b4506a625f94318ae06304d440499b7e03d1715d64a136`；本机离线 XCTest **352/352** 通过、0 失败、0 跳过。
+- 当前 iPhone 17 Pro / iOS 26.5 模拟器持久化开启高刷后冷启动 1.1.4，进程持续存活且无新崩溃报告；模拟器不能证明真实物理 120Hz，最终帧率仍需 ProMotion iPhone 实机验证。
