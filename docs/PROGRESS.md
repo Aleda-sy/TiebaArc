@@ -1196,3 +1196,4 @@
 - 清理项目 Release DerivedData 后执行 `./scripts/build_ipa.sh`：退出码 0、0 告警，`TiebaArc-1.1.5-adhoc.ipa` 的版本、adhoc/strict、后台配置与 DEBUG 隔离校验通过。
 - 本地产物为 9,559,623 bytes，SHA-256 `d0ad45ed0e796d3d42f35a09b002e55a9974a5064c70b7cb8befc37547020a72`；本机离线 XCTest **369/369** 通过、0 失败、0 跳过。
 - 更新元数据指南与缓存事故复盘已同步当前并发策略、6 秒硬超时和同版本构建号规则；本轮未重新截图更新 Sheet，UI 构建号格式与提示判定由离线单测覆盖。
+- `1.1.5` Release Build `46582750966` 成功；CI 正式附件为 9,552,773 bytes，SHA-256 `dd652d3b2baf029000561095cd5e096139d0cd99361290f4393607fb21a65f67`，GitHub Release 已创建并回填发布元数据。
