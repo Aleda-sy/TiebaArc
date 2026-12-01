@@ -1,7 +1,7 @@
 {
   "tag_name": "1.1.4",
-  "summary": "修复 ProMotion iPhone 开启强制120Hz闪退，以及中断侧滑返回时底栏闪烁。",
-  "body": "# TiebaArc 1.1.4 Release Note\n\n本次热更新修复两个影响使用的问题。\n\n## 修复\n\n### ProMotion 高刷新率\n\n- 修复在支持 ProMotion 的 iPhone 上开启“强制120Hz刷新率”后可能闪退的问题；开关设置、持久化与前后台启停保持正常。\n\n### 帖子返回交互\n\n- 修复从帖子页侧滑返回首页、滑动未达阈值后松手时，底部 Tab Bar 突然高位停顿、闪烁并硬切消失的问题。\n- 取消返回时，Tab Bar 现在会随帖子页面回弹平滑收起；完成返回时仍按原设计提前显示。\n",
+  "summary": "修复 ProMotion iPhone 开启强制120Hz闪退、中断侧滑返回底栏闪烁，以及更新检查重复提示与冷启动检测。",
+  "body": "# TiebaArc 1.1.4 Release Note\n\n本次热更新修复影响使用与版本更新的问题。\n\n## 修复\n\n### ProMotion 高刷新率\n\n- 修复在支持 ProMotion 的 iPhone 上开启“强制120Hz刷新率”后可能闪退的问题；开关设置、持久化与前后台启停保持正常。\n\n### 帖子返回交互\n\n- 修复从帖子页侧滑返回首页、滑动未达阈值后松手时，底部 Tab Bar 突然高位停顿、闪烁并硬切消失的问题。\n- 取消返回时，Tab Bar 现在会随帖子页面回弹平滑收起；完成返回时仍按原设计提前显示。\n\n### 更新检查\n\n- 修复“关于”页同时显示两条“发现新版本”提示的问题。\n- 自动检查改为每次冷启动执行一次，不再等待 6 小时；遇到旧版 CDN 缓存时会继续获取后续来源中的最新版本。\n",
   "html_url": "https://github.com/Tesget512/TiebaArc/releases/tag/1.1.4",
   "assets": [
     {

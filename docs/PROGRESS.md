@@ -1162,3 +1162,13 @@
 - 清理 Release DerivedData 后执行 `./scripts/build_ipa.sh`：退出码 0、0 告警，`TiebaArc-1.1.4-adhoc.ipa` 的版本、adhoc/strict、高刷 Key、后台配置与 DEBUG 场景隔离校验通过。
 - 产物为 9,538,909 bytes，SHA-256 `cb39c8a163125835b4b4506a625f94318ae06304d440499b7e03d1715d64a136`；本机离线 XCTest **352/352** 通过、0 失败、0 跳过。
 - 当前 iPhone 17 Pro / iOS 26.5 模拟器持久化开启高刷后冷启动 1.1.4，进程持续存活且无新崩溃报告；模拟器不能证明真实物理 120Hz，最终帧率仍需 ProMotion iPhone 实机验证。
+
+## P64 — 1.1.4 更新检查热修（2026-12-01）
+- 定位更新提示“双份”来源：`updater.release` 已渲染“发现新版本”，手动检查成功后 `statusMessage` 又生成相同文本；现在通过展示策略过滤与版本胶囊重复的状态行。
+- 自动检查移除 6 小时前台节流与 `lastAutomaticUpdateCheck` 写入，改为每个新进程成功检查一次；失败不标记，后续回前台仍可重试。
+- 线上核验发现 Fastly 仍缓存 1.1.2，而主 jsDelivr 与 GitHub API 为 1.1.4；检查逻辑现在遇到不高于当前版本的有效响应时继续回退，选择已发现最高版本，不再被旧镜像截断。
+- TDD 新增冷启动单次检查、失败不推进、重复状态过滤和“首个旧版本后继续找新版”4 项；陈旧来源测试先复现 1.1.2 截断失败，再修复通过。
+- 真实线上 Debug 链路模拟 1.1.3 冷启动，自动弹出 1.1.4 Liquid Glass 更新 Sheet；进入“关于”并手动检查后仅显示一条“发现新版本 1.1.4”。截图保存在 `build/P64QA/`。
+- 1.1.4 热修构建号升至 `9`；CHANGELOG、`latest-release.json` 与独立 Release Note 已并入本次更新检查修复，正式 IPA 上传前元数据大小保持 `null`。
+- Release 构建退出码 0、0 告警，包内为 `1.1.4 (9)` 且 adhoc/strict、高刷 Key、后台配置与 DEBUG 场景隔离校验通过。
+- 产物 `TiebaArc-1.1.4-adhoc.ipa` 为 9,538,492 bytes，SHA-256 `bc7a6f713c51a2150686f658b3df53285d1c578eece468fd2fe8cc8236d1bd11`；离线 XCTest **354/354** 通过、0 失败、0 跳过。
