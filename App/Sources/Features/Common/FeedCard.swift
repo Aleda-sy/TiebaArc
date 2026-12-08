@@ -183,51 +183,40 @@ struct FeedCard: View {
     }
 
     private func regularCard(photos: [PicViewItem], videoThumbnail: URL?, summary: String, showsCover: Bool) -> some View {
-        TiebaRouteLink(value: navigationContext.threadRoute(
-            for: thread, forumAvatar: ForumAvatarCache.shared.url(for: thread.forumName)?.absoluteString ?? "")) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 8) {
-                    AvatarView(url: thread.authorAvatarURL, size: 30, allowsRetry: false)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(displayAuthorName)
-                            .font(.subheadline.weight(.medium))
-                            .lineLimit(1)
-                            .foregroundStyle(.primary)
-                        HStack(spacing: 6) {
-                            if !thread.forumName.isEmpty { Text(forumDisplayName(thread.forumName)).lineLimit(1) }
-                            Text(thread.relativeTime).lineLimit(1)
+        // 头部（作者行 + 展开菜单）移出整卡跳转按钮：菜单与按钮嵌套会互相吞掉点击。
+        VStack(alignment: .leading, spacing: 12) {
+            regularHeader
+            TiebaRouteLink(value: navigationContext.threadRoute(
+                for: thread, forumAvatar: ForumAvatarCache.shared.url(for: thread.forumName)?.absoluteString ?? "")) {
+                VStack(alignment: .leading, spacing: 12) {
+                    content(summary: summary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if showsCover {
+                        mediaFrame(ratio: 16.0 / 9, maxHeight: 180) { size in
+                            RemoteImage(url: photos.first.flatMap { URL(string: $0.url) } ?? videoThumbnail,
+                                        allowsRetry: false)
+                                .frame(width: size.width, height: size.height)
+                                .clipped()
+                                .contentShape(Rectangle())
+                                .overlay { mediaDecoration(isVideo: thread.isVideo,
+                                                          photoCount: photos.count) }
                         }
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .clipShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
+                        .contentShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
                     }
-                    Spacer(minLength: 0)
+                    Color.clear.frame(height: 44)
                 }
-                content(summary: summary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if showsCover {
-                    mediaFrame(ratio: 16.0 / 9, maxHeight: 180) { size in
-                        RemoteImage(url: photos.first.flatMap { URL(string: $0.url) } ?? videoThumbnail,
-                                    allowsRetry: false)
-                            .frame(width: size.width, height: size.height)
-                            .clipped()
-                            .contentShape(Rectangle())
-                            .overlay { mediaDecoration(isVideo: thread.isVideo,
-                                                      photoCount: photos.count) }
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
-                    .contentShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
-                }
-                Color.clear.frame(height: 44)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 12)
-            .padding(.bottom, 4)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(.secondarySystemGroupedBackground))
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("feed.thread.\(thread.tid)")
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("feed.thread.\(thread.tid)")
+        .padding(.horizontal, 12)
+        .padding(.top, 12)
+        .padding(.bottom, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemGroupedBackground))
         .overlay(alignment: .bottom) {
             HStack(spacing: 4) {
                 shareButton
@@ -236,14 +225,30 @@ struct FeedCard: View {
                     .allowsHitTesting(false)
                 Spacer(minLength: 0)
                 FeedLikeButton(thread: thread)
-                actionMenu
             }
             .padding(.leading, 8)
-            .padding(.trailing, 4)
+            .padding(.trailing, 8)
             .padding(.bottom, 4)
         }
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    /// 作者名 + 展开菜单。菜单紧贴名字右侧，不再贴卡片右缘：
+    /// 原先 44pt 的贴边按钮与滚动/点赞手势重叠，容易误触。
+    private var authorNameRow: some View {
+        HStack(spacing: 2) {
+            TiebaRouteLink(value: navigationContext.threadRoute(for: thread)) {
+                Text(displayAuthorName)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            actionMenu
+            Spacer(minLength: 0)
+        }
     }
 
     private var header: some View {
@@ -253,14 +258,7 @@ struct FeedCard: View {
             }
             .buttonStyle(.plain)
             VStack(alignment: .leading, spacing: 2) {
-                TiebaRouteLink(value: navigationContext.threadRoute(for: thread)) {
-                    Text(displayAuthorName)
-                        .font(.subheadline.weight(.medium))
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+                authorNameRow
                 HStack(spacing: 6) {
                     if !thread.forumName.isEmpty {
                         if let route = navigationContext.forumRoute(
@@ -280,8 +278,26 @@ struct FeedCard: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            Spacer()
-            actionMenu
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var regularHeader: some View {
+        HStack(spacing: 8) {
+            TiebaRouteLink(value: AppRoute.user(uid: thread.authorID != 0 ? thread.authorID : thread.author.id)) {
+                AvatarView(url: thread.authorAvatarURL, size: 30, allowsRetry: false)
+            }
+            .buttonStyle(.plain)
+            VStack(alignment: .leading, spacing: 3) {
+                authorNameRow
+                HStack(spacing: 6) {
+                    if !thread.forumName.isEmpty { Text(forumDisplayName(thread.forumName)).lineLimit(1) }
+                    Text(thread.relativeTime).lineLimit(1)
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
         }
     }
 
@@ -332,9 +348,10 @@ struct FeedCard: View {
                 }
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.body)
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
-                    .frame(width: 44, height: 44)
+                    .frame(width: 26, height: 26)
+                    .contentShape(Rectangle())
             }
             .tint(.secondary)
             .accessibilityLabel("帖子操作")
