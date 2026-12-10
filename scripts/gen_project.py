@@ -111,10 +111,14 @@ def build_settings(config_name, target_level):
 
 
 def main():
+    # pbxproj 里一律用 POSIX 分隔符：Xcode 不识别 Windows 的反斜杠路径
+    def rel_posix(path, start=ROOT):
+        return os.path.relpath(path, start).replace(os.sep, "/")
+
     app_sources, resources, protos, test_sources, test_resources = [], [], [], [], []
     for dirpath, _dirs, files in os.walk(os.path.join(ROOT, "App")):
         for f in sorted(files):
-            rel = os.path.relpath(os.path.join(dirpath, f), ROOT)
+            rel = rel_posix(os.path.join(dirpath, f))
             if f.endswith(".swift"):
                 app_sources.append(rel)
             elif f.endswith((".strings", ".json")):
@@ -125,27 +129,27 @@ def main():
     for dirpath, _dirs, files in os.walk(protos_root):
         for f in sorted(files):
             if f.endswith(".swift"):
-                protos.append(os.path.relpath(os.path.join(dirpath, f), protos_root))
+                protos.append(rel_posix(os.path.join(dirpath, f), protos_root))
     # SwiftProtobuf 运行时（1.28.2 源码 → 独立静态库 target SwiftProtobufCore）
     runtime_root = os.path.join(ROOT, "ThirdParty", "SwiftProtobufRuntime")
     runtime_sources = []
     for dirpath, _dirs, files in os.walk(runtime_root):
         for f in sorted(files):
             if f.endswith(".swift"):
-                runtime_sources.append(os.path.relpath(os.path.join(dirpath, f), runtime_root))
+                runtime_sources.append(rel_posix(os.path.join(dirpath, f), runtime_root))
 
     # 顶层 Assets.xcassets 目录（folder.assetcatalog 整体引用）
     for dirpath, dirs, files in os.walk(os.path.join(ROOT, "App")):
         for d in sorted(dirs):
             if d.endswith(".xcassets"):
-                rel = os.path.relpath(os.path.join(dirpath, d), ROOT)
+                rel = rel_posix(os.path.join(dirpath, d))
                 resources.append(rel)
     for dirpath, _dirs, files in os.walk(os.path.join(ROOT, "tests")):
         for f in sorted(files):
             if f.endswith(".swift"):
-                test_sources.append(os.path.relpath(os.path.join(dirpath, f), ROOT))
+                test_sources.append(rel_posix(os.path.join(dirpath, f)))
             elif f.endswith((".mp4", ".json", ".png", ".jpg", ".webp")):
-                test_resources.append(os.path.relpath(os.path.join(dirpath, f), ROOT))
+                test_resources.append(rel_posix(os.path.join(dirpath, f)))
     if not test_sources:
         raise SystemExit("tests/TiebaArcTests 中没有发现 Swift 单元测试")
     # ThirdParty 成熟库源码（浅克隆官方仓库，IOS_PLAN §ThirdParty 模式）：
@@ -159,7 +163,7 @@ def main():
                 continue
             for f in sorted(files):
                 if f.endswith(".swift"):
-                    rel = os.path.relpath(os.path.join(dirpath, f), ROOT)
+                    rel = rel_posix(os.path.join(dirpath, f))
                     if "/Documentation.docc/" in rel:
                         continue
                     app_sources.append(rel)
@@ -198,7 +202,7 @@ def main():
         res_buildfiles.append(bid)
     # Folder references preserve offline emoticon filenames.
     for bundle_name in ("Emoticons.bundle",):
-        bundle_rel = os.path.join("App", "Resources", bundle_name)
+        bundle_rel = "App/Resources/" + bundle_name
         if not os.path.isdir(os.path.join(ROOT, bundle_rel)):
             continue
         bid, fid = add_file(bundle_rel, IDS["res_group"], bundle_name,
@@ -206,14 +210,14 @@ def main():
         res_children.append((fid, bundle_name))
         res_buildfiles.append(bid)
     for rel in protos:
-        bid, fid = add_file(os.path.join("Generated/Protos", rel), IDS["protos_group"], rel, in_sources=True)
+        bid, fid = add_file("Generated/Protos/" + rel, IDS["protos_group"], rel, in_sources=True)
         proto_children.append((fid, rel))
         src_buildfiles.append(bid)
 
     # ---- SwiftProtobufCore 静态库 target 的源文件 ----
     rt_children, rt_buildfiles = [], []
     for rel in runtime_sources:
-        bid, fid = add_file(os.path.join("ThirdParty/SwiftProtobufRuntime", rel), IDS["rt_group"], rel, in_sources=True)
+        bid, fid = add_file("ThirdParty/SwiftProtobufRuntime/" + rel, IDS["rt_group"], rel, in_sources=True)
         rt_children.append((fid, rel))
         rt_buildfiles.append(bid)
 
