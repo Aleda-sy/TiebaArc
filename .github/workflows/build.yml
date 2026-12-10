@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: xcode-27
+    runs-on: macos-15
     steps:
       - name: Check out source
         uses: actions/checkout@v4
