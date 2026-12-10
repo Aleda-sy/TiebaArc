@@ -24,4 +24,16 @@ final class P55ReplyAlignmentTests: XCTestCase {
         XCTAssertFalse(ThreadReplyBodyLayout.usesUsernameColumn(floor: 1, alignWithUsername: true))
         XCTAssertFalse(ThreadReplyBodyLayout.usesUsernameColumn(floor: 1, alignWithUsername: false))
     }
+
+    func testCompactReplySpacingAvoidsStackedVerticalPadding() {
+        XCTAssertLessThanOrEqual(ThreadReplyBodyLayout.authorToBodySpacing, 4)
+        XCTAssertLessThanOrEqual(ThreadReplyBodyLayout.sectionSpacing, 8)
+        XCTAssertLessThanOrEqual(ThreadReplyBodyLayout.cardVerticalPadding, 10)
+        XCTAssertLessThanOrEqual(ThreadReplyBodyLayout.subReplyPadding, 8)
+    }
+
+    func testReplyAuthorRowSharesAvatarVerticalCenterLine() {
+        XCTAssertEqual(ThreadReplyBodyLayout.authorColumnInset,
+                       ThreadReplyBodyLayout.avatarSize + ThreadReplyBodyLayout.avatarSpacing)
+    }
 }

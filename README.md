@@ -7,7 +7,6 @@
 <p align="center">基于 SwiftUI 与 UIKit 构建的 iOS / iPadOS 原生第三方百度贴吧客户端</p>
 
 <p align="center">
-  <a href="https://github.com/Tesget512/TiebaArc/actions/workflows/dev-build.yml"><img alt="TiebaArc Dev Build" src="https://github.com/Tesget512/TiebaArc/actions/workflows/dev-build.yml/badge.svg?branch=main"></a>
   <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0-blue">
   <img alt="Platform" src="https://img.shields.io/badge/platform-iOS%20%7C%20iPadOS-4477E0">
   <img alt="Minimum OS" src="https://img.shields.io/badge/iOS-17%2B-555">
@@ -16,8 +15,8 @@
 ## 功能
 
 - 原生 SwiftUI 页面与 UIKit 导航壳，支持发现、关注吧、通知、个人主页、收藏与多账号切换。
-- 完整的贴吧阅读体验：支持推荐流、吧内动态、楼层与楼中楼、等级徽章、投票、搜索及站内/原生 Safari 外链跳转。
-- 灵活的阅读排版：提供全局与单帖字号调节、帖子大图/紧凑缩略图切换、相册式 UIKit 看图器与原生视频播放。
+- 完整的贴吧阅读体验：支持推荐流、吧内动态、按发帖/回复时间排序、楼层与楼中楼、等级徽章、投票、搜索及站内/原生 Safari 外链跳转。
+- 灵活的阅读排版：提供全局与单帖字号调节、首页可选吧名层级卡片、帖子大图/紧凑缩略图切换、相册式 UIKit 看图器与原生视频播放。
 - 深度适配 Apple 平台：支持 iOS 26 / 27 Liquid Glass、深色外观、分层原生图标、ProMotion iPhone 可选强制 120Hz 刷新率，以及 iPad 与 iPhone Duo 的横竖屏多栏自定义。
 - 便捷的首次设置向导与离线缓存，降低重复加载，开箱即可完成登录与阅读偏好配置。
 - 一键签到支持前台自动补签，并提供可选的后台静音保活与静默完成通知。
@@ -50,7 +49,7 @@
 
 | 平台 | 最低版本 | 分发 |
 | --- | --- | --- |
-| iOS / iPadOS | iOS / iPadOS 17 及以上 | GitHub Releases 提供 adhoc IPA（Actions 同步提供 Dev Build 产物） |
+| iOS / iPadOS | iOS / iPadOS 17 及以上 | GitHub Releases 提供 adhoc IPA（Actions 同步提供 TiebaArc Build 产物） |
 
 IPA 使用 ad-hoc 签名，不包含开发者描述文件，不能直接安装在普通设备上。使用者需通过自己的开发者签名或侧载工具重新签名。
 
@@ -65,12 +64,13 @@ python3 scripts/gen_project.py
 
 构建会依据 App 版本输出 `build/TiebaArc-<版本号>-adhoc.ipa` 及对应的 `.sha256` 文件。本地构建和 CI 使用 `.sha256` 做完整性校验；GitHub Release 只上传 `.ipa`。
 
-GitHub Actions 在 `xcode-27` 环境自动扫描并选用最新的非预览版 Xcode 27+：
+GitHub Actions 在 `xcode-27` 环境自动扫描并选用最新的非预览版 Xcode 27+，统一使用名为 `TiebaArc Build` 的工作流：
 
-- `dev-build.yml`（TiebaArc Dev Build）用于 `main` 推送、Pull Request 和手动验证。分支推送生成 `TiebaArc-dev-<版本>-<短 SHA>-adhoc` Artifact。
-- `release-build.yml`（TiebaArc Release Build）用于纯版本号 Tag（如 `1.1.5`，无 `v` 前缀）和手动触发的正式版预检。Tag 触发时要求 Tag 与 App 的 `CFBundleShortVersionString` 严格一致，Artifact 为干净的 `TiebaArc-<版本>-adhoc.ipa`。
+- `main` 推送（忽略 README、文档和许可证修改）、Pull Request 与手动触发均会构建。
+- Artifact 直接使用营销版本号命名，为 `TiebaArc-<版本>-adhoc`，包含 IPA 与 SHA-256 校验文件。
+- Tag 推送不再触发重复构建。构建成功后，由维护者下载并校验 Artifact，再推送纯版本号 Tag（如 `1.1.9`，无 `v` 前缀），通过 `gh` CLI 创建 GitHub Release 并只上传正式 `.ipa`。
 
-两套工作流只执行工程生成、IPA 构建与产物校验，不运行离线测试；均输出版本、Xcode、iOS SDK 与 SHA-256 摘要，并只申请只读仓库权限。正式版 Artifact 由维护者下载并校验后，只将 `.ipa` 手动上传至对应纯版本号 Tag 的 GitHub Release。
+工作流只执行工程生成、IPA 构建与产物校验，不运行离线测试；输出版本、Xcode、iOS SDK 与 SHA-256 摘要，并只申请只读仓库权限。
 
 离线测试仅在本机运行，会通过 `simctl` 从当前可用设备中动态选择 iPhone Simulator：
 

@@ -7,15 +7,26 @@ struct ForumFeedSnapshot {
 
     var isEmpty: Bool { pinned.isEmpty && regular.isEmpty }
 
-    mutating func commit(_ incoming: [Tieba_ThreadInfo], refreshing: Bool) {
+    mutating func commit(_ incoming: [Tieba_ThreadInfo], refreshing: Bool, sort: Int = 0) {
         let previous = refreshing ? [] : pinned + regular
         let merged = previous + uniqueItems(incoming, existingIDs: Set(previous.map(\.tid)), id: \.tid)
         pinned = merged.filter(\.isTopThread)
-        regular = merged.filter { !$0.isTopThread }
+        let ordinary = merged.filter { !$0.isTopThread }
+        regular = sort == 1 ? Self.createdTimeOrdered(ordinary) : ordinary
     }
 
     func visiblePinned(expanded: Bool) -> ArraySlice<Tieba_ThreadInfo> {
         pinned.prefix(expanded ? pinned.count : 2)
+    }
+
+    private static func createdTimeOrdered(_ threads: [Tieba_ThreadInfo]) -> [Tieba_ThreadInfo] {
+        threads.enumerated().sorted { left, right in
+            let leftTime = Int64(left.element.createTime)
+            let rightTime = Int64(right.element.createTime)
+            if (leftTime > 0) != (rightTime > 0) { return leftTime > 0 }
+            if leftTime != rightTime { return leftTime > rightTime }
+            return left.offset < right.offset
+        }.map(\.element)
     }
 }
 

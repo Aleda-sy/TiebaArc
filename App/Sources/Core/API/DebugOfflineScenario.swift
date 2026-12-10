@@ -329,6 +329,8 @@ enum DebugOfflineScenario {
         value.forumInfo.id = forumID
         value.forumInfo.name = value.forumName
         value.forumInfo.avatar = imageURL("forum")
+        value.forumInfo.memberNum = 31_000
+        value.forumInfo.postNum = 91_000
         value.author = user()
         value.authorID = value.author.id
         value.replyNum = 8
@@ -381,6 +383,17 @@ enum DebugOfflineScenario {
                 "认真整理之后，很多小事都会变得顺手，期待后续更新。"
             ]
             post.content = [text(replies[index])]
+            if index == 1 {
+                post.content.append(text("原生表情也放在同一行 😔"))
+            }
+            if index == 2 {
+                post.content.append(text("贴吧表情也放在同一行 "))
+                var emoticon = Tieba_PbContent()
+                emoticon.type = 2
+                emoticon.text = "image_emoticon33"
+                emoticon.c = "喷"
+                post.content.append(emoticon)
+            }
             if index == 0 {
                 post.content.append(picture(1))
             }

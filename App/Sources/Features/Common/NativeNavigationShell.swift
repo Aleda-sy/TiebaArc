@@ -87,10 +87,15 @@ final class TiebaTabController: UITabBarController, UITabBarControllerDelegate {
         super.viewDidLoad()
         delegate = self
         view.backgroundColor = .systemBackground
-        if #available(iOS 18, *) { mode = .tabBar }
+        updateTabBarMode()
         if #available(iOS 26, *) { tabBarMinimizeBehavior = .never }
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (controller: TiebaTabController, _) in
             controller.invalidateBottomBarAppearances()
+        }
+        registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (controller: TiebaTabController, _) in
+            controller.updateTabBarMode()
+            controller.invalidateBottomBarAppearances()
+            (controller.selectedViewController as? TiebaNavigationController)?.syncBottomBarVisibility()
         }
         let pages: [(String, String, String, AnyView)] = [
             ("发现", "safari", "safari.fill", AnyView(ExploreView())),
@@ -141,6 +146,14 @@ final class TiebaTabController: UITabBarController, UITabBarControllerDelegate {
         if tabBar.tintColor != tintColor { tabBar.tintColor = tintColor }
     }
 
+    private func updateTabBarMode() {
+        if #available(iOS 18, *) {
+            let desired: UITabBarController.Mode = traitCollection.horizontalSizeClass == .regular
+                ? .tabSidebar : .tabBar
+            if mode != desired { mode = desired }
+        }
+    }
+
     func select(tab: Int) {
         let index = min(max(tab, 0), stacks.count - 1)
         let destination = stacks[index == 0 && exploreHidden ? 1 : index]
@@ -163,11 +176,22 @@ final class TiebaTabController: UITabBarController, UITabBarControllerDelegate {
                           shouldSelect viewController: UIViewController) -> Bool {
         if selectedViewController !== viewController { invalidateBottomBarAppearances() }
         guard let navigation = viewController as? UINavigationController else { return true }
+        let isSelected = selectedViewController === viewController
+        let depth = navigation.viewControllers.count
+        let isTransitioning = navigation.transitionCoordinator != nil
+        let hasPresentedController = presentedViewController != nil || navigation.presentedViewController != nil
+        if TabReselectionPolicy.shouldPopToRoot(
+            isSelected: isSelected, depth: depth,
+            isTransitioning: isTransitioning,
+            hasPresentedController: hasPresentedController
+        ) {
+            navigation.popToRootViewController(animated: !UIAccessibility.isReduceMotionEnabled)
+            return false
+        }
         if TabReselectionPolicy.shouldDispatch(
-            isSelected: selectedViewController === viewController,
-            depth: navigation.viewControllers.count,
-            isTransitioning: navigation.transitionCoordinator != nil,
-            hasPresentedController: presentedViewController != nil || navigation.presentedViewController != nil
+            isSelected: isSelected, depth: depth,
+            isTransitioning: isTransitioning,
+            hasPresentedController: hasPresentedController
         ) {
             TabReselectionCenter.shared.reselect(tab: navigation.tabBarItem.tag)
         }

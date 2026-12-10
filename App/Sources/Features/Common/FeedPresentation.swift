@@ -53,6 +53,15 @@ enum FeedGridMetrics {
         return clampColumns(preferred)
     }
 
+    /// User preference is an upper bound; the actual list container decides how many fit.
+    static func fittedColumnCount(preferred: Int, contentWidth: CGFloat,
+                                  minimumCardWidth: CGFloat = 260) -> Int {
+        let preferred = clampColumns(preferred)
+        guard contentWidth.isFinite, contentWidth > 0 else { return preferred }
+        let fitting = Int(floor((contentWidth + gap) / (minimumCardWidth + gap)))
+        return min(preferred, max(1, fitting))
+    }
+
     static func imageRatio(width: CGFloat, height: CGFloat) -> CGFloat {
         guard width > 0, height > 0, width.isFinite, height.isFinite else { return 1 }
         return min(1.45, max(0.72, width / height))

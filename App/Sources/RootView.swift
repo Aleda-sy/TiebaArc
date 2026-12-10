@@ -109,6 +109,9 @@ struct RootView: View {
                let tid = Int64(args[i + 1]) {
                 open(.thread(id: tid, title: "", forumId: 0))
             }
+            if let i = args.firstIndex(of: "-openForum"), i + 1 < args.count {
+                open(.forum(args[i + 1]))
+            }
             if let i = args.firstIndex(of: "-openPhoto"), i + 1 < args.count {
                 let url = args[i + 1]
                 photoRoute = ExternalRoute(route: .photoView(

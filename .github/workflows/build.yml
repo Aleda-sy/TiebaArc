@@ -1,4 +1,4 @@
-name: TiebaArc Dev Build
+name: TiebaArc Build
 
 on:
   push:
@@ -56,7 +56,7 @@ jobs:
       - name: Generate Xcode project
         run: python3 scripts/gen_project.py
 
-      - name: Build and verify adhoc IPA
+      - name: Build and verify versioned adhoc IPA
         run: |
           set -euo pipefail
           ./scripts/build_ipa.sh
@@ -74,19 +74,21 @@ jobs:
           IPA_SIZE="$(stat -f%z "$IPA_PATH")"
           XCODE_VER="$(xcodebuild -version | tr '\n' ' ' | sed 's/ *$//')"
           IOS_SDK_VER="$(xcrun --sdk iphoneos --show-sdk-version)"
-          ARTIFACT_NAME="TiebaArc-dev-${APP_VERSION}-${SHORT_SHA}-adhoc"
+          ARTIFACT_NAME="TiebaArc-${APP_VERSION}-adhoc"
           {
-            echo "### TiebaArc Dev Build Summary"
+            echo "### TiebaArc Build Summary"
             echo ""
             echo "| Field | Value |"
             echo "| --- | --- |"
             echo "| Trigger | \`${GITHUB_EVENT_NAME}\` on \`${GITHUB_REF_NAME}\` |"
             echo "| App Version | \`${APP_VERSION} (${APP_BUILD})\` |"
-            echo "| Short SHA | \`${SHORT_SHA}\` |"
+            echo "| Commit | \`${SHORT_SHA}\` |"
+            echo "| Bundle ID | \`com.tieba.arc\` |"
             echo "| Xcode | \`${XCODE_VER}\` |"
             echo "| iOS SDK | \`${IOS_SDK_VER}\` |"
             echo "| IPA Size | \`${IPA_SIZE} bytes\` |"
             echo "| SHA-256 | \`${IPA_SHA256}\` |"
+            echo "| Verification | adhoc/strict, no profile/video/DEBUG scenario markers |"
           } >> "$GITHUB_STEP_SUMMARY"
           {
             echo "TIEBAARC_IPA_PATH=$IPA_PATH"
@@ -94,7 +96,7 @@ jobs:
             echo "TIEBAARC_ARTIFACT_NAME=$ARTIFACT_NAME"
           } >> "$GITHUB_ENV"
 
-      - name: Upload IPA artifact
+      - name: Upload versioned IPA artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.TIEBAARC_ARTIFACT_NAME }}

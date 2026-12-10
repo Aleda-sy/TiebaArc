@@ -364,6 +364,14 @@ final class EmoticonManager: ObservableObject, @unchecked Sendable {
 
 /// 内联表情文本渲染（对应 Android `String.emoticonString` + EmoticonText）：
 /// HTML、protobuf 表情 ID 和命名表情共用管线；缓存未就绪时显示可读占位。
+enum EmoticonInlineLayout {
+    /// `Text(Image)` 默认把图片底边放在文字基线上，图片表情会比系统 Emoji 明显上浮。
+    /// 只下移图片附件；普通文字和原生 Emoji 始终保持系统排版。
+    static func imageBaselineOffset(pointSize: CGFloat) -> CGFloat {
+        -max(0, pointSize) * 0.25
+    }
+}
+
 struct EmoticonText: View {
     let text: String
     var font: Font = .body
@@ -384,6 +392,7 @@ struct EmoticonText: View {
             case .emoticon(let name, let rawID):
                 if let id = rawID ?? mgr.idByName(name), let img = mgr.renderImage(id: id, pointSize: pointSize) {
                     return acc + Text(Image(uiImage: img))
+                        .baselineOffset(EmoticonInlineLayout.imageBaselineOffset(pointSize: pointSize))
                 }
                 return acc + Text("[\(name)]")
             }

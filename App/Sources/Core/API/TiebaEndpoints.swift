@@ -57,8 +57,20 @@ enum TiebaEndpoints {
     static func frsPage(client: TiebaAPIClient, forumName: String,
                         page: Int, sortType: Int, isGood: Bool,
                         goodClassifyId: Int? = nil) async throws -> Tieba_FrsPage_FrsPageResponseData {
+        let req = frsPageRequest(account: client.accountProvider(), forumName: forumName,
+                                page: page, sortType: sortType, isGood: isGood,
+                                goodClassifyId: goodClassifyId)
+        let resp: Tieba_FrsPage_FrsPageResponse = try await client.request(
+            path: "/c/f/frs/page", cmd: 301001,
+            requestData: req, responseType: Tieba_FrsPage_FrsPageResponse.self)
+        return resp.data
+    }
+
+    static func frsPageRequest(account: Account?, forumName: String,
+                               page: Int, sortType: Int, isGood: Bool,
+                               goodClassifyId: Int? = nil) -> Tieba_FrsPage_FrsPageRequest {
         var data = Tieba_FrsPage_FrsPageRequestData()
-        data.common = CommonRequestBuilder.buildV12(account: client.accountProvider())
+        data.common = CommonRequestBuilder.buildV12(account: account)
         data.kw = forumName
         data.pn = Int32(page)
         data.rn = 90
@@ -69,7 +81,8 @@ enum TiebaEndpoints {
         data.categoryID = 0
         data.isDefaultNavtab = 0
         data.isSelection = 0
-        data.loadType = isGood ? 0 : 1
+        // TiebaLite/Android: refresh semantics are 1 for the first page and 2 for pagination.
+        data.loadType = page <= 1 ? 1 : 2
         data.netError = 0
         data.stParam = 0
         data.withGroup = 1
@@ -90,12 +103,9 @@ enum TiebaEndpoints {
             data.isGood = 0
             data.sortType = Int32(sortType)
         }
-        var req = Tieba_FrsPage_FrsPageRequest()
-        req.data = data
-        let resp: Tieba_FrsPage_FrsPageResponse = try await client.request(
-            path: "/c/f/frs/page", cmd: 301001,
-            requestData: req, responseType: Tieba_FrsPage_FrsPageResponse.self)
-        return resp.data
+        var request = Tieba_FrsPage_FrsPageRequest()
+        request.data = data
+        return request
     }
 
     /// 吧详情 `/c/f/forum/getforumdetail?cmd=309614&format=protobuf`

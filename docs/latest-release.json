@@ -1,14 +1,14 @@
 {
-  "tag_name": "1.1.5",
-  "build_number": 11,
-  "summary": "更新检查现在同时核对营销版本与内部构建号，所有 1.1.4 用户均可正常收到本次更新提示。",
-  "body": "# TiebaArc 1.1.5 Release Note\n\n本次更新完善版本检测，确保后续修复能够稳定送达用户。\n\n## 修复\n\n### 更新检查\n\n- 更新检查现在会同时核对营销版本与内部构建号，同一版本号下的后续修复也能正常提示。\n- 本次版本提升至 1.1.5，所有 1.1.4 用户均可正常收到更新提示。\n",
-  "html_url": "https://github.com/Tesget512/TiebaArc/releases/tag/1.1.5",
+  "tag_name": "1.1.9",
+  "build_number": 19,
+  "summary": "修复贴吧图片表情与正文基线不一致，并合并 1.1.6 至 1.1.8 的楼层排版、Markdown 更新日志、阅读、刷新、导航与 iPad 优化。",
+  "body": "# TiebaArc 1.1.9 Release Note\n\n本次合并发布 1.1.6、1.1.7、1.1.8 与 1.1.9 的更新内容，重点改善楼层排版、表情显示、更新日志可读性与列表浏览体验。\n\n## 新功能\n\n### 首页与阅读\n\n- 新增“吧名层级显示”开关，可在设置向导、设置页与首页菜单中控制；开启后使用吧图标、吧名和统计作为主视觉，不再显示作者与时间等次级信息。\n\n### 更新日志\n\n- 完整 Release Note 支持 Markdown 标题、列表、引用、分隔线、代码块与行内链接，长内容阅读更清晰。\n\n## 修复\n\n### 楼层与图片\n\n- 修复贴吧图片表情与正文基线不一致、显示上浮的问题；原生 Emoji 保持系统标准排版。\n- 修复楼层作者用户名、等级和点赞信息与头像中轴不对齐的问题。\n- 压缩带楼中楼回复的楼层间距，减少正文、回复预览与楼层底栏之间的多余留白。\n- 修复紧凑缩略图和多图网格在窄宽度下被横向裁切，以及帖子滚动后图片异常缩小。\n\n### 吧内浏览与导航\n\n- 修复“按发帖时间”排序可能被旧帖插入的问题，列表时间现在与当前排序方式一致。\n- 恢复吧页系统原生下拉刷新，并在右下角提供可随滚动自动隐藏的 Liquid Glass 刷新按钮；点击后会先回到顶部再刷新。\n- 重按“发现”可从子页面返回首页；即使首页仍在惯性滚动，也会立即回顶或刷新。\n\n### iPad\n\n- 改善 iPadOS 17/18 和窄分屏下的导航与卡片宽度适配。\n\n## 构建与分发\n\n- Actions 统一为 `TiebaArc Build`，`main` 更新后直接构建版本化 Artifact；构建成功后再创建纯版本号 Tag 与 GitHub Release。\n",
+  "html_url": "https://github.com/Tesget512/TiebaArc/releases/tag/1.1.9",
   "assets": [
     {
-      "name": "TiebaArc-1.1.5-adhoc.ipa",
-      "browser_download_url": "https://github.com/Tesget512/TiebaArc/releases/download/1.1.5/TiebaArc-1.1.5-adhoc.ipa",
-      "size": 9552773
+      "name": "TiebaArc-1.1.9-adhoc.ipa",
+      "browser_download_url": "https://github.com/Tesget512/TiebaArc/releases/download/1.1.9/TiebaArc-1.1.9-adhoc.ipa",
+      "size": 9621903
     }
   ]
 }

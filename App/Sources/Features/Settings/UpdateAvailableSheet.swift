@@ -148,16 +148,10 @@ private struct ReleaseNotesReaderSheet: View {
     let version: String
     let markdown: String
 
-    private var formattedNotes: AttributedString {
-        (try? AttributedString(markdown: markdown)) ?? AttributedString(markdown)
-    }
-
     var body: some View {
         NavigationStack {
             ScrollView {
-                Text(formattedNotes)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .textSelection(.enabled)
+                ReleaseNoteMarkdownView(markdown: markdown)
                     .padding(.horizontal, 20)
                     .padding(.vertical, 16)
             }

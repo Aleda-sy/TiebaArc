@@ -46,4 +46,11 @@ final class P38TabReselectionTests: XCTestCase {
         XCTAssertFalse(TabReselectionPolicy.shouldDispatch(isSelected: true, depth: 1,
                                                           isTransitioning: false, hasPresentedController: true))
     }
+
+    func testWindowedStackUsesRootPopInsteadOfRefreshNotification() {
+        XCTAssertTrue(TabReselectionPolicy.shouldPopToRoot(
+            isSelected: true, depth: 2, isTransitioning: false, hasPresentedController: false))
+        XCTAssertFalse(TabReselectionPolicy.shouldDispatch(
+            isSelected: true, depth: 2, isTransitioning: false, hasPresentedController: false))
+    }
 }

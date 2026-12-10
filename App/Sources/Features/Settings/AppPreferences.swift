@@ -24,8 +24,13 @@ final class AppPreferences {
             let name = "com.tieba.arc.p41-offline-preferences"
             let defaults = UserDefaults(suiteName: name)!
             defaults.removePersistentDomain(forName: name)
-            defaults.register(defaults: ["safeMode": false, "appearance_mode": "light",
-                "post_image_style": "compactGrid", "onboarding.completed": !ProcessInfo.processInfo.arguments.contains("-p41Onboarding")])
+            var registered: [String: Any] = ["safeMode": false, "appearance_mode": "light",
+                "post_image_style": "compactGrid",
+                "onboarding.completed": !ProcessInfo.processInfo.arguments.contains("-p41Onboarding")]
+            if ProcessInfo.processInfo.arguments.contains("-p67ForumNameHierarchy") {
+                registered["show_feed_forum_name_hierarchy"] = true
+            }
+            defaults.register(defaults: registered)
             return defaults
         }
         #endif
@@ -78,6 +83,10 @@ final class AppPreferences {
         didSet { d.set(hasObservedRegularLayout, forKey: "has_observed_regular_layout") }
     }
     var postImageStyle: PostImageStyle { didSet { d.set(postImageStyle.rawValue, forKey: "post_image_style") } }
+    /// 首页帖子卡片是否把吧名提升到作者上方，形成独立层级。
+    var showFeedForumNameHierarchy: Bool {
+        didSet { d.set(showFeedForumNameHierarchy, forKey: "show_feed_forum_name_hierarchy") }
+    }
     var regularLandscapeColumns: Int {
         didSet {
             let clamped = FeedGridMetrics.clampColumns(regularLandscapeColumns)
@@ -237,6 +246,7 @@ final class AppPreferences {
         hasCompletedOnboarding = d.bool(forKey: "onboarding.completed")
         hasObservedRegularLayout = d.bool(forKey: "has_observed_regular_layout")
         postImageStyle = PostImageStyle(rawValue: d.string(forKey: "post_image_style") ?? "") ?? .fullWidth
+        showFeedForumNameHierarchy = d.object(forKey: "show_feed_forum_name_hierarchy") as? Bool ?? false
         regularLandscapeColumns = FeedGridMetrics.clampColumns(d.object(forKey: "regular_landscape_columns") as? Int ?? 3)
         regularPortraitColumns = FeedGridMetrics.clampColumns(d.object(forKey: "regular_portrait_columns") as? Int ?? 1)
         clipboardLinkDetectionEnabled = d.object(forKey: "clipboard_link_detection_enabled") as? Bool ?? true

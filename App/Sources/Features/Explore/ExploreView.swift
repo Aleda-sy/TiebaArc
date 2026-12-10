@@ -46,7 +46,14 @@ struct ExploreView: View {
                             .foregroundStyle(.primary)
                     }
                     .tint(.primary)
+                    .accessibilityLabel("搜索")
                     Menu {
+                        Toggle("吧名层级显示", isOn: Binding(
+                            get: { AppPreferences.shared.showFeedForumNameHierarchy },
+                            set: { AppPreferences.shared.showFeedForumNameHierarchy = $0 }
+                        ))
+                        .accessibilityIdentifier("feed.forumNameHierarchy")
+                        Divider()
                         if horizontalSizeClass == .regular {
                             RegularColumnMenu()
                             Divider()
@@ -71,6 +78,7 @@ struct ExploreView: View {
                             .foregroundStyle(.primary)
                     }
                     .tint(.primary)
+                    .accessibilityLabel("首页选项")
                 }
             }
             .sheet(isPresented: $showOpenLink) { OpenLinkSheet(onOpen: openRoute) }
@@ -131,7 +139,7 @@ private struct RecommendFeedView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        RootTabScrollView(tab: 0, isRefreshing: state.isLoading || state.isLoadingMore,
+        RootTabScrollView(tab: 0, isRefreshing: state.isLoading,
                           onRefresh: { await refreshFeed() }) {
             LazyVStack(spacing: 0) {
                 if state.isLoading && state.threads.isEmpty {
@@ -339,7 +347,7 @@ struct ConcernFeedView: View {
     private var uid: String? { appState.isLoggedIn ? appState.account?.uid : nil }
 
     var body: some View {
-        RootTabScrollView(tab: 0, isRefreshing: state.isLoading || state.isLoadingMore,
+        RootTabScrollView(tab: 0, isRefreshing: state.isLoading,
                           onRefresh: { await load() }) {
             LazyVStack(spacing: 0) {
                 if uid == nil {

@@ -32,6 +32,9 @@ struct ForumPage: View {
     @State private var avatarFailed = false
     @State private var metadataUID: String?
     @State private var entryAccountUID: String?
+    @State private var floatingRefreshVisible = true
+    @State private var lastScrollOffset: CGFloat?
+    @State private var refreshRequest = 0
 
     init(forumName: String, preview: ForumPreview? = nil) {
         self.forumName = forumName
@@ -184,6 +187,18 @@ struct ForumPage: View {
                 .tint(.primary)
             }
         }
+        .overlay(alignment: .bottomTrailing) {
+            if floatingRefreshVisible {
+                ForumFloatingRefreshButton(isLoading: activeFeedState.isLoading) {
+                    refreshRequest += 1
+                }
+                .fixedSize()
+                .padding(.trailing, 16)
+                .padding(.bottom, horizontalSizeClass == .regular ? 10 : 14)
+                .transition(.opacity.combined(with: .scale(scale: 0.88)))
+            }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: floatingRefreshVisible)
         .alert("签到成功", isPresented: $showSignResult) {
             Button("好的", role: .cancel) {}
         } message: {
@@ -225,6 +240,10 @@ struct ForumPage: View {
         appState.isLoggedIn && !prefs.safeMode && (displayedForum?.id ?? 0) > 0
     }
 
+    private var activeFeedState: ForumFeedState {
+        tab == .latest ? latestFeed : goodFeed
+    }
+
     private func selectLatestSort(_ sort: Int) {
         latestSort = sort
         prefs.rememberForumSort(sort, accountUID: currentUID, forumName: forumName)
@@ -247,6 +266,8 @@ struct ForumPage: View {
         ForumThreadFeed(forumName: forumName, isGood: tab == .good,
                         sort: tab == .latest ? activeLatestSort : 0,
                         state: tab == .latest ? latestFeed : goodFeed,
+                        displayTime: tab == .latest && activeLatestSort == 1 ? .created : .lastReply,
+                        refreshRequest: refreshRequest,
                         header: { forumHeader },
                         filters: { forumFilter }, onData: { data in
             if metadataUID != currentUID {
@@ -260,6 +281,13 @@ struct ForumPage: View {
         }, onHeaderOffset: { offset in
             let bounded = min(0, max(-80, offset))
             if headerOffset != bounded { headerOffset = bounded }
+        }, onScrollOffset: { offset in
+            let visible = ForumFloatingRefreshVisibility.next(
+                isVisible: floatingRefreshVisible,
+                previousOffset: lastScrollOffset,
+                offset: offset)
+            lastScrollOffset = offset
+            if visible != floatingRefreshVisible { floatingRefreshVisible = visible }
         })
     }
 
@@ -540,10 +568,13 @@ private struct ForumThreadFeed<Header: View, Filters: View>: View {
     let isGood: Bool
     let sort: Int
     let state: ForumFeedState
+    let displayTime: ThreadDisplayTime
+    let refreshRequest: Int
     @ViewBuilder let header: () -> Header
     @ViewBuilder let filters: () -> Filters
     let onData: (Tieba_FrsPage_FrsPageResponseData) -> Void
     let onHeaderOffset: (CGFloat) -> Void
+    let onScrollOffset: (CGFloat) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppState.self) private var appState
@@ -554,13 +585,17 @@ private struct ForumThreadFeed<Header: View, Filters: View>: View {
         ForumFeedIdentity(accountUID: appState.account?.uid ?? "", isGood: isGood, sort: sort)
     }
 
-    private enum ScrollAnchor { static var filters: String { "forum-feed-filters" } }
+    private enum ScrollAnchor {
+        static var top: String { "forum-feed-top" }
+        static var filters: String { "forum-feed-filters" }
+    }
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 0) {
                     header()
+                        .id(ScrollAnchor.top)
                         .background {
                             GeometryReader { geometry in
                                 Color.clear.preference(key: ForumHeaderHeightKey.self, value: geometry.size.height)
@@ -582,7 +617,24 @@ private struct ForumThreadFeed<Header: View, Filters: View>: View {
             .floatingScrollEdge(.vertical)
             .refreshable { await load(refresh: true) }
             .onPreferenceChange(ForumHeaderHeightKey.self) { headerHeight = $0 }
-            .modifier(ForumScrollObserver(onOffset: onHeaderOffset, onDistance: { scrollDistance = $0 }))
+            .modifier(ForumScrollObserver(
+                onOffset: onHeaderOffset,
+                onDistance: {
+                    scrollDistance = $0
+                    onScrollOffset($0)
+                }))
+            .onChange(of: refreshRequest) { _, _ in
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.28)) {
+                    proxy.scrollTo(ScrollAnchor.top, anchor: .top)
+                }
+                Task { @MainActor in
+                    if !reduceMotion {
+                        try? await Task.sleep(for: .milliseconds(300))
+                    }
+                    guard !Task.isCancelled else { return }
+                    await load(refresh: true)
+                }
+            }
             .task(id: identity) {
                 let requestedIdentity = identity
                 state.prepare(accountUID: requestedIdentity.accountUID, sort: requestedIdentity.sort)
@@ -642,7 +694,8 @@ private struct ForumThreadFeed<Header: View, Filters: View>: View {
                                        description: Text(isGood ? "本吧暂时没有精华帖" : "稍后再来看看吧"))
             }
             if !state.snapshot.pinned.isEmpty { pinnedThreads }
-            ThreadListView(threads: state.snapshot.regular, currentForumName: forumName)
+            ThreadListView(threads: state.snapshot.regular, currentForumName: forumName,
+                           displayTime: displayTime)
             if !state.isLoading, let next = state.cursor.nextPage(for: sort) {
                 if state.paginationError != nil {
                     Button("加载下一页失败，重试") { Task { await load(refresh: false) } }
@@ -758,7 +811,7 @@ private struct ForumThreadFeed<Header: View, Filters: View>: View {
         var incoming = data.threadList.filter { !$0.isLive }
         incoming.resolveAuthors(AuthorResolver.map(data.userList))
         ForumAvatarCache.shared.prewarm(forumPage: data, forumName: forumName)
-        state.snapshot.commit(incoming, refreshing: refreshing)
+        state.snapshot.commit(incoming, refreshing: refreshing, sort: query)
         state.cursor.commit(query: query, page: page, hasMore: data.page.hasMore_p != 0)
         onData(data)
     }

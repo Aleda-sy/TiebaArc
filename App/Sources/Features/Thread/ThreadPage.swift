@@ -18,6 +18,24 @@ enum ThreadFontScaleResolver {
     }
 }
 
+private struct CompactImageRowLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let subview = subviews.first else { return .zero }
+        let available = proposal.width.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 320
+        let width = ThreadImageLayout.compactSingleWidth(containerWidth: available)
+        let child = subview.sizeThatFits(ProposedViewSize(width: width, height: nil))
+        return CGSize(width: available, height: child.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize,
+                       subviews: Subviews, cache: inout ()) {
+        guard let subview = subviews.first else { return }
+        let width = ThreadImageLayout.compactSingleWidth(containerWidth: bounds.width)
+        subview.place(at: bounds.origin, anchor: .topLeading,
+                      proposal: ProposedViewSize(width: width, height: nil))
+    }
+}
+
 enum ThreadImageLayout {
     static func compactSingleWidth(containerWidth: CGFloat) -> CGFloat {
         min(containerWidth * 0.66, 460)
@@ -31,6 +49,15 @@ enum ThreadImageLayout {
 }
 
 enum ThreadReplyBodyLayout {
+    static let avatarSize: CGFloat = 36
+    static let avatarSpacing: CGFloat = 8
+    static let authorToBodySpacing: CGFloat = 4
+    static let sectionSpacing: CGFloat = 8
+    static let cardVerticalPadding: CGFloat = 10
+    static let subReplySpacing: CGFloat = 6
+    static let subReplyPadding: CGFloat = 8
+    static var authorColumnInset: CGFloat { avatarSize + avatarSpacing }
+
     static func usesUsernameColumn(floor: Int, alignWithUsername: Bool) -> Bool {
         floor > 1 && alignWithUsername
     }
@@ -158,9 +185,9 @@ struct PbContentView: View {
                                       photos: rendered.photos, compact: true, squareCrop: true)
                         }
                     }
-                    .containerRelativeFrame(.horizontal) { width, _ in
-                        ThreadImageLayout.compactGridWidth(containerWidth: width, columnCount: columnCount)
-                    }
+                    .frame(maxWidth: ThreadImageLayout.compactGridWidth(
+                               containerWidth: 462, columnCount: columnCount),
+                           alignment: .leading)
                 case .link(let raw, let visibleText):
                     if let destination = ThreadLinkResolver.resolve(raw, visibleText: visibleText) {
                         Button { openLink(destination) } label: {
@@ -215,21 +242,22 @@ struct PbContentView: View {
     @ViewBuilder
     private func imageItem(url: URL?, aspect: CGFloat, ordinal: Int?, photos: [PicViewItem],
                            compact: Bool = false, squareCrop: Bool = false) -> some View {
-        let image = RemoteImage(url: url, contentMode: squareCrop ? .fill : .fit,
-                                allowsRetry: onImageTap == nil)
-            // Establish the source ratio before applying adaptive width constraints.
+        let image = Color.clear
             .aspectRatio(squareCrop ? 1 : aspect, contentMode: .fit)
+            .overlay {
+                RemoteImage(url: url, contentMode: squareCrop ? .fill : .fit,
+                            allowsRetry: onImageTap == nil)
+            }
         let img = Group {
             if compact && !squareCrop {
-                image.containerRelativeFrame(.horizontal) { width, _ in
-                    ThreadImageLayout.compactSingleWidth(containerWidth: width)
+                CompactImageRowLayout {
+                    image
                 }
             } else {
                 image.frame(maxWidth: .infinity)
             }
         }
-            .frame(maxHeight: squareCrop ? 150 : nil)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
         if let onImageTap, let ordinal, url != nil {
             Button { onImageTap(photos, ordinal) } label: {
                 img.contentShape(Rectangle())
@@ -1132,21 +1160,25 @@ struct ThreadPage: View {
             floor: floor, alignWithUsername: prefs.alignReplyBodyWithUsername)
         Group {
             if aligned {
-                HStack(alignment: .top, spacing: 8) {
-                    postAvatar(post)
-                    VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .center, spacing: ThreadReplyBodyLayout.avatarSpacing) {
+                        postAvatar(post)
                         postAuthorRow(post, floor: floor)
-                            .frame(height: 36, alignment: .center)
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
                         postBody(post, floor: floor)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.top, 6)
-                        postSubPostPreview(post, floor: floor).padding(.top, 10)
-                        postMetadata(post, floor: floor).padding(.top, 10)
+                            .padding(.top, ThreadReplyBodyLayout.authorToBodySpacing)
+                        postSubPostPreview(post, floor: floor)
+                            .padding(.top, ThreadReplyBodyLayout.sectionSpacing)
+                        postMetadata(post, floor: floor)
+                            .padding(.top, ThreadReplyBodyLayout.sectionSpacing)
                     }
+                    .padding(.leading, ThreadReplyBodyLayout.authorColumnInset)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 8) {
                         postAvatar(post)
                         postAuthorRow(post, floor: floor)
@@ -1161,7 +1193,8 @@ struct ThreadPage: View {
                 }
             }
         }
-        .padding(16)
+        .padding(.horizontal, 16)
+        .padding(.vertical, ThreadReplyBodyLayout.cardVerticalPadding)
         .contentShape(Rectangle())
         .onTapGesture {
             if floor > 1 { openRoute(floorRoute(post, floor: floor)) }
@@ -1229,7 +1262,8 @@ struct ThreadPage: View {
                 (sub, blocker.visibility(for: sub, hideBlocked: prefs.hideBlockedContent))
             }.filter { $0.1 != .hidden }.prefix(3)
             if !subs.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading,
+                       spacing: ThreadReplyBodyLayout.subReplySpacing) {
                     ForEach(Array(subs.enumerated()), id: \.offset) { _, entry in
                         let (sub, visibility) = entry
                         if visibility == .blocked {
@@ -1254,7 +1288,7 @@ struct ThreadPage: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(12)
+                .padding(ThreadReplyBodyLayout.subReplyPadding)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
             }

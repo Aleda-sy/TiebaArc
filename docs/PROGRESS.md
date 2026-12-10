@@ -1197,3 +1197,55 @@
 - 本地产物为 9,559,623 bytes，SHA-256 `d0ad45ed0e796d3d42f35a09b002e55a9974a5064c70b7cb8befc37547020a72`；本机离线 XCTest **369/369** 通过、0 失败、0 跳过。
 - 更新元数据指南与缓存事故复盘已同步当前并发策略、6 秒硬超时和同版本构建号规则；本轮未重新截图更新 Sheet，UI 构建号格式与提示判定由离线单测覆盖。
 - `1.1.5` Release Build `46582750966` 成功；CI 正式附件为 9,552,773 bytes，SHA-256 `dd652d3b2baf029000561095cd5e096139d0cd99361290f4393607fb21a65f67`，GitHub Release 已创建并回填发布元数据。
+
+## P67 — 吧内浏览体验与 1.1.6（2026-12-10）
+- 修复吧内“按发帖时间”乱序：普通帖按 `createTime` 稳定降序，缺失时间保序置后，置顶帖继续独立展示；列表时间随回复/发帖排序口径切换。
+- 帖子正文图片改用自定义 Layout 按父容器提案宽度布局，移除滚动期间内部宽度状态；紧凑单图和多图网格滚动后不再缩成小图。
+- 修正吧页请求语义：刷新与首屏使用 `load_type=1`，分页使用 `load_type=2`，精华列表同样遵循该规则。
+- 重建紧凑图片骨架并使用回复正文的真实宽度计算单图与多图网格，移除全屏宽度假设、额外 150pt 高度限制和右侧裁切；带楼中楼楼层的作者、正文、预览与元信息间距统一。
+- 重按当前 Tab 时，深层导航栈先回到根页；根页通过同步 handler 直接驱动同一 UIKit `UIScrollView` 回顶或刷新，不再经过 NotificationCenter 延迟。AXe 在同一 HID 会话内执行高速惯性滑动后立即点击“发现”，成功回到首页顶部。
+- 吧页恢复系统原生 `.refreshable` 下拉刷新手感，移除 52pt 自定义越界触发与顶部刷新卡片；右下刷新控件保留 SwiftUI 原生 `Button` 与无色调 Liquid Glass，点击后先平滑返回顶部再刷新，向下滚动隐藏、向上滚动恢复。
+- 首页新增默认关闭的“吧名层级显示”，可在设置向导、设置页和首页菜单切换；开启后以吧图标、吧名和统计为主视觉，不显示作者头像、用户名、分隔点或时间。
+- iPadOS 18+ regular 宽度改用原生 `tabSidebar`，旧系统保留兼容回退；列表栏数增加实际容器宽度上限，窄分屏会自动降为 1–2 栏。
+- 新建 iPhone 17 Pro 与 iPad Pro 13 英寸 iOS 26.5 模拟器，使用 `-p41Scenario` 虚构数据核验首页层级卡、向导文案、紧凑多图滚动稳定性与楼中楼间距；另以无启动参数的线上 `吊图吧` 实测刷新按钮：从列表中段点击后返回顶部并重新拉取列表。
+- 清理 Release DerivedData 后运行 `./scripts/build_ipa.sh`：退出码 0、0 告警，`TiebaArc-1.1.6-adhoc.ipa` 为 9,616,957 bytes，版本 `1.1.6 (16)`，adhoc/strict、后台配置与 DEBUG 隔离校验通过；SHA-256 `18a97f42fa75b705aeb1f2573d9bfee90ea1f1cb1b30876c648956f8fa7871af`。
+- 本机离线 XCTest **381/381** 通过、0 失败、0 跳过。iOS 17/18 运行时应存在兼容分支但本机仅安装 iOS 26.5 SDK runtime，相关旧系统视觉效果未实测。
+- `1.1.6` Release Build `48445376131` 成功；CI 正式附件为 9,606,894 bytes，SHA-256 `d1cdaa41f33a866b46169ed213276a89b4c9c45328c9b7769182c4bee1e4377a`，已独立校验 `1.1.6 (16)`、adhoc/strict、后台音频配置、ZIP 完整且无描述文件/测试媒体。
+- GitHub Release `1.1.6` 已创建，仅上传正式 `TiebaArc-1.1.6-adhoc.ipa`；`latest-release.json` 已回填实际附件大小 9,606,894 bytes。
+
+## P68 — 压缩楼中楼楼层间距并准备 1.1.7（2026-12-10）
+- 将楼层内部间距收口为命名常量：作者到正文 4pt、正文到楼中楼预览及楼层信息各 8pt，卡片上下内边距降为 10pt。
+- 楼中楼预览内部间距由 8pt 收紧至 6pt、内边距由 10pt 收紧至 8pt，避免与父级 spacing 叠加形成大块空白。
+- 保留主帖正文、回复正文、楼中楼预览、楼层时间和操作栏之间的清晰层级，不通过隐藏内容换取紧凑效果。
+- 使用 iPhone 17 Pro / iOS 26.5 的 `-p41Scenario` 虚构帖子场景滚动核对带两条楼中楼回复的第 3 楼，并检查普通楼层和后续楼层间距；截图保存于 `build/P68QA/thread-compact-floor-spacing.jpg`。
+- `latest-release.json` 的目标版本改为 `1.1.7 (17)`，摘要与正文合并 1.1.6、1.1.7 的用户可见更新；正式 IPA 未上传前附件大小保持 `null`。
+- CHANGELOG 新增 `1.1.7`；独立 `RELEASE_NOTE_1.1.7.md` 仅本机保留并由 `.gitignore` 排除。
+- 清理 Release DerivedData 后执行 `./scripts/build_ipa.sh`：退出码 0、0 告警，`TiebaArc-1.1.7-adhoc.ipa` 为 9,616,042 bytes，版本 `1.1.7 (17)`。
+- 本机离线 XCTest **382/382** 通过、0 失败、0 跳过；本地产物 SHA-256 `4d69ef2dcfa488646e9f7c90d1168ee1b8e4aec203e1972b9934058062fde326`。
+- `1.1.7` Release Build `48449500288` 成功；CI 正式附件为 9,608,552 bytes，SHA-256 `11737a57501e90e865ed34e695b71e75022791690d01bfc7b72d66955a54b81e`，已独立校验 `1.1.7 (17)`、adhoc/strict、后台音频配置、ZIP 完整且无描述文件/测试媒体。
+- GitHub Release `1.1.7` 已创建，标题为纯版本号，仅上传正式 `TiebaArc-1.1.7-adhoc.ipa`；`latest-release.json` 已回填实际附件大小 9,608,552 bytes。
+
+## P69 — 楼层中轴、Markdown 日志与 1.1.8（2026-12-10）
+- 回复楼层改为“头像与作者行水平居中 + 正文按 44pt 作者列缩进”的两段结构，用户信息、等级与点赞图标和 36pt 头像保持同一垂直中轴。
+- 新增轻量 Markdown 解析与渲染组件，完整更新日志支持 1–6 级标题、无序/有序列表、引用、分隔线、代码块与行内 Markdown，并保持文本可选择。
+- 新增 P68 解析器单测，覆盖标题、列表、引用、代码块、分隔线和普通段落；同时验证作者列缩进等于头像尺寸加间距。
+- GitHub Actions 合并为唯一 `TiebaArc Build`：`main`（忽略 README/docs/LICENSE）、PR、手动触发构建；Artifact 直接使用 `TiebaArc-<营销版本>-adhoc`，Tag 不再触发重复构建。
+- README、发布元数据指南与本机 `AGENTS.md` 已同步“先等 Build 成功，再推送 Tag、创建 GitHub Release”的流程；旧 Dev/Release 两套工作流已删除。
+- iPhone 17 Pro / iOS 26.5 使用 `-p41Scenario` 虚构帖子滚动核验楼层中轴与紧凑间距，截图保存于 `build/P69QA/thread-author-center-alignment.jpg`。
+- `latest-release.json` 切换到 `1.1.8 (18)`，摘要和 Release Note 合并 1.1.6、1.1.7、1.1.8 的用户可见更新；正式 IPA 未上传前附件大小保持 `null`。
+- 清理 Release DerivedData 后执行 `./scripts/build_ipa.sh`：退出码 0、0 告警，`TiebaArc-1.1.8-adhoc.ipa` 为 9,634,167 bytes，版本 `1.1.8 (18)`；SHA-256 `24541d679004cb322c515cd50127ede380ae920bef7309cf71afaf4e9f780ea2`。
+- 本机离线 XCTest **385/385** 通过、0 失败、0 跳过，工程生成与 CI 工作流测试通过。
+- 新流程实测：推送 `main` 后 `TiebaArc Build` `48453941575` 直接成功，Artifact 为 `TiebaArc-1.1.8-adhoc`；下载核验为 `1.1.8 (18)`、9,620,643 bytes，SHA-256 `f3008384f2a94319f7b73cf3f8455ae7fb95237e38fb5f80b11cfba707c1f26d`。
+- 构建成功后创建并推送 `1.1.8` Tag，使用 `gh release create` 发布标题为纯版本号的 GitHub Release，仅上传正式 IPA，并回填 `latest-release.json` 实际附件大小。
+
+## P70 — 表情基线修正并准备 1.1.9（2026-12-10）
+- 根因确认：`Text(Image)` 默认把贴吧图片表情底边放在文字基线上，图片相对同行汉字与系统 Emoji 上浮；原生 Emoji 本身不存在偏移。
+- 仅为图片表情附件应用随字号缩放的向下基线校正，普通文字与原生 Emoji 不应用任何人工偏移。
+- 像素回归测试使用真实 `EmoticonText`，覆盖 13/17/20/28pt 与 60×60、90×90 画布的 4 张贴吧表情，并验证原生 Emoji 与系统直接排版一致。
+- iPhone 17 Pro / iOS 26.5 使用 `-p41Scenario` 虚构帖子目视核验原生 Emoji 与贴吧图片表情；原始分辨率截图与局部放大图保存于 `build/P70QA/`。
+- 工程版本升级为 `1.1.9 (19)`；CHANGELOG、README 与 `latest-release.json` 已同步，正式 IPA 上传前附件大小保持 `null`。
+- 独立 `RELEASE_NOTE_1.1.9.md` 合并 1.1.6 至 1.1.9 的用户可见更新，仅本机保留并由 `.gitignore` 排除。
+- 清理 Release DerivedData 后执行 `./scripts/build_ipa.sh`：退出码 0、0 告警，`TiebaArc-1.1.9-adhoc.ipa` 为 9,633,842 bytes，版本 `1.1.9 (19)`，adhoc/strict、无描述文件与 DEBUG 隔离校验通过。
+- 本机离线 XCTest **386/386** 通过、0 失败、0 跳过；本地产物 SHA-256 `0ee51b3d5e0104da6e4d379b50aaaccc3c47ef0ead661f332248911fb328e853`。
+- 推送 `main` 后 `TiebaArc Build` `48466917534` 成功，Artifact 为 `TiebaArc-1.1.9-adhoc`；独立校验为 `1.1.9 (19)`、9,621,903 bytes、adhoc/strict、ZIP 完整且无描述文件/测试媒体。
+- 构建成功后创建并推送 `1.1.9` Tag，使用 `gh release create` 创建标题为纯版本号的 GitHub Release，仅上传正式 IPA；线上附件 SHA-256 `93576675c737e35d9c833db146af57d558c527512bafadb58c6fa3473d9a16aa`，并已回填 `latest-release.json` 实际附件大小。

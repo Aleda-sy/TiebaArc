@@ -275,14 +275,15 @@ HTTPS_PROXY=http://127.0.0.1:7890 \
 
 1. 更新版本号、CHANGELOG 和完整 Release Note。
 2. 执行工程生成、零告警 Release 构建和全量本机离线测试。
-3. 提交 App 发布代码并创建纯版本号 Tag。
-4. 推送 App 提交和 Tag，触发正式 Release Build。
-5. 下载并校验 Release Build 产物，只上传正式安装包和必要的 Release Note。
+3. 提交 App 发布代码并推送 `main`，等待 `TiebaArc Build` 成功。
+4. 下载并校验版本化 Artifact。
+5. 创建并推送纯版本号 Tag，使用 `gh release create` 创建 GitHub Release，
+   只上传校验后的正式 IPA。
 6. 确认 GitHub Release 正式附件状态为 `uploaded`。
 7. 运行自动同步脚本更新发布元数据。
 8. 校验 `tag_name`、`html_url`、附件名、官方下载 URL 和 `size`。
 9. 提交并推送发布元数据到 `main`。
-10. 确认元数据提交没有误触发正式 Release Build；分支工作流若忽略 `docs/**`，
+10. 确认元数据提交没有触发新的 `TiebaArc Build`；工作流忽略 `docs/**`，
     不应产生新的 Actions 运行。
 
 元数据提交示例：
@@ -307,8 +308,8 @@ GitHub Release 已发布，按正式安装包的实际文件名、下载地址�
 - `summary` 必须是纯文本；`body` 保留完整 Release Note；附件地址必须是 GitHub 官方地址。
 - `assets[].size` 必须来自 GitHub Release 正式附件，不得使用本机预检包或 Actions Artifact 代替。
 - Release 或正式附件不存在时，不得提前把发布元数据切换到新版本，也不得写入 `size: null`。
-- 发布元数据在附件上传后单独提交到 `main`，不得移动已经触发正式构建的版本 Tag。
-- 推送前校验 JSON、版本号、附件名、下载地址和实际字节数，并确认不会误触发正式 Release Build。
+- 发布元数据在附件上传后单独提交到 `main`，不得移动已经对应 CI 构建提交的版本 Tag。
+- 推送前校验 JSON、版本号、附件名、下载地址和实际字节数，并确认不会误触发 `TiebaArc Build`。
 ```
 
 ## 验收清单
@@ -323,4 +324,4 @@ GitHub Release 已发布，按正式安装包的实际文件名、下载地址�
 - [ ] `size` 与 GitHub Release API 返回值完全一致。
 - [ ] `ghfast.top`、`gh-proxy.com` 和官方直链的拼接结果可解析。
 - [ ] 全部 CDN 失败时仍会回退 GitHub API 和官方附件。
-- [ ] 推送后按项目工作流规则确认没有误触发 Release Build。
+- [ ] 推送后按项目工作流规则确认没有误触发 `TiebaArc Build`。

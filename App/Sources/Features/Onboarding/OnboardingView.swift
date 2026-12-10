@@ -189,6 +189,16 @@ struct OnboardingView: View {
                     .pickerStyle(.segmented)
                     .accessibilityIdentifier("onboarding.imageStyle")
                 }
+                Divider()
+                Toggle("吧名层级显示", isOn: $prefs.showFeedForumNameHierarchy)
+                    .font(.body.weight(.medium))
+                    .padding(.vertical, 10)
+                    .accessibilityIdentifier("onboarding.feedForumNameHierarchy")
+                Text("开启后首页帖子会以吧名和吧信息作为主视觉，不显示作者与时间。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.bottom, 10)
                 if horizontalSizeClass == .regular {
                     Divider()
                     preferenceRow("帖子列表栏数（\(orientation.title)）") {
@@ -249,16 +259,34 @@ struct OnboardingView: View {
         ]
         let item = items[variant % items.count]
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(accent)
-                    .frame(width: 26, height: 26)
-                (Text(item.author).fontWeight(.semibold) + Text(" · \(item.forum)").foregroundColor(.secondary))
-                    .font(.caption)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                Spacer()
-                Text(item.time).font(.caption2).foregroundStyle(.secondary)
+            if prefs.showFeedForumNameHierarchy {
+                HStack(spacing: 8) {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(accent.opacity(0.16))
+                        .frame(width: 38, height: 38)
+                        .overlay {
+                            Image(systemName: "bubble.left.and.bubble.right.fill")
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(accent)
+                        }
+                    Text(item.forum)
+                        .font(.headline.weight(.semibold))
+                        .lineLimit(1)
+                }
+            }
+            if !prefs.showFeedForumNameHierarchy {
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(accent)
+                        .frame(width: 26, height: 26)
+                    (Text(item.author).fontWeight(.semibold)
+                        + Text(" · \(item.forum)").foregroundColor(.secondary))
+                        .font(.caption)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                    Spacer()
+                    Text(item.time).font(.caption2).foregroundStyle(.secondary)
+                }
             }
             Text(item.title)
                 .font(.system(size: 16 * CGFloat(prefs.fontScale), weight: .semibold))

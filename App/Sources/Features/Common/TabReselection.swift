@@ -6,6 +6,11 @@ enum TabReselectionPolicy {
                                hasPresentedController: Bool) -> Bool {
         isSelected && depth == 1 && !isTransitioning && !hasPresentedController
     }
+
+    static func shouldPopToRoot(isSelected: Bool, depth: Int, isTransitioning: Bool,
+                                hasPresentedController: Bool) -> Bool {
+        isSelected && depth > 1 && !isTransitioning && !hasPresentedController
+    }
 }
 
 struct TabReselectionState {
@@ -21,11 +26,11 @@ struct TabReselectionState {
 
     mutating func select(isLoading: Bool) -> Action {
         // A finger can interrupt scrollToTop. A later tap must be able to resume it.
-        guard phase != .refreshing else { return .ignore }
         if offset > 8 {
-            phase = .returningToTop
+            if phase != .refreshing { phase = .returningToTop }
             return .scrollToTop
         }
+        guard phase != .refreshing else { return .ignore }
         guard !isLoading else { return .ignore }
         phase = .refreshing
         return .refresh
@@ -37,10 +42,19 @@ struct TabReselectionState {
 @MainActor
 final class TabReselectionCenter {
     static let shared = TabReselectionCenter()
-    static let notification = Notification.Name("com.tieba.arc.rootTabReselected")
+    private var handlers: [Int: [UUID: () -> Void]] = [:]
+
+    func register(tab: Int, id: UUID, handler: @escaping () -> Void) {
+        handlers[tab, default: [:]][id] = handler
+    }
+
+    func unregister(tab: Int, id: UUID) {
+        handlers[tab]?.removeValue(forKey: id)
+        if handlers[tab]?.isEmpty == true { handlers[tab] = nil }
+    }
 
     func reselect(tab: Int) {
-        NotificationCenter.default.post(name: Self.notification, object: nil, userInfo: ["tab": tab])
+        handlers[tab]?.values.first?()
     }
 }
 
@@ -66,6 +80,46 @@ private struct RootTabScrollObserver: ViewModifier {
     }
 }
 
+@MainActor
+private final class RootTabScrollHandle {
+    weak var scrollView: UIScrollView?
+}
+
+private struct RootTabScrollResolver: UIViewRepresentable {
+    let handle: RootTabScrollHandle
+
+    func makeUIView(context: Context) -> ResolverView {
+        let view = ResolverView()
+        view.handle = handle
+        return view
+    }
+
+    func updateUIView(_ view: ResolverView, context: Context) {
+        view.handle = handle
+        view.resolveScrollView()
+    }
+
+    final class ResolverView: UIView {
+        weak var handle: RootTabScrollHandle?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            resolveScrollView()
+        }
+
+        func resolveScrollView() {
+            var candidate = superview
+            while let view = candidate {
+                if let scrollView = view as? UIScrollView {
+                    handle?.scrollView = scrollView
+                    return
+                }
+                candidate = view.superview
+            }
+        }
+    }
+}
+
 /// Keeps the native scroll/refresh hierarchy; only the selected root receives UIKit reselects.
 @MainActor
 struct RootTabScrollView<Content: View>: View {
@@ -76,9 +130,10 @@ struct RootTabScrollView<Content: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var reselection = TabReselectionState()
     @State private var refreshingFromTab = false
-    @State private var isVisible = false
     @State private var coordinateSpace = UUID()
     @State private var topAnchor = UUID()
+    @State private var scrollHandle = RootTabScrollHandle()
+    @State private var registrationID = UUID()
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -91,29 +146,21 @@ struct RootTabScrollView<Content: View>: View {
                                                    value: -geometry.frame(in: .named(coordinateSpace)).minY)
                         }
                     }
+                    .background {
+                        RootTabScrollResolver(handle: scrollHandle)
+                            .frame(width: 0, height: 0)
+                    }
             }
             .coordinateSpace(name: coordinateSpace)
             .modifier(RootTabScrollObserver { reselection.observe(offset: $0) })
-            .onAppear { isVisible = true }
-            .onDisappear { isVisible = false }
-            .onReceive(NotificationCenter.default.publisher(for: TabReselectionCenter.notification)) { event in
-                guard isVisible, event.userInfo?["tab"] as? Int == tab else { return }
-                switch reselection.select(isLoading: isRefreshing) {
-                case .ignore:
-                    break
-                case .scrollToTop:
-                    withAnimation(reduceMotion ? nil : .smooth(duration: 0.32)) {
-                        proxy.scrollTo(topAnchor, anchor: .top)
-                    }
-                case .refresh:
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    refreshingFromTab = true
-                    Task { @MainActor in
-                        await onRefresh()
-                        refreshingFromTab = false
-                        reselection.finishRefresh()
-                    }
+            .onAppear {
+                registrationID = UUID()
+                TabReselectionCenter.shared.register(tab: tab, id: registrationID) {
+                    handleReselection(proxy: proxy)
                 }
+            }
+            .onDisappear {
+                TabReselectionCenter.shared.unregister(tab: tab, id: registrationID)
             }
             .overlay(alignment: .top) {
                 if refreshingFromTab {
@@ -128,5 +175,34 @@ struct RootTabScrollView<Content: View>: View {
                 }
             }
         }
+    }
+
+    private func handleReselection(proxy: ScrollViewProxy) {
+        switch reselection.select(isLoading: isRefreshing) {
+        case .ignore:
+            break
+        case .scrollToTop:
+            scrollToTop(proxy: proxy)
+        case .refresh:
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            refreshingFromTab = true
+            Task { @MainActor in
+                await onRefresh()
+                refreshingFromTab = false
+                reselection.finishRefresh()
+            }
+        }
+    }
+
+    private func scrollToTop(proxy: ScrollViewProxy) {
+        guard let scrollView = scrollHandle.scrollView else {
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.32)) {
+                proxy.scrollTo(topAnchor, anchor: .top)
+            }
+            return
+        }
+        let target = CGPoint(x: scrollView.contentOffset.x,
+                             y: -scrollView.adjustedContentInset.top)
+        scrollView.setContentOffset(target, animated: !reduceMotion)
     }
 }

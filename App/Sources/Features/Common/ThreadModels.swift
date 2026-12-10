@@ -95,7 +95,19 @@ extension Tieba_ThreadInfo {
 
     /// 相对时间（Android `lastTimeInt` 为 unix 秒）
     var relativeTime: String {
-        lastTimeInt > 0 ? CommunityDateFormatting.shared.relative(Int64(lastTimeInt)) : ""
+        relativeTime(for: .lastReply)
+    }
+
+    /// 列表时间必须与当前排序口径一致，不能始终显示最后回复时间。
+    func relativeTime(for basis: ThreadDisplayTime) -> String {
+        let timestamp: Int64
+        switch basis {
+        case .lastReply:
+            timestamp = Int64(lastTimeInt)
+        case .created:
+            timestamp = Int64(createTime)
+        }
+        return timestamp > 0 ? CommunityDateFormatting.shared.relative(timestamp) : ""
     }
 
     /// 摘要（Android `ThreadInfo.abstractText` 1:1）：type 0/40 纯文本（多空格压缩）、
@@ -134,6 +146,11 @@ extension Tieba_ThreadInfo {
 
     /// 是否置顶（Android 会单独渲染）
     var isTopThread: Bool { isTop != 0 }
+}
+
+enum ThreadDisplayTime: Equatable, Sendable {
+    case lastReply
+    case created
 }
 
 extension Tieba_Post {

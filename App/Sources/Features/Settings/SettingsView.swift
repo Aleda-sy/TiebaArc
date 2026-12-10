@@ -110,6 +110,13 @@ struct SettingsView: View {
                 Picker("帖子图片样式", selection: $prefs.postImageStyle) {
                     ForEach(PostImageStyle.allCases) { style in Text(style.title).tag(style) }
                 }
+                Toggle(isOn: $prefs.showFeedForumNameHierarchy) {
+                    SettingsLabel("吧名层级显示",
+                                  systemImage: "text.append",
+                                  tint: .blue,
+                                  subtitle: "以吧名和吧信息作为主视觉，不显示作者与时间")
+                }
+                .accessibilityIdentifier("settings.feedForumNameHierarchy")
                 Picker(selection: $prefs.imageLoadMode) {
                     Text("智能加载").tag(0)
                     Text("全部原图").tag(1)

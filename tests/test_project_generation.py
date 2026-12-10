@@ -27,17 +27,18 @@ class ProjectGenerationTests(unittest.TestCase):
         self.assertIn("NetworkSmokeTests.swift", project)
 
     def test_ci_builds_with_current_xcode_without_running_offline_tests(self):
-        dev_workflow = (ROOT / ".github/workflows/dev-build.yml").read_text()
-        release_workflow = (ROOT / ".github/workflows/release-build.yml").read_text()
+        workflow = (ROOT / ".github/workflows/build.yml").read_text()
         test_script = (ROOT / "scripts/test_offline.sh").read_text()
         build_script = (ROOT / "scripts/build_ipa.sh").read_text()
 
-        for workflow in (dev_workflow, release_workflow):
-            self.assertIn("runs-on: xcode-27", workflow)
-            self.assertIn("python3 scripts/gen_project.py", workflow)
-            self.assertNotIn("./scripts/test_offline.sh", workflow)
-        self.assertIn("./scripts/build_ipa.sh", dev_workflow)
-        self.assertIn("./scripts/build_ipa.sh", release_workflow)
+        self.assertIn("name: TiebaArc Build", workflow)
+        self.assertIn("branches: [main]", workflow)
+        self.assertNotIn("tags:", workflow)
+        self.assertIn("runs-on: xcode-27", workflow)
+        self.assertIn("python3 scripts/gen_project.py", workflow)
+        self.assertNotIn("./scripts/test_offline.sh", workflow)
+        self.assertIn("./scripts/build_ipa.sh", workflow)
+        self.assertIn('ARTIFACT_NAME="TiebaArc-${APP_VERSION}-adhoc"', workflow)
         self.assertIn("simctl list devices available --json", test_script)
         self.assertIn('"iPhone" in d.get("name", "")', test_script)
         self.assertNotIn("iPhone 17", test_script)
