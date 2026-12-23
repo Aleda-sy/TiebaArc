@@ -184,36 +184,40 @@ struct FeedCard: View {
     }
 
     private func regularCard(photos: [PicViewItem], videoThumbnail: URL?, summary: String, showsCover: Bool) -> some View {
-        TiebaRouteLink(value: navigationContext.threadRoute(
-            for: thread, forumAvatar: ForumAvatarCache.shared.url(for: thread.forumName)?.absoluteString ?? "")) {
-            VStack(alignment: .leading, spacing: 12) {
-                regularHeader
-                content(summary: summary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if showsCover {
-                    mediaFrame(ratio: 16.0 / 9, maxHeight: 180) { size in
-                        RemoteImage(url: photos.first.flatMap { URL(string: $0.url) } ?? videoThumbnail,
-                                    allowsRetry: false)
-                            .frame(width: size.width, height: size.height)
-                            .clipped()
-                            .contentShape(Rectangle())
-                            .overlay { mediaDecoration(isVideo: thread.isVideo,
-                                                      photoCount: photos.count) }
+        // 头部（标题 + 展开菜单）移出整卡跳转按钮：菜单与按钮嵌套会互相吞掉点击。
+        VStack(alignment: .leading, spacing: 12) {
+            regularHeader
+            TiebaRouteLink(value: navigationContext.threadRoute(
+                for: thread, forumAvatar: ForumAvatarCache.shared.url(for: thread.forumName)?.absoluteString ?? "")) {
+                VStack(alignment: .leading, spacing: 12) {
+                    content(summary: summary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if showsCover {
+                        mediaFrame(ratio: 16.0 / 9, maxHeight: 180) { size in
+                            RemoteImage(url: photos.first.flatMap { URL(string: $0.url) } ?? videoThumbnail,
+                                        allowsRetry: false)
+                                .frame(width: size.width, height: size.height)
+                                .clipped()
+                                .contentShape(Rectangle())
+                                .overlay { mediaDecoration(isVideo: thread.isVideo,
+                                                          photoCount: photos.count) }
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
+                        .contentShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
-                    .contentShape(RoundedRectangle(cornerRadius: CommunityDesign.imageRadius))
+                    Color.clear.frame(height: 44)
                 }
-                Color.clear.frame(height: 44)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 12)
-            .padding(.bottom, 4)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(.secondarySystemGroupedBackground))
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("feed.thread.\(thread.tid)")
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("feed.thread.\(thread.tid)")
+        .padding(.horizontal, 12)
+        .padding(.top, 12)
+        .padding(.bottom, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemGroupedBackground))
         .overlay(alignment: .bottom) {
             HStack(spacing: 4) {
                 shareButton
@@ -222,14 +226,22 @@ struct FeedCard: View {
                     .allowsHitTesting(false)
                 Spacer(minLength: 0)
                 FeedLikeButton(thread: thread)
-                actionMenu
             }
             .padding(.leading, 8)
-            .padding(.trailing, 4)
+            .padding(.trailing, 8)
             .padding(.bottom, 4)
         }
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    /// 标题 + 展开菜单：菜单紧贴标题右侧，不再贴卡片右缘（44pt 贴边按钮容易误触）。
+    private func titledMenuRow<Content: View>(@ViewBuilder title: () -> Content) -> some View {
+        HStack(spacing: 2) {
+            title()
+            actionMenu
+            Spacer(minLength: 0)
+        }
     }
 
     private var header: some View {
@@ -239,19 +251,20 @@ struct FeedCard: View {
                     HStack(spacing: 10) {
                         forumAvatarForHeader(interactive: true, size: 48)
                         VStack(alignment: .leading, spacing: 3) {
-                            forumNameHierarchyLabel
-                                .font(.title3.weight(.bold))
+                            titledMenuRow {
+                                forumNameHierarchyLabel
+                                    .font(.title3.weight(.bold))
+                            }
                             forumStatistics
                         }
                         Spacer(minLength: 0)
-                        actionMenu
                     }
                 }
             } else {
                 HStack(spacing: 8) {
                     authorAvatar
                     VStack(alignment: .leading, spacing: 2) {
-                        threadAuthorLink
+                        titledMenuRow { threadAuthorLink }
                         HStack(spacing: 6) {
                             forumBadge
                             displayTimeText
@@ -259,8 +272,7 @@ struct FeedCard: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    Spacer()
-                    actionMenu
+                    Spacer(minLength: 0)
                 }
             }
         }
@@ -272,10 +284,12 @@ struct FeedCard: View {
                 HStack(spacing: 10) {
                     forumAvatarForHeader(interactive: false, size: 42)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(forumDisplayName(thread.forumName))
-                            .font(.headline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
+                        titledMenuRow {
+                            Text(forumDisplayName(thread.forumName))
+                                .font(.headline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                        }
                         forumStatistics
                     }
                     Spacer(minLength: 0)
@@ -284,10 +298,12 @@ struct FeedCard: View {
                 HStack(spacing: 8) {
                     AvatarView(url: thread.authorAvatarURL, size: 30, allowsRetry: false)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(displayAuthorName)
-                            .font(.subheadline.weight(.medium))
-                            .lineLimit(1)
-                            .foregroundStyle(.primary)
+                        titledMenuRow {
+                            Text(displayAuthorName)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                        }
                         HStack(spacing: 6) {
                             if !thread.forumName.isEmpty {
                                 Text(forumDisplayName(thread.forumName)).lineLimit(1)
@@ -324,7 +340,6 @@ struct FeedCard: View {
             Text(displayAuthorName)
                 .font(.subheadline.weight(.medium))
                 .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -464,9 +479,10 @@ struct FeedCard: View {
                 }
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.body)
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
-                    .frame(width: 44, height: 44)
+                    .frame(width: 26, height: 26)
+                    .contentShape(Rectangle())
             }
             .tint(.secondary)
             .accessibilityLabel("帖子操作")
