@@ -504,8 +504,6 @@ struct RouteView: View {
             EditProfilePage()
         case .forumRule(let id):
             ForumRulePage(forumId: id)
-        case .forumTab(let id, let name, let tab):
-            GeneralTabListPage(forumId: id, forumName: name, tab: tab)
         case .floor(let threadId, let postId, let forumId, let name, let floor):
             FloorDetailPage(threadId: threadId, postId: postId, forumId: forumId,
                             forumName: name, title: floor > 0 ? "\(floor)楼的回复" : "楼中楼")

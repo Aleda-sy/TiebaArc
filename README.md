@@ -53,6 +53,41 @@
 
 IPA 使用 ad-hoc 签名，不包含开发者描述文件，不能直接安装在普通设备上。使用者需通过自己的开发者签名或侧载工具重新签名。
 
+### 通过 SideStore 安装
+
+官方软件源地址：
+
+```text
+https://raw.githubusercontent.com/Tesget512/TiebaArc/main/docs/apps.json
+```
+
+在已安装 SideStore 的设备上，任选一种方式添加：
+
+- 在 App 内「我的 → 关于 → 软件源」点击「添加到 SideStore」，会自动打开 SideStore 并添加。
+- 手动添加：在 SideStore 的 Sources 页左上角点「+」，粘贴上面的软件源地址。
+
+也可以在浏览器地址栏直接打开下面这条一键添加链接（GitHub 页面内不可点击，需复制到浏览器）：
+
+```text
+sidestore://source?url=https://raw.githubusercontent.com/Tesget512/TiebaArc/main/docs/apps.json
+```
+
+添加后即可在软件源内看到 TiebaArc，直接安装或更新，无需手动下载 IPA 再签名。
+
+注意事项：
+
+- 需要先安装 SideStore。设备上未安装 SideStore 时，`sidestore://` 链接不会生效。
+- 软件源只收录已发布到正式 GitHub Release 的版本，不包含开发构建。
+- 每次安装或更新都需要 SideStore 重新签名，IPA 为 ad-hoc 签名，不含开发者描述文件。
+
+### 通过 AltStore Classic 安装
+
+AltStore Classic 没有稳定的一键添加协议，需手动添加：复制上面的软件源地址，在 AltStore Classic 的 Sources 页粘贴添加，随后即可安装或更新。
+
+### 手动安装
+
+从 [GitHub Releases](https://github.com/Tesget512/TiebaArc/releases) 下载 `TiebaArc-<版本号>-adhoc.ipa`，用任意支持 ad-hoc 的签名工具重新签名后安装。
+
 ## 构建与发布分工
 
 日常开发、离线单测与基础模拟器验收在本地 macOS（Xcode 26+，如 Xcode 26.6 / iOS 26.5 SDK）配合 Python 3 完成，工程不依赖 Swift Package Manager：
@@ -68,7 +103,7 @@ GitHub Actions 在 `xcode-27` 环境自动扫描并选用最新的非预览版 X
 
 - `main` 推送（忽略 README、文档和许可证修改）、Pull Request 与手动触发均会构建。
 - Artifact 直接使用营销版本号命名，为 `TiebaArc-<版本>-adhoc`，包含 IPA 与 SHA-256 校验文件。
-- Tag 推送不再触发重复构建。构建成功后，由维护者下载并校验 Artifact，再推送纯版本号 Tag（如 `1.1.9`，无 `v` 前缀），通过 `gh` CLI 创建 GitHub Release 并只上传正式 `.ipa`。
+- Tag 推送不再触发重复构建。构建成功后，由维护者下载并校验 Artifact，再推送纯版本号 Tag（如 `1.2.0`，无 `v` 前缀），通过 `gh` CLI 创建 GitHub Release 并只上传正式 `.ipa`。
 
 工作流只执行工程生成、IPA 构建与产物校验，不运行离线测试；输出版本、Xcode、iOS SDK 与 SHA-256 摘要，并只申请只读仓库权限。
 

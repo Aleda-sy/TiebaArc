@@ -1,6 +1,30 @@
 import SwiftUI
 import UIKit
 
+enum RootTab: Int, CaseIterable, Hashable {
+    case explore = 0
+    case forums = 1
+    case notifications = 2
+    case profile = 3
+}
+
+enum RootTabVisibility {
+    static func visibleTabs(hideExplore: Bool, hideNotifications: Bool) -> [RootTab] {
+        RootTab.allCases.filter { tab in
+            switch tab {
+            case .explore: return !hideExplore
+            case .notifications: return !hideNotifications
+            case .forums, .profile: return true
+            }
+        }
+    }
+
+    static func resolve(_ requested: RootTab, hideExplore: Bool, hideNotifications: Bool) -> RootTab {
+        let visible = visibleTabs(hideExplore: hideExplore, hideNotifications: hideNotifications)
+        return visible.contains(requested) ? requested : (visible.first ?? .forums)
+    }
+}
+
 /// Owns actions, not view state. All four UIKit stacks survive tab selection changes.
 @MainActor
 final class TiebaNavigationRouter {
@@ -49,6 +73,7 @@ struct NativeNavigationShell: UIViewControllerRepresentable {
     let router: TiebaNavigationRouter
     let appState: AppState
     let hideExplore: Bool
+    let hideNotifications: Bool
     let badge: Int
     let colorScheme: ColorScheme?
     let tintColor: Color
@@ -56,14 +81,14 @@ struct NativeNavigationShell: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> TiebaTabController {
         let controller = TiebaTabController(appState: appState)
         controller.loadViewIfNeeded()
-        controller.configure(hideExplore: hideExplore, badge: badge,
+        controller.configure(hideExplore: hideExplore, hideNotifications: hideNotifications, badge: badge,
                              colorScheme: colorScheme, tintColor: UIColor(tintColor))
         router.attach(controller)
         return controller
     }
 
     func updateUIViewController(_ controller: TiebaTabController, context: Context) {
-        controller.configure(hideExplore: hideExplore, badge: badge,
+        controller.configure(hideExplore: hideExplore, hideNotifications: hideNotifications, badge: badge,
                              colorScheme: colorScheme, tintColor: UIColor(tintColor))
     }
 }
@@ -73,6 +98,7 @@ final class TiebaTabController: UITabBarController, UITabBarControllerDelegate {
     private let appState: AppState
     private(set) var stacks: [UINavigationController] = []
     private var exploreHidden = false
+    private var notificationsHidden = false
     private var isConfigured = false
 
     init(appState: AppState) {
@@ -119,11 +145,16 @@ final class TiebaTabController: UITabBarController, UITabBarControllerDelegate {
         setViewControllers(stacks, animated: false)
     }
 
-    func configure(hideExplore: Bool, badge: Int, colorScheme: ColorScheme?, tintColor: UIColor) {
-        if !isConfigured || hideExplore != exploreHidden {
+    func configure(hideExplore: Bool, hideNotifications: Bool, badge: Int,
+                   colorScheme: ColorScheme?, tintColor: UIColor) {
+        if !isConfigured || hideExplore != exploreHidden || hideNotifications != notificationsHidden {
             let current = selectedViewController
             exploreHidden = hideExplore
-            let visible = hideExplore ? Array(stacks.dropFirst()) : stacks
+            notificationsHidden = hideNotifications
+            let visible = RootTabVisibility.visibleTabs(
+                hideExplore: hideExplore,
+                hideNotifications: hideNotifications
+            ).map { stacks[$0.rawValue] }
             setViewControllers(visible, animated: false)
             if let current, visible.contains(where: { $0 === current }) { selectedViewController = current }
             else { selectedViewController = visible.first }
@@ -148,15 +179,21 @@ final class TiebaTabController: UITabBarController, UITabBarControllerDelegate {
 
     private func updateTabBarMode() {
         if #available(iOS 18, *) {
-            let desired: UITabBarController.Mode = traitCollection.horizontalSizeClass == .regular
-                ? .tabSidebar : .tabBar
-            if mode != desired { mode = desired }
+            // The sidebar adds an expand/collapse control next to the tab group on
+            // iPadOS. Every tab is already reachable from the always-visible tab
+            // group, so the plain tab bar keeps the chrome identical on every width.
+            if mode != .tabBar { mode = .tabBar }
         }
     }
 
     func select(tab: Int) {
         let index = min(max(tab, 0), stacks.count - 1)
-        let destination = stacks[index == 0 && exploreHidden ? 1 : index]
+        let resolved = RootTabVisibility.resolve(
+            RootTab(rawValue: index) ?? .forums,
+            hideExplore: exploreHidden,
+            hideNotifications: notificationsHidden
+        )
+        let destination = stacks[resolved.rawValue]
         if selectedViewController !== destination { invalidateBottomBarAppearances() }
         selectedViewController = destination
         (selectedViewController as? TiebaNavigationController)?.syncBottomBarVisibility()

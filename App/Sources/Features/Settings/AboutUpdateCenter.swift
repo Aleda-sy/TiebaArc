@@ -176,11 +176,20 @@ struct AboutRelease: Decodable, Identifiable, Sendable {
             let hasConflictingBuilds = buildNumber != nil &&
                 other.buildNumber != nil &&
                 buildNumber != other.buildNumber
+            // 不同构建号对应不同产物：高构建号的摘要、正文与附件只能取自同一份响应。
+            // 若仍从低构建号回填，会出现「构建号是 21、却展示 20 的更新日志」，
+            // 并且后续同构建号的完整响应也会因 firstBuild >= secondBuild 无法覆盖。
+            let summary = hasConflictingBuilds
+                ? Self.nonempty(preferred.summary)
+                : Self.nonempty(preferred.summary) ?? Self.nonempty(fallback.summary)
+            let body = hasConflictingBuilds
+                ? Self.nonempty(preferred.body)
+                : Self.nonempty(preferred.body) ?? Self.nonempty(fallback.body)
             return AboutRelease(
                 tagName: preferred.tagName,
                 buildNumber: [buildNumber, other.buildNumber].compactMap { $0 }.max(),
-                summary: Self.nonempty(preferred.summary) ?? Self.nonempty(fallback.summary),
-                body: Self.nonempty(preferred.body) ?? Self.nonempty(fallback.body),
+                summary: summary,
+                body: body,
                 pageURL: preferred.pageURL,
                 assets: hasConflictingBuilds
                     ? preferred.assets

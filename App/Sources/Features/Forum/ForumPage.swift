@@ -13,7 +13,7 @@ struct ForumPage: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Bindable private var prefs = AppPreferences.shared
     @State private var forum: Tieba_FrsPage_ForumInfo?
-    @State private var tab: ForumTab = .latest
+    @State private var selection: ForumSelection = .latest
     @State private var latestSort: Int?        // nil 时读取本吧持久化偏好，默认 0
     @State private var signStatus: String?
     @State private var isSigning = false
@@ -28,7 +28,9 @@ struct ForumPage: View {
     @State private var goodFeed = ForumFeedState()
     @State private var toast: String?
     @State private var showNewPost = false
-    @State private var generalTabs: [Tieba_FrsTabInfo] = []
+    @State private var categories: [ForumCategory] = []
+    @State private var categoryFeeds: [Int32: ForumCategoryFeedState] = [:]
+    @State private var categorySorts: [Int32: Int32] = [:]
     @State private var avatarFailed = false
     @State private var metadataUID: String?
     @State private var entryAccountUID: String?
@@ -57,7 +59,11 @@ struct ForumPage: View {
         prefs.forumSortMemory(accountUID: currentUID, forumName: forumName).enabled
     }
     private var displayedForum: Tieba_FrsPage_ForumInfo? { metadataUID == currentUID ? forum : nil }
-    private var displayedTabs: [Tieba_FrsTabInfo] { metadataUID == currentUID ? generalTabs : [] }
+    private var displayedCategories: [ForumCategory] { metadataUID == currentUID ? categories : [] }
+    private var selectedCategory: ForumCategory? {
+        guard case .category(let id) = selection else { return nil }
+        return displayedCategories.first { $0.id == id }
+    }
     private var avatarURL: URL? {
         displayedForum.flatMap { tiebaImageURL($0.avatar) }
             ?? preview.flatMap { tiebaImageURL($0.avatar) }
@@ -71,7 +77,7 @@ struct ForumPage: View {
         return entryAccountUID == nil || entryAccountUID == currentUID ? (preview?.level ?? 0) : 0
     }
 
-    enum ForumTab: Hashable { case latest, good }
+    enum ForumSelection: Hashable { case latest, good, category(Int32) }
 
     private var titleOpacity: Double {
         Double(min(1, max(0, (-headerOffset - 32) / 48)))
@@ -115,7 +121,7 @@ struct ForumPage: View {
                         RegularColumnMenu()
                         Divider()
                     }
-                    if tab == .latest {
+                    if selection == .latest {
                         Menu {
                             Button {
                                 selectLatestSort(0)
@@ -144,22 +150,26 @@ struct ForumPage: View {
                             sortMenuLabel("排序方式", systemImage: "arrow.up.arrow.down")
                         }
                     }
-                    if displayedForum != nil {
-                        TiebaRouteLink(value: AppRoute.forumDetail(id: displayedForum?.id ?? 0, name: forumName)) {
-                            Label("吧详情", systemImage: "info.circle")
-                        }
-                    }
-                    if !displayedTabs.isEmpty {
+                    if let category = selectedCategory, !category.sortOptions.isEmpty {
                         Menu {
-                            ForEach(displayedTabs, id: \.tabID) { t in
-                                TiebaRouteLink(value: AppRoute.forumTab(
-                                    forumId: displayedForum?.id ?? 0, forumName: forumName,
-                                    tab: GeneralTabListPage.TabInfo(id: t.tabID, name: t.tabName, type: t.tabType))) {
-                                    Text(t.tabName)
+                            ForEach(category.sortOptions) { option in
+                                Button {
+                                    categorySorts[category.id] = option.sourceID
+                                } label: {
+                                    sortMenuLabel(
+                                        option.text,
+                                        systemImage: activeCategorySort == option.sourceID
+                                            ? "checkmark" : "arrow.up.arrow.down"
+                                    )
                                 }
                             }
                         } label: {
-                            Label("通用标签", systemImage: "list.bullet")
+                            sortMenuLabel("排序方式", systemImage: "arrow.up.arrow.down")
+                        }
+                    }
+                    if displayedForum != nil {
+                        TiebaRouteLink(value: AppRoute.forumDetail(id: displayedForum?.id ?? 0, name: forumName)) {
+                            Label("吧详情", systemImage: "info.circle")
                         }
                     }
                     Button {
@@ -189,7 +199,7 @@ struct ForumPage: View {
         }
         .overlay(alignment: .bottomTrailing) {
             if floatingRefreshVisible {
-                ForumFloatingRefreshButton(isLoading: activeFeedState.isLoading) {
+                ForumFloatingRefreshButton(isLoading: activeLoading) {
                     refreshRequest += 1
                 }
                 .fixedSize()
@@ -224,7 +234,8 @@ struct ForumPage: View {
         }
         .toast($toast)
         .onChange(of: currentUID, initial: true) { _, uid in
-            if entryAccountUID == nil { entryAccountUID = uid }
+            if let entryAccountUID, entryAccountUID == uid { return }
+            entryAccountUID = uid
             latestSort = nil
             signStatus = nil
             signResult = nil
@@ -233,6 +244,10 @@ struct ForumPage: View {
             showNewPost = false
             isSigning = false
             isTogglingLike = false
+            categories = []
+            categoryFeeds = [:]
+            categorySorts = [:]
+            selection = .latest
         }
     }
 
@@ -241,7 +256,20 @@ struct ForumPage: View {
     }
 
     private var activeFeedState: ForumFeedState {
-        tab == .latest ? latestFeed : goodFeed
+        selection == .latest ? latestFeed : goodFeed
+    }
+
+    private var activeLoading: Bool {
+        if let category = selectedCategory {
+            return categoryFeeds[category.id]?.isLoading == true
+                || categoryFeeds[category.id]?.isLoadingMore == true
+        }
+        return activeFeedState.isLoading || activeFeedState.isLoadingMore
+    }
+
+    private var activeCategorySort: Int32 {
+        guard let category = selectedCategory else { return -1 }
+        return categorySorts[category.id] ?? category.initialSort
     }
 
     private func selectLatestSort(_ sort: Int) {
@@ -263,21 +291,43 @@ struct ForumPage: View {
     }
 
     private var forumFeed: some View {
-        ForumThreadFeed(forumName: forumName, isGood: tab == .good,
-                        sort: tab == .latest ? activeLatestSort : 0,
-                        state: tab == .latest ? latestFeed : goodFeed,
-                        displayTime: tab == .latest && activeLatestSort == 1 ? .created : .lastReply,
+        ForumThreadFeed(forumName: forumName, isGood: selection == .good,
+                        sort: selection == .latest ? activeLatestSort : 0,
+                        state: selection == .latest ? latestFeed : goodFeed,
+                        forumID: displayedForum?.id ?? 0,
+                        category: selectedCategory,
+                        categoryState: selectedCategory.flatMap { categoryFeeds[$0.id] },
+                        categorySort: activeCategorySort,
+                        displayTime: selection == .latest && activeLatestSort == 1 ? .created : .lastReply,
                         refreshRequest: refreshRequest,
                         header: { forumHeader },
                         filters: { forumFilter }, onData: { data in
             if metadataUID != currentUID {
-                generalTabs = []
+                categories = []
+                categoryFeeds = [:]
+                categorySorts = [:]
             }
             forum = ForumMetadata.merging(data.forum, with: displayedForum)
             metadataUID = currentUID
             ForumAvatarCache.shared.remember(name: forumName, avatar: forum?.avatar ?? "")
-            let tabs = data.navTabInfo.tab.filter { $0.isGeneralTab == 1 }
-            if !tabs.isEmpty { generalTabs = tabs }
+            let resolved = ForumCategoryPolicy.updatedCategories(
+                current: displayedCategories,
+                responseHasTabs: data.hasNavTabInfo,
+                tabs: data.navTabInfo.tab
+            )
+            let resolvedIDs = Set(resolved.map(\.id))
+            categories = resolved
+            categoryFeeds = categoryFeeds.filter { resolvedIDs.contains($0.key) }
+            categorySorts = categorySorts.filter { resolvedIDs.contains($0.key) }
+            for category in resolved where categoryFeeds[category.id] == nil {
+                categoryFeeds[category.id] = ForumCategoryFeedState()
+            }
+            for category in resolved where categorySorts[category.id] == nil {
+                categorySorts[category.id] = category.initialSort
+            }
+            if case .category(let id) = selection, !resolved.contains(where: { $0.id == id }) {
+                selection = .latest
+            }
         }, onHeaderOffset: { offset in
             let bounded = min(0, max(-80, offset))
             if headerOffset != bounded { headerOffset = bounded }
@@ -292,14 +342,38 @@ struct ForumPage: View {
     }
 
     private var forumFilter: some View {
-        Picker("帖子类型", selection: $tab) {
-            Text("最新").tag(ForumTab.latest)
-            Text("精华").tag(ForumTab.good)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                forumTabButton("最新", selection: .latest)
+                forumTabButton("精华", selection: .good)
+                ForEach(displayedCategories) { category in
+                    forumTabButton(category.name, selection: .category(category.id))
+                }
+            }
         }
-        .pickerStyle(.segmented)
         .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .padding(.vertical, 8)
         .adaptiveReadingWidth()
+        .accessibilityIdentifier("forum.categoryTabs")
+    }
+
+    private func forumTabButton(_ title: String, selection target: ForumSelection) -> some View {
+        let selected = selection == target
+        return Button {
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) {
+                selection = target
+            }
+        } label: {
+            Text(title)
+                .font(.footnote.weight(selected ? .semibold : .regular))
+                .foregroundStyle(selected ? Color.white : Color.primary)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 30)
+                .contentShape(Capsule())
+        }
+        .compactTabButtonStyle(prominent: selected)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("forum.tab.\(target)")
     }
 
     private var forumHeader: some View {
@@ -568,6 +642,10 @@ private struct ForumThreadFeed<Header: View, Filters: View>: View {
     let isGood: Bool
     let sort: Int
     let state: ForumFeedState
+    let forumID: Int64
+    let category: ForumCategory?
+    let categoryState: ForumCategoryFeedState?
+    let categorySort: Int32
     let displayTime: ThreadDisplayTime
     let refreshRequest: Int
     @ViewBuilder let header: () -> Header
@@ -583,6 +661,20 @@ private struct ForumThreadFeed<Header: View, Filters: View>: View {
 
     private var identity: ForumFeedIdentity {
         ForumFeedIdentity(accountUID: appState.account?.uid ?? "", isGood: isGood, sort: sort)
+    }
+
+    private var categoryQuery: ForumCategoryQuery? {
+        guard let category, forumID > 0 else { return nil }
+        return ForumCategoryQuery(accountUID: appState.account?.uid ?? "", forumID: forumID,
+                                  categoryID: category.id, sort: categorySort)
+    }
+
+    private var taskIdentity: String {
+        if let categoryQuery {
+            return "category/\(categoryQuery.accountUID)/\(categoryQuery.forumID)/"
+                + "\(categoryQuery.categoryID)/\(categoryQuery.sort)"
+        }
+        return "forum/\(identity.accountUID)/\(identity.isGood)/\(identity.sort)"
     }
 
     private enum ScrollAnchor {
@@ -635,7 +727,15 @@ private struct ForumThreadFeed<Header: View, Filters: View>: View {
                     await load(refresh: true)
                 }
             }
-            .task(id: identity) {
+            .task(id: taskIdentity) {
+                if let categoryState, let categoryQuery {
+                    categoryState.prepare(query: categoryQuery)
+                    if headerHeight > 0, scrollDistance > headerHeight + 44 {
+                        proxy.scrollTo(ScrollAnchor.filters, anchor: .top)
+                    }
+                    if !categoryState.hasRevalidated { await loadCategory(refresh: true) }
+                    return
+                }
                 let requestedIdentity = identity
                 state.prepare(accountUID: requestedIdentity.accountUID, sort: requestedIdentity.sort)
                 // Clicking a visible segment keeps the header exactly where it was.
@@ -665,7 +765,9 @@ private struct ForumThreadFeed<Header: View, Filters: View>: View {
 
     @ViewBuilder
     private var feedContent: some View {
-        if state.loadedAccountUID != identity.accountUID || state.activeSort != sort
+        if let category, let categoryState, let categoryQuery {
+            categoryContent(category, state: categoryState, query: categoryQuery)
+        } else if state.loadedAccountUID != identity.accountUID || state.activeSort != sort
             || (state.snapshot.isEmpty && state.cursor.query != sort) {
             if state.loadedAccountUID == identity.accountUID, state.activeSort == sort,
                let errorText = state.errorText, !state.isLoading {
@@ -708,6 +810,58 @@ private struct ForumThreadFeed<Header: View, Filters: View>: View {
                         .padding(.vertical, 16)
                         .task(id: "\(appState.account?.uid ?? "guest")/\(isGood)/\(sort)/\(next)") {
                             await load(refresh: false)
+                        }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func categoryContent(_ category: ForumCategory, state: ForumCategoryFeedState,
+                                 query: ForumCategoryQuery) -> some View {
+        if state.activeQuery != query || (state.threads.isEmpty && !state.hasRevalidated) {
+            if state.activeQuery == query, let errorText = state.errorText, !state.isLoading {
+                UnavailableView(title: "加载失败", systemImage: "wifi.exclamationmark",
+                                description: errorText,
+                                retry: { Task { await loadCategory(refresh: true) } })
+                    .padding(.vertical, 24)
+            } else {
+                ProgressView("正在加载\(category.name)")
+                    .font(.footnote)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .padding(.vertical, 12)
+            }
+        } else {
+            if state.isLoading {
+                ProgressView().controlSize(.small)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+            }
+            if state.errorText != nil {
+                Button("刷新失败，重试") { Task { await loadCategory(refresh: true) } }
+                    .font(.footnote)
+                    .padding(12)
+            }
+            if state.threads.isEmpty, !state.isLoading {
+                ContentUnavailableView("暂无帖子", systemImage: "text.bubble",
+                                       description: Text("这个分类暂时没有内容"))
+            }
+            ThreadListView(threads: state.threads, currentForumName: forumName,
+                           displayTime: .lastReply)
+            if !state.isLoading, let next = state.cursor.nextPage(for: query) {
+                if state.paginationError != nil {
+                    Button("加载下一页失败，重试") {
+                        Task { await loadCategory(refresh: false) }
+                    }
+                    .font(.footnote)
+                    .padding(16)
+                    .disabled(state.isLoadingMore)
+                } else {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 16)
+                        .task(id: "\(query.accountUID)/\(query.forumID)/\(query.categoryID)/\(query.sort)/\(next)") {
+                            await loadCategory(refresh: false)
                         }
                 }
             }
@@ -758,6 +912,10 @@ private struct ForumThreadFeed<Header: View, Filters: View>: View {
     }
 
     private func load(refresh: Bool) async {
+        if category != nil {
+            await loadCategory(refresh: refresh)
+            return
+        }
         guard !Task.isCancelled, refresh || (!state.isLoading && !state.isLoadingMore) else { return }
         let requestedSort = sort
         let uid = appState.account?.uid
@@ -800,6 +958,52 @@ private struct ForumThreadFeed<Header: View, Filters: View>: View {
                   appState.account?.uid == uid else { return }
             if refresh { state.errorText = error.localizedDescription }
             else { state.paginationError = error.localizedDescription }
+        }
+    }
+
+    private func loadCategory(refresh: Bool) async {
+        guard !Task.isCancelled, let category, let categoryState, let query = categoryQuery else { return }
+        guard refresh || (!categoryState.isLoading && !categoryState.isLoadingMore) else { return }
+        let page: Int
+        if refresh {
+            page = 1
+            categoryState.isLoading = true
+            categoryState.isLoadingMore = false
+            categoryState.errorText = nil
+            categoryState.paginationError = nil
+        } else {
+            guard let next = categoryState.cursor.nextPage(for: query) else { return }
+            page = next
+            categoryState.isLoadingMore = true
+        }
+        let generation = categoryState.requests.begin()
+        defer {
+            if categoryState.requests.isCurrent(generation), categoryState.activeQuery == query {
+                categoryState.isLoading = false
+                categoryState.isLoadingMore = false
+            }
+        }
+        do {
+            let response = try await TiebaExtraEndpoints.generalTabList(
+                client: .shared,
+                tabId: category.id,
+                forumId: query.forumID,
+                page: page,
+                tabName: category.name,
+                sortType: Int(query.sort),
+                tabType: Int(category.type),
+                isDefaultNavTab: category.isDefault ? 1 : 0,
+                lastThreadId: categoryState.paginationAnchor(refreshing: refresh)
+            )
+            guard !Task.isCancelled, categoryState.requests.isCurrent(generation),
+                  categoryState.activeQuery == query else { return }
+            categoryState.install(response, page: page, query: query, refreshing: refresh)
+            categoryState.paginationError = nil
+        } catch {
+            guard !Task.isCancelled, categoryState.requests.isCurrent(generation),
+                  categoryState.activeQuery == query else { return }
+            if refresh { categoryState.errorText = error.localizedDescription }
+            else { categoryState.paginationError = error.localizedDescription }
         }
     }
 

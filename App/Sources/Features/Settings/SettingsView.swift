@@ -141,6 +141,10 @@ struct SettingsView: View {
                 Toggle(isOn: $prefs.hideExplore) {
                     SettingsLabel("隐藏发现页", systemImage: "safari", tint: .blue)
                 }
+                Toggle(isOn: $prefs.hideNotifications) {
+                    SettingsLabel("隐藏通知页", systemImage: "bell.slash", tint: .blue)
+                }
+                .accessibilityIdentifier("settings.hideNotifications")
                 Toggle(isOn: $prefs.hideForumIntroAndStat) {
                     SettingsLabel("隐藏吧简介和统计", systemImage: "chart.bar", tint: .teal)
                 }
@@ -762,8 +766,10 @@ struct AccountManageView: View {
 
 struct AboutView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.openURL) private var openURL
     private var updater: AboutUpdateModel { appState.aboutUpdater }
     @State private var showShare = false
+    @State private var sourceMessage: String?
 
     var body: some View {
         Form {
@@ -864,6 +870,24 @@ struct AboutView: View {
                 }
             }
 
+            Section("软件源") {
+                Button {
+                    openURL(SoftwareSourceLinks.sideStoreAddURL)
+                } label: {
+                    SettingsLabel("添加到 SideStore", systemImage: "shippingbox", tint: .blue,
+                                  subtitle: "自动添加 TiebaArc 官方软件源")
+                }
+                .accessibilityIdentifier("about.addSideStoreSource")
+                Button {
+                    UIPasteboard.general.url = SoftwareSourceLinks.sourceURL
+                    sourceMessage = "软件源地址已复制"
+                } label: {
+                    SettingsLabel("复制软件源地址", systemImage: "doc.on.doc", tint: .blue,
+                                  subtitle: "可在 SideStore 或 AltStore 中手动添加")
+                }
+                .accessibilityIdentifier("about.copySoftwareSource")
+            }
+
             Section("贡献者") {
                 SettingsLabel("Codex · 开发协作", systemImage: "terminal", tint: .indigo)
             }
@@ -928,6 +952,14 @@ struct AboutView: View {
             if let fileURL = updater.downloadedIPAURL {
                 IPAActivitySheet(fileURL: fileURL)
             }
+        }
+        .alert("软件源", isPresented: Binding(
+            get: { sourceMessage != nil },
+            set: { if !$0 { sourceMessage = nil } }
+        )) {
+            Button("好", role: .cancel) { sourceMessage = nil }
+        } message: {
+            Text(sourceMessage ?? "")
         }
     }
 

@@ -1,6 +1,63 @@
 import SwiftUI
 import UIKit
 
+/// Idempotent completion gate for the two independent Hero animations.
+struct PhotoHeroTransitionState {
+    private var settleCompleted: Bool
+    private var backdropCompleted = false
+    private var settleCancellation: Bool?
+    private(set) var finalCancellation: Bool?
+    private(set) var isFinished = false
+
+    init(interactive: Bool) {
+        settleCompleted = !interactive
+    }
+
+    mutating func beginSettle(cancelled: Bool) {
+        guard !isFinished else { return }
+        settleCancellation = cancelled
+    }
+
+    mutating func markBackdropCompleted() -> Bool {
+        guard !isFinished else { return false }
+        backdropCompleted = true
+        return finishIfReady()
+    }
+
+    mutating func markSettleCompleted() -> Bool {
+        guard !isFinished else { return false }
+        settleCompleted = true
+        return finishIfReady()
+    }
+
+    mutating func forceFinish(defaultCancellation: Bool) -> Bool {
+        guard !isFinished else { return false }
+        finalCancellation = settleCancellation ?? defaultCancellation
+        isFinished = true
+        return true
+    }
+
+    private mutating func finishIfReady() -> Bool {
+        guard settleCompleted, backdropCompleted, !isFinished else { return false }
+        finalCancellation = settleCancellation
+        isFinished = true
+        return true
+    }
+}
+
+enum PhotoHeroWatchdogPolicy {
+    /// A watchdog finishes the intended transition when UIKit drops a callback.
+    static func defaultCancellation(presenting: Bool) -> Bool { false }
+}
+
+enum PhotoHeroPresentationPolicy {
+    /// A cancelled presentation never becomes a usable viewer session. Release
+    /// the presenter reference so the page can request a clean presentation later.
+    static func shouldCloseSession(presenting: Bool, cancelled: Bool) -> Bool {
+        presenting && cancelled
+    }
+}
+
 extension View {
     /// One stable presenter per page; image rows only register their live source bounds.
     func photoViewer(presentation: Binding<PhotoPresentation?>,
@@ -126,6 +183,11 @@ private final class PhotoModalController: UIViewController {
         host.didMove(toParent: self)
     }
 
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        hero.invalidate()
+    }
+
     var selectedItem: PicViewItem? { pager?.currentItem ?? presentation.gallery.selected }
 }
 
@@ -143,6 +205,48 @@ private final class PhotoHeroTransition: NSObject, UIViewControllerTransitioning
     weak var modal: PhotoModalController?
     private var interaction: UIPercentDrivenInteractiveTransition?
     private var animator: PhotoHeroAnimator?
+    private var interactionResolved = false
+    private var interactionCancelled = false
+    private var isObserving = false
+
+    override init() {
+        super.init()
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(sceneWillResign),
+                           name: UIApplication.willResignActiveNotification, object: nil)
+        center.addObserver(self, selector: #selector(sceneDidEnterBackground),
+                           name: UIApplication.didEnterBackgroundNotification, object: nil)
+        isObserving = true
+    }
+
+    func invalidate() {
+        guard isObserving else { return }
+        NotificationCenter.default.removeObserver(self)
+        isObserving = false
+    }
+
+    /// UIKit may suspend animation callbacks while the scene leaves the foreground.
+    /// Resolve the transition immediately instead of leaving an invisible modal behind.
+    func interrupt() {
+        var shouldCancel = animator?.presenting == true
+        if interaction != nil {
+            shouldCancel = interactionResolved ? interactionCancelled : true
+        }
+        if let interaction {
+            if shouldCancel { interaction.cancel() } else { interaction.finish() }
+        }
+        interaction = nil
+        // The animator's idempotent gate owns the single context completion call.
+        animator?.interrupt(cancelled: shouldCancel)
+    }
+
+    @objc private func sceneWillResign() {
+        interrupt()
+    }
+
+    @objc private func sceneDidEnterBackground() {
+        interrupt()
+    }
 
     func presentationController(forPresented presented: UIViewController,
                                 presenting: UIViewController?, source: UIViewController) -> UIPresentationController? {
@@ -150,7 +254,19 @@ private final class PhotoHeroTransition: NSObject, UIViewControllerTransitioning
     }
     func animationController(forPresented presented: UIViewController, presenting: UIViewController,
                              source: UIViewController) -> UIViewControllerAnimatedTransitioning? {
-        PhotoHeroAnimator(modal: modal, presenting: true, interactive: false)
+        let animator = PhotoHeroAnimator(modal: modal, presenting: true, interactive: false)
+        animator.onComplete = { [weak self, weak animator] cancelled in
+            guard let animator, self?.animator === animator else { return }
+            self?.animator = nil
+            if PhotoHeroPresentationPolicy.shouldCloseSession(
+                presenting: true,
+                cancelled: cancelled
+            ) {
+                self?.modal?.onClosed()
+            }
+        }
+        self.animator = animator
+        return animator
     }
     func animationController(forDismissed dismissed: UIViewController) -> UIViewControllerAnimatedTransitioning? {
         let animator = PhotoHeroAnimator(modal: modal, presenting: false, interactive: interaction != nil)
@@ -180,6 +296,8 @@ private final class PhotoHeroTransition: NSObject, UIViewControllerTransitioning
         switch pan.state {
         case .began:
             guard !modal.isBeingDismissed, !modal.isBeingPresented else { return .cancelled }
+            interactionResolved = false
+            interactionCancelled = false
             interaction = UIPercentDrivenInteractiveTransition()
             interaction?.completionCurve = .easeOut
             modal.dismiss(animated: true)
@@ -191,6 +309,8 @@ private final class PhotoHeroTransition: NSObject, UIViewControllerTransitioning
         case .ended, .cancelled, .failed:
             guard let interaction else { return .cancelled }
             let finish = pan.state == .ended && (translation.y > 120 || pan.velocity(in: modal.view).y > 800)
+            interactionResolved = true
+            interactionCancelled = !finish
             interaction.update(progress)
             animator?.follow(translation)
             let settleDuration = UIAccessibility.isReduceMotionEnabled ? 0.15 : 0.28
@@ -220,12 +340,13 @@ private final class PhotoHeroAnimator: NSObject, UIViewControllerAnimatedTransit
     private var sourceDarkeningOpacity: CGFloat = 0
     private var hasSource = false
     private var viewportHeight: CGFloat = 1
-    private var settleCompleted = false
-    private var backdropCompleted = false
-    private var complete: (() -> Void)?
+    private var transitionState: PhotoHeroTransitionState
+    private var complete: ((Bool?) -> Void)?
+    private var watchdog: DispatchWorkItem?
 
     init(modal: PhotoModalController?, presenting: Bool, interactive: Bool) {
         self.modal = modal; self.presenting = presenting; self.interactive = interactive
+        transitionState = PhotoHeroTransitionState(interactive: interactive)
     }
     func transitionDuration(using transitionContext: UIViewControllerContextTransitioning?) -> TimeInterval {
         UIAccessibility.isReduceMotionEnabled ? 0.15 : 0.42
@@ -301,10 +422,9 @@ private final class PhotoHeroAnimator: NSObject, UIViewControllerAnimatedTransit
                 if !self.presenting && !self.hasSource { snapshot.alpha = 0 }
             }
         }
-        settleCompleted = !interactive
-        complete = { [weak self] in
+        complete = { [weak self] forcedCancellation in
             guard let self else { return }
-            let cancelled = context.transitionWasCancelled
+            let cancelled = forcedCancellation ?? context.transitionWasCancelled
             // Keep the final image/backdrop in place through UIKit's hierarchy handoff.
             // A successful dismissal must not reveal the departing full-screen viewer again.
             let modalRemainsVisible = self.presenting ? !cancelled : cancelled
@@ -320,11 +440,12 @@ private final class PhotoHeroAnimator: NSObject, UIViewControllerAnimatedTransit
             backdrop.removeFromSuperview()
             self.imageView = nil
             self.darkeningView = nil
+            self.watchdog?.cancel()
+            self.watchdog = nil
             self.onComplete(cancelled)
         }
         let completion: (Bool) -> Void = { _ in
-            self.backdropCompleted = true
-            self.finishIfReady()
+            self.finishBackdrop()
         }
         if interactive {
             UIView.animate(withDuration: duration, delay: 0, options: [.curveLinear],
@@ -334,6 +455,7 @@ private final class PhotoHeroAnimator: NSObject, UIViewControllerAnimatedTransit
                            initialSpringVelocity: 0, options: [.beginFromCurrentState],
                            animations: animations, completion: completion)
         }
+        if !interactive { scheduleWatchdog(after: duration + 1) }
     }
 
     func follow(_ translation: CGPoint) {
@@ -343,7 +465,8 @@ private final class PhotoHeroAnimator: NSObject, UIViewControllerAnimatedTransit
     }
 
     func settle(cancelled: Bool, duration: TimeInterval) {
-        guard let imageView else { settleCompleted = true; finishIfReady(); return }
+        transitionState.beginSettle(cancelled: cancelled)
+        guard let imageView else { finishSettle(); return }
         let destination = cancelled ? startFrame : (hasSource ? targetFrame :
             imageView.frame.insetBy(dx: imageView.frame.width * 0.07, dy: imageView.frame.height * 0.07))
         UIView.animate(withDuration: duration, delay: 0, usingSpringWithDamping: 0.95,
@@ -353,15 +476,40 @@ private final class PhotoHeroAnimator: NSObject, UIViewControllerAnimatedTransit
             imageView.alpha = !cancelled && !self.hasSource ? 0 : 1
             self.darkeningView?.alpha = cancelled ? 0 : self.sourceDarkeningOpacity
         } completion: { _ in
-            self.settleCompleted = true
-            self.finishIfReady()
+            self.finishSettle()
         }
+        scheduleWatchdog(after: duration + 1)
     }
 
-    private func finishIfReady() {
-        guard settleCompleted, backdropCompleted, let complete else { return }
+    func interrupt(cancelled: Bool) {
+        guard transitionState.forceFinish(defaultCancellation: cancelled),
+              let complete else { return }
+        imageView?.layer.removeAllAnimations()
+        darkeningView?.layer.removeAllAnimations()
         self.complete = nil
-        complete()
+        complete(transitionState.finalCancellation)
+    }
+
+    private func finishBackdrop() {
+        guard transitionState.markBackdropCompleted(), let complete else { return }
+        self.complete = nil
+        complete(transitionState.finalCancellation)
+    }
+
+    private func finishSettle() {
+        guard transitionState.markSettleCompleted(), let complete else { return }
+        self.complete = nil
+        complete(transitionState.finalCancellation)
+    }
+
+    private func scheduleWatchdog(after delay: TimeInterval) {
+        watchdog?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.interrupt(cancelled: PhotoHeroWatchdogPolicy.defaultCancellation(presenting: self.presenting))
+        }
+        watchdog = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     private func fittedFrame(_ image: CGSize, in bounds: CGRect) -> CGRect {

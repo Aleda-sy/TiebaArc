@@ -26,7 +26,6 @@ enum AppRoute: Hashable {
     case userForums(uid: Int64)
     case myForums, editProfile
     case forumRule(id: Int64)
-    case forumTab(forumId: Int64, forumName: String, tab: GeneralTabListPage.TabInfo)
     case floor(threadId: Int64, postId: Int64, forumId: Int64, forumName: String, floor: Int)
 
     var isThread: Bool {

@@ -63,6 +63,25 @@ enum ThreadReplyBodyLayout {
     }
 }
 
+/// 楼主 / 吧主 / 小吧主 徽章。沿用上游与原有楼主标识的主题色，吧务徽章底色略深，
+/// 同一行同时出现时仍可区分。
+struct ThreadAuthorBadgeView: View {
+    let badge: ThreadAuthorBadge
+
+    var body: some View {
+        Text(badge.title)
+            .font(.caption2.weight(.medium))
+            .lineLimit(1)
+            .fixedSize()
+            .foregroundStyle(Color.accentColor)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 2)
+            .background(Color.accentColor.opacity(badge == .threadAuthor ? 0.1 : 0.18),
+                        in: RoundedRectangle(cornerRadius: 6))
+            .accessibilityLabel(badge.title)
+    }
+}
+
 /// PbContent 富文本渲染（对应 Android PbContentRender 的 iOS 版）：
 /// type 0/9/27/35/40=文字、1=链接、2=表情、3/20=图片、4=@用户、5=视频、10=语音
 @MainActor
@@ -1212,16 +1231,14 @@ struct ThreadPage: View {
 
     private func postAuthorRow(_ post: Tieba_Post, floor: Int) -> some View {
         HStack(spacing: 8) {
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 Text(post.displayAuthorName)
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
                     .truncationMode(.tail)
-                if floor == 1 || (threadAuthorID != 0 && post.author.id == threadAuthorID) {
-                    Text("楼主").font(.caption2.weight(.medium))
-                        .foregroundStyle(Color.accentColor)
-                        .padding(.horizontal, 5).padding(.vertical, 2)
-                        .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 6))
+                    .layoutPriority(1)
+                ForEach(authorBadges(for: post, floor: floor), id: \.self) { badge in
+                    ThreadAuthorBadgeView(badge: badge)
                 }
                 if post.author.levelID > 0 {
                     let levelName = post.author.levelName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1232,6 +1249,7 @@ struct ThreadPage: View {
                         .padding(.horizontal, 6).padding(.vertical, 3)
                         .background(ThreadLevelBadgeStyle.background(for: Int(post.author.levelID)), in: Capsule())
                         .accessibilityLabel(post.author.levelName.isEmpty ? "贴吧等级 \(post.author.levelID)级" : post.author.levelName)
+                        .layoutPriority(-1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1242,6 +1260,17 @@ struct ThreadPage: View {
                     .font(.subheadline)
             }
         }
+    }
+
+    /// 首楼作者恒为楼主（服务端偶尔只给 `author_id`），其余楼层按用户 ID 与吧务字段判断。
+    private func authorBadges(for post: Tieba_Post, floor: Int) -> [ThreadAuthorBadge] {
+        if floor == 1 {
+            var badges: [ThreadAuthorBadge] = [.threadAuthor]
+            if let role = ThreadAuthorBadge.forumRole(of: post.author) { badges.append(role) }
+            return badges
+        }
+        return ThreadAuthorBadge.resolve(author: post.author, threadAuthorID: threadAuthorID,
+                                        authorID: post.authorID)
     }
 
     private func postBody(_ post: Tieba_Post, floor: Int) -> some View {
@@ -1274,7 +1303,12 @@ struct ThreadPage: View {
                                              font: .system(size: 13 * activeFontScale),
                                              pointSize: 13 * activeFontScale,
                                              color: .primary, lineLimit: 2,
-                                             prefix: "\(sub.displayAuthorName)：", parseHTML: false)
+                                             prefix: sub.displayAuthorName,
+                                             prefixBadges: ThreadAuthorBadge.resolve(
+                                                 author: sub.author, threadAuthorID: threadAuthorID,
+                                                 authorID: sub.authorID),
+                                             prefixSeparator: "：",
+                                             parseHTML: false)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
                             .buttonStyle(.plain)
@@ -1390,6 +1424,8 @@ struct FloorDetailPage: View {
 
     @State private var subPosts: [Tieba_SubPostList] = []
     @State private var hostPost: Tieba_Post?
+    /// 楼主 ID（来自楼中楼响应的 thread），用于楼主徽章判定
+    @State private var threadAuthorID: Int64 = 0
     @State private var isLoading = false
     @State private var errorText: String?
     @State private var page = 1
@@ -1436,7 +1472,16 @@ struct FloorDetailPage: View {
                                         AvatarView(url: hostPost.authorAvatarURL, size: 28)
                                     }
                                     .buttonStyle(.plain)
-                                    Text(hostPost.displayAuthorName).font(.body.weight(.medium))
+                                    Text(hostPost.displayAuthorName)
+                                        .font(.body.weight(.medium))
+                                        .lineLimit(1)
+                                        .truncationMode(.tail)
+                                    ForEach(ThreadAuthorBadge.resolve(author: hostPost.author,
+                                                                     threadAuthorID: threadAuthorID,
+                                                                     authorID: hostPost.authorID),
+                                            id: \.self) { badge in
+                                        ThreadAuthorBadgeView(badge: badge)
+                                    }
                                     Spacer()
                                     Text("\(hostPost.floor)楼").font(.caption2).foregroundStyle(.secondary)
                                     Menu {
@@ -1549,8 +1594,18 @@ struct FloorDetailPage: View {
                 }
                 .buttonStyle(.plain)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(sub.displayAuthorName).font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.accentColor)
+                    HStack(spacing: 5) {
+                        Text(sub.displayAuthorName).font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.accentColor)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        ForEach(ThreadAuthorBadge.resolve(author: sub.author,
+                                                         threadAuthorID: threadAuthorID,
+                                                         authorID: sub.authorID),
+                                id: \.self) { badge in
+                            ThreadAuthorBadgeView(badge: badge)
+                        }
+                    }
                     Text(relativeTime(fromUnixSeconds: Int64(sub.time)))
                         .font(.caption2).foregroundStyle(.secondary)
                 }
@@ -1692,6 +1747,9 @@ struct FloorDetailPage: View {
                 page: 1, forumId: forumId)
             guard !Task.isCancelled, requestGeneration.isCurrent(generation) else { return }
             hostPost = data.hasPost ? data.post : nil
+            if data.hasThread {
+                threadAuthorID = data.thread.author.id != 0 ? data.thread.author.id : data.thread.authorID
+            }
             subPosts = uniqueItems(data.subpostList, existingIDs: [], id: \.id)
             page = 1
             hasMore = data.hasPage && data.page.hasMore_p != 0

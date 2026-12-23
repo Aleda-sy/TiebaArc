@@ -79,6 +79,48 @@ private struct MaterialButtonStyle: ButtonStyle {
     }
 }
 
+/// Compact filter chips for in-page tab rows (forum 最新 / 精华 / 分类).
+/// These sit on top of list content instead of floating above it, so they use a
+/// flat capsule fill with no drop shadow: the Liquid Glass button styles add an
+/// elevation shadow and a tall capsule that crowd the feed. Floating controls
+/// keep using `floatingButtonStyle` / `glassSurface`.
+private struct CompactTabButtonModifier: ViewModifier {
+    var prominent: Bool
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    func body(content: Content) -> some View {
+        content.buttonStyle(CompactTabMaterialStyle(prominent: prominent,
+                                                   reduceTransparency: reduceTransparency))
+    }
+}
+
+private struct CompactTabMaterialStyle: ButtonStyle {
+    var prominent: Bool
+    var reduceTransparency: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background {
+                if prominent {
+                    Capsule().fill(Color.accentColor)
+                } else if reduceTransparency {
+                    Capsule().fill(Color(uiColor: .secondarySystemBackground))
+                } else {
+                    Capsule().fill(Color(.secondarySystemBackground).opacity(0.7))
+                }
+            }
+            .overlay {
+                if !prominent {
+                    Capsule().strokeBorder(.primary.opacity(reduceTransparency ? 0.2 : 0.06),
+                                           lineWidth: 0.5)
+                        .allowsHitTesting(false)
+                }
+            }
+            .contentShape(Capsule())
+            .opacity(configuration.isPressed ? 0.72 : 1)
+    }
+}
+
 extension View {
     func glassSurface<S: InsettableShape>(in shape: S, interactive: Bool = false) -> some View {
         modifier(GlassSurface(shape: shape, interactive: interactive))
@@ -86,6 +128,10 @@ extension View {
 
     func floatingButtonStyle(prominent: Bool = false) -> some View {
         modifier(FloatingButtonModifier(prominent: prominent))
+    }
+
+    func compactTabButtonStyle(prominent: Bool = false) -> some View {
+        modifier(CompactTabButtonModifier(prominent: prominent))
     }
 
     @ViewBuilder

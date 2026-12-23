@@ -152,22 +152,30 @@ enum TiebaExtraEndpoints {
 
     // MARK: - 通用标签（`/c/f/frs/generalTabList?cmd=309622`，V12_POST 免签通道）
 
-    static func generalTabList(client: TiebaAPIClient, tabId: Int32, forumId: Int64,
-                               page: Int, tabName: String, sortType: Int,
-                               tabType: Int, lastThreadId: Int64 = 0) async throws -> Tieba_GeneralTabList_GeneralTabListResponseData {
+    static func generalTabListRequest(
+        account: Account?,
+        tabID: Int32,
+        forumID: Int64,
+        page: Int,
+        tabName: String,
+        sortType: Int,
+        tabType: Int,
+        isDefaultNavTab: Int = 0,
+        lastThreadID: Int64 = 0
+    ) -> Tieba_GeneralTabList_GeneralTabListRequest {
         var data = Tieba_GeneralTabList_GeneralTabListRequestData()
-        data.common = CommonRequestBuilder.buildV12(account: client.accountProvider())
-        data.tabID = tabId
-        data.forumID = forumId
+        data.common = CommonRequestBuilder.buildV12(account: account)
+        data.tabID = tabID
+        data.forumID = forumID
         data.pn = Int32(page)
         data.rn = 30
         data.scrW = Int32(UIScreenCompat.width)
         data.scrH = Int32(UIScreenCompat.height)
         data.scrDip = Int32(UIScreenCompat.density)
-        data.lastThreadID = lastThreadId
-        data.isDefaultNavtab = 0
+        data.lastThreadID = lastThreadID
+        data.isDefaultNavtab = Int32(isDefaultNavTab)
         data.tabName = tabName
-        data.isGeneralTab = 1
+        data.isGeneralTab = Int32(1)
         data.sortType = Int32(sortType)
         data.tabType = Int32(tabType)
         data.adExtParams = ""
@@ -179,8 +187,26 @@ enum TiebaExtraEndpoints {
         data.frsCommonInfo = ""
         data.isNewfrs = 1
         data.isVideoDoublerow = 0
-        var req = Tieba_GeneralTabList_GeneralTabListRequest()
-        req.data = data
+        var request = Tieba_GeneralTabList_GeneralTabListRequest()
+        request.data = data
+        return request
+    }
+
+    static func generalTabList(client: TiebaAPIClient, tabId: Int32, forumId: Int64,
+                               page: Int, tabName: String, sortType: Int,
+                               tabType: Int, isDefaultNavTab: Int = 0,
+                               lastThreadId: Int64 = 0) async throws -> Tieba_GeneralTabList_GeneralTabListResponseData {
+        let req = generalTabListRequest(
+            account: client.accountProvider(),
+            tabID: tabId,
+            forumID: forumId,
+            page: page,
+            tabName: tabName,
+            sortType: sortType,
+            tabType: tabType,
+            isDefaultNavTab: isDefaultNavTab,
+            lastThreadID: lastThreadId
+        )
         let resp: Tieba_GeneralTabList_GeneralTabListResponse = try await client.request(
             path: "/c/f/frs/generalTabList", cmd: 309622,
             requestData: req, responseType: Tieba_GeneralTabList_GeneralTabListResponse.self,

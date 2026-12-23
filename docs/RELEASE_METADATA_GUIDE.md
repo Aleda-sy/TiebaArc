@@ -158,7 +158,9 @@ User-Agent: <AppName> iOS
 版本比较先比较营销版本；营销版本相同时再比较 `build_number`。GitHub Releases API 不提供
 项目的自定义 `build_number`，因此同版本 API 响应应与 CDN 中的发布元数据合并，客户端不得在
 仅拿到 API 的营销版本时立刻放弃同版本 manifest。同版本合并必须采用最高构建号的摘要、正文与
-附件大小；较低构建的元数据只能在该字段缺失时作为兜底，不得覆盖较高构建。忽略状态保存
+附件大小。两个响应都带构建号且不一致时，摘要、正文与附件只能取自较高构建号那一份，
+不得跨构建号混用；缺少构建号的一方（如 GitHub Releases API）可在高构建号字段缺失时兜底。
+忽略状态保存
 `<营销版本>#<构建号>`，并按构建号单调比较。
 
 ## 自动检查策略
@@ -283,7 +285,11 @@ HTTPS_PROXY=http://127.0.0.1:7890 \
 7. 运行自动同步脚本更新发布元数据。
 8. 校验 `tag_name`、`html_url`、附件名、官方下载 URL 和 `size`。
 9. 提交并推送发布元数据到 `main`。
-10. 确认元数据提交没有触发新的 `TiebaArc Build`；工作流忽略 `docs/**`，
+10. 下载同一正式 IPA，保存 GitHub Release API JSON，并运行
+    `scripts/update_software_source.py` 更新 `docs/apps.json`。
+11. 校验软件源中的版本、构建号、大小、官方下载地址与 SHA-256 均来自正式附件。
+12. 提交并推送软件源到 `main`。
+13. 确认元数据与软件源提交没有触发新的 `TiebaArc Build`；工作流忽略 `docs/**`，
     不应产生新的 Actions 运行。
 
 元数据提交示例：
@@ -325,3 +331,28 @@ GitHub Release 已发布，按正式安装包的实际文件名、下载地址�
 - [ ] `ghfast.top`、`gh-proxy.com` 和官方直链的拼接结果可解析。
 - [ ] 全部 CDN 失败时仍会回退 GitHub API 和官方附件。
 - [ ] 推送后按项目工作流规则确认没有误触发 `TiebaArc Build`。
+
+## SideStore / AltStore 软件源
+
+软件源文件固定为 `docs/apps.json`，公开地址为：
+
+```text
+https://raw.githubusercontent.com/OWNER/REPO/main/docs/apps.json
+```
+
+SideStore 支持使用 `sidestore://source?url=<百分号编码的软件源地址>` 一键添加。
+AltStore Classic 没有已核实的稳定一键添加协议，客户端只提供复制软件源地址，由用户在
+AltStore 中手动添加。
+
+软件源只允许收录已经上传到正式 GitHub Release 的 IPA。更新时必须同时提供：
+
+```bash
+python3 scripts/update_software_source.py \
+  --release build/Release-1.2.0.json \
+  --ipa build/TiebaArc-1.2.0-adhoc.ipa
+```
+
+脚本从 IPA 读取营销版本、内部构建号和 SHA-256，并要求 GitHub Release API 中同名附件的
+官方下载地址、字节数和 `digest` 与 IPA 完全一致。正式 IPA 尚未上传、附件大小缺失或 digest
+不一致时必须失败，不得用本机预检包或 Actions Artifact 代替。`docs/apps.json` 与发布元数据
+一样属于 `docs/**`，提交后不应触发新的 `TiebaArc Build`。

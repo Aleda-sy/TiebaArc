@@ -379,13 +379,22 @@ struct EmoticonText: View {
     var color: Color = .primary
     var lineLimit: Int? = nil
     var prefix: String = ""
+    /// 紧跟前缀用户名的身份标记（楼主 / 吧主 / 小吧主），行内纯文字，不占额外行高。
+    var prefixBadges: [ThreadAuthorBadge] = []
+    /// 身份标记之后、正文之前插入的分隔符（楼中楼预览用「：」）。
+    var prefixSeparator: String = ""
     var parseHTML = true
 
     @ObservedObject private var mgr = EmoticonManager.shared
 
     var body: some View {
         let leading = Text(prefix).font(font.weight(.semibold)).foregroundColor(.accentColor)
-        let composed = TiebaTextParser.segments(text, parseHTML: parseHTML).reduce(leading) { acc, seg in
+        let tagged = prefixBadges.reduce(leading) { acc, badge in
+            acc + Text(" \(badge.title)")
+                .font(.system(size: max(9, pointSize * 0.82), weight: .medium))
+                .foregroundColor(.accentColor)
+        } + Text(prefixSeparator).font(font.weight(.semibold)).foregroundColor(.accentColor)
+        let composed = TiebaTextParser.segments(text, parseHTML: parseHTML).reduce(tagged) { acc, seg in
             switch seg {
             case .text(let s):
                 return acc + Text(s)

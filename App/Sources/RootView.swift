@@ -26,8 +26,13 @@ struct RootView: View {
     init() {
         // 启动首选页（Android HabitSettings：首页/进吧/消息）
         let prefs = AppPreferences.shared
-        let start = min(max(prefs.startPage, 0), 2)
-        _router = State(initialValue: TiebaNavigationRouter(startTab: prefs.hideExplore && start == 0 ? 1 : start))
+        let requested = RootTab(rawValue: min(max(prefs.startPage, 0), 2)) ?? .explore
+        let resolved = RootTabVisibility.resolve(
+            requested,
+            hideExplore: prefs.hideExplore,
+            hideNotifications: prefs.hideNotifications
+        )
+        _router = State(initialValue: TiebaNavigationRouter(startTab: resolved.rawValue))
     }
 
     private var usesDarkTheme: Bool {
@@ -41,10 +46,7 @@ struct RootView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            NativeNavigationShell(router: router, appState: appState, hideExplore: prefs.hideExplore,
-                                  badge: notifyBadge.count,
-                                  colorScheme: prefs.preferredColorScheme,
-                                  tintColor: tintColor)
+            navigationShell
                 .ignoresSafeArea()
             SignInCompletionBanner(manager: appState.signInManager)
                 .padding(.bottom, horizontalSizeClass == .regular ? 20 : 72)
@@ -87,6 +89,9 @@ struct RootView: View {
         }
         .onChange(of: prefs.hideExplore) { _, hidden in
             if hidden { router.select(tab: 1) }
+        }
+        .onChange(of: prefs.hideNotifications) { _, hidden in
+            if hidden { router.select(tab: RootTab.explore.rawValue) }
         }
         .onChange(of: appState.account?.uid) { _, _ in
             router.reset(dismissPresented: OnboardingFlowPolicy.shouldDismissPresentedDuringAccountReset(
@@ -179,14 +184,27 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             updateHighRefreshRate()
             // 回前台补执行（当天已签/未到时间由方法内部判定）
-            if phase == .active {
-                Task {
-                    await appState.runAutoSignIfDue()
-                    await NotifyScheduler.pollOnce()
-                }
-            }
+            guard phase == .active else { return }
+            Task { await handleForegroundActivation() }
         }
         .onDisappear { highRefreshRateController.stop() }
+    }
+
+    private var navigationShell: some View {
+        NativeNavigationShell(
+            router: router,
+            appState: appState,
+            hideExplore: prefs.hideExplore,
+            hideNotifications: prefs.hideNotifications,
+            badge: notifyBadge.count,
+            colorScheme: prefs.preferredColorScheme,
+            tintColor: tintColor
+        )
+    }
+
+    private func handleForegroundActivation() async {
+        await appState.runAutoSignIfDue()
+        await NotifyScheduler.pollOnce()
     }
 
     private func checkForUpdate() async {

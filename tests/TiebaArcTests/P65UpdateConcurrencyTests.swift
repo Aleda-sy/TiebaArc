@@ -242,6 +242,96 @@ final class P65UpdateConcurrencyTests: XCTestCase {
         )
     }
 
+    func testConflictingBuildsNeverBorrowLowerBuildNotes() {
+        let lower = AboutRelease(
+            tagName: "1.2.0",
+            buildNumber: 20,
+            summary: "build 20 摘要",
+            body: "build 20 完整日志",
+            pageURL: URL(string: "https://example.com/1.2.0")!,
+            assets: [.init(name: "TiebaArc-1.2.0-adhoc.ipa",
+                           downloadURL: URL(string: "https://example.com/20.ipa")!,
+                           size: 20)]
+        )
+        let higherSparse = AboutRelease(
+            tagName: "1.2.0",
+            buildNumber: 21,
+            summary: nil,
+            body: nil,
+            pageURL: URL(string: "https://example.com/1.2.0")!,
+            assets: [.init(name: "TiebaArc-1.2.0-adhoc.ipa",
+                           downloadURL: URL(string: "https://example.com/21.ipa")!,
+                           size: nil)]
+        )
+
+        let merged = lower.merged(with: higherSparse)
+
+        XCTAssertEqual(merged.buildNumber, 21)
+        XCTAssertNil(merged.summary)
+        XCTAssertNil(merged.body)
+        XCTAssertEqual(merged.ipaAsset?.size, nil)
+    }
+
+    func testHigherBuildSparseReleaseCanBeCompletedBySameBuildResponse() {
+        let sparse = AboutRelease(
+            tagName: "1.2.0",
+            buildNumber: 21,
+            summary: nil,
+            body: nil,
+            pageURL: URL(string: "https://example.com/1.2.0")!,
+            assets: [.init(name: "TiebaArc-1.2.0-adhoc.ipa",
+                           downloadURL: URL(string: "https://example.com/21.ipa")!,
+                           size: nil)]
+        )
+        let complete = AboutRelease(
+            tagName: "1.2.0",
+            buildNumber: 21,
+            summary: "build 21 摘要",
+            body: "build 21 完整日志",
+            pageURL: URL(string: "https://example.com/1.2.0")!,
+            assets: [.init(name: "TiebaArc-1.2.0-adhoc.ipa",
+                           downloadURL: URL(string: "https://example.com/21.ipa")!,
+                           size: 21)]
+        )
+
+        let merged = sparse.merged(with: complete)
+
+        XCTAssertEqual(merged.buildNumber, 21)
+        XCTAssertEqual(merged.summary, "build 21 摘要")
+        XCTAssertEqual(merged.body, "build 21 完整日志")
+        XCTAssertEqual(merged.ipaAsset?.size, 21)
+    }
+
+    func testMissingBuildNumberStillBorrowsMetadataFromKnownBuild() {
+        let manifest = AboutRelease(
+            tagName: "1.2.0",
+            buildNumber: 20,
+            summary: "manifest 摘要",
+            body: "manifest 完整日志",
+            pageURL: URL(string: "https://example.com/1.2.0")!,
+            assets: [.init(name: "TiebaArc-1.2.0-adhoc.ipa",
+                           downloadURL: URL(string: "https://example.com/20.ipa")!,
+                           size: nil)]
+        )
+        let apiWithoutBuild = AboutRelease(
+            tagName: "1.2.0",
+            buildNumber: nil,
+            summary: nil,
+            body: nil,
+            pageURL: URL(string: "https://example.com/1.2.0")!,
+            assets: [.init(name: "TiebaArc-1.2.0-adhoc.ipa",
+                           downloadURL: URL(string: "https://example.com/20.ipa")!,
+                           size: 20)]
+        )
+
+        let merged = apiWithoutBuild.merged(with: manifest)
+
+        XCTAssertEqual(merged.buildNumber, 20)
+        XCTAssertEqual(merged.summary, "manifest 摘要")
+        XCTAssertEqual(merged.body, "manifest 完整日志")
+        XCTAssertEqual(merged.ipaAsset?.size, 20)
+    }
+
     private nonisolated static func release(
         _ version: String,
         summary: String?,

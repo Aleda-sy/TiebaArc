@@ -127,6 +127,7 @@ final class AppPreferences {
     var hideBlockedContent: Bool { didSet { d.set(hideBlockedContent, forKey: "hideBlockedContent") } }
     var blockVideo: Bool { didSet { d.set(blockVideo, forKey: "blockVideo") } }
     var hideExplore: Bool { didSet { d.set(hideExplore, forKey: "hideExplore") } }
+    var hideNotifications: Bool { didSet { d.set(hideNotifications, forKey: "hideNotifications") } }
     var hideForumIntroAndStat: Bool { didSet { d.set(hideForumIntroAndStat, forKey: "hideForumIntroAndStat") } }
     var showBothUsernameAndNickname: Bool {
         didSet {
@@ -259,6 +260,7 @@ final class AppPreferences {
         hideBlockedContent = d.object(forKey: "hideBlockedContent") as? Bool ?? false
         blockVideo = d.object(forKey: "blockVideo") as? Bool ?? false
         hideExplore = d.bool(forKey: "hideExplore")
+        hideNotifications = d.bool(forKey: "hideNotifications")
         hideForumIntroAndStat = d.bool(forKey: "hideForumIntroAndStat")
         showBothUsernameAndNickname = d.bool(forKey: "show_both_username_and_nickname")
         littleTail = d.string(forKey: "little_tail") ?? ""

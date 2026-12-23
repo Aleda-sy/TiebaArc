@@ -15,6 +15,7 @@ struct NativePhotoViewer: View {
     @State private var exportTask: Task<Void, Never>?
     @State private var share: PhotoShareItem?
     @State private var message: String?
+    @State private var isClosing = false
     private let context: PicPageContext?
     private let onSelection: (String) -> Void
     private let onClose: (() -> Void)?
@@ -44,13 +45,18 @@ struct NativePhotoViewer: View {
             if !gallery.items.isEmpty {
                 NativePhotoPager(items: gallery.items, index: gallery.index, reduceMotion: reduceMotion,
                                  onReady: onPagerReady, onDismissPan: onDismissPan,
+                                 onDismissResolution: {
+                                     isClosing = PhotoDismissClosingPolicy.isClosing(after: $0)
+                                 },
                                  onSelect: { gallery = gallery.selecting($0) },
                                  onShare: { export(save: false, item: $0) },
                                  onTap: {
                                      withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
                                          controlsVisible.toggle()
                                      }
-                                 }, onDismissInteraction: { dismissalActive = $0 })
+                                 }, onDismissInteraction: {
+                                     dismissalActive = $0
+                                 })
                     .ignoresSafeArea()
                     .accessibilityIdentifier("photo.gallery")
             } else {
@@ -74,7 +80,7 @@ struct NativePhotoViewer: View {
         .task {
             let fallback = gallery
             let server = await Self.fetchGallery(fallback: fallback, context: context)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, !isClosing else { return }
             // The user may already have swiped while picpage was in flight.
             gallery = gallery.merging(serverItems: server)
         }
@@ -92,7 +98,10 @@ struct NativePhotoViewer: View {
         VStack(spacing: 0) {
             FloatingControlGroup(spacing: 16) {
                 HStack(spacing: 16) {
-                    Button { if let onClose { onClose() } else { dismiss() } } label: {
+                    Button {
+                        isClosing = true
+                        if let onClose { onClose() } else { dismiss() }
+                    } label: {
                         Image(systemName: "xmark").font(.body.weight(.semibold)).frame(width: 44, height: 44)
                     }
                     .floatingButtonStyle()
@@ -189,6 +198,7 @@ private struct NativePhotoPager: UIViewControllerRepresentable {
     let reduceMotion: Bool
     let onReady: (PhotoPagerController) -> Void
     let onDismissPan: (UIPanGestureRecognizer) -> PhotoDismissResolution
+    let onDismissResolution: (PhotoDismissResolution) -> Void
     let onSelect: (Int) -> Void
     let onShare: (PicViewItem) -> Void
     let onTap: () -> Void
@@ -206,6 +216,7 @@ private struct NativePhotoPager: UIViewControllerRepresentable {
         controller.onShare = onShare
         controller.reduceMotion = reduceMotion
         controller.onDismissPan = onDismissPan
+        controller.onDismissResolution = onDismissResolution
         controller.onDismissInteraction = onDismissInteraction
         controller.update(items: items, index: index)
         onReady(controller)
@@ -219,12 +230,13 @@ final class PhotoPagerController: UIPageViewController, UIPageViewControllerData
     var onTap: () -> Void = {}
     var onShare: (PicViewItem) -> Void = { _ in }
     var onDismissPan: (UIPanGestureRecognizer) -> PhotoDismissResolution = { _ in .cancelled }
+    var onDismissResolution: (PhotoDismissResolution) -> Void = { _ in }
     var reduceMotion = false
     var onDismissInteraction: (Bool) -> Void = { _ in }
     private var items: [PicViewItem] = []
     private var selectedIndex = 0
     private var pages: [Int: ZoomPhotoController] = [:]
-    private var transitioning = false
+    private var transitionState = PhotoPagerTransitionState()
     private var pending: (items: [PicViewItem], index: Int)?
     private lazy var dismissPan = UIPanGestureRecognizer(target: self, action: #selector(dragged(_:)))
 
@@ -241,11 +253,26 @@ final class PhotoPagerController: UIPageViewController, UIPageViewControllerData
             scrollView.panGestureRecognizer.require(toFail: dismissPan)
         }
         if !items.isEmpty { setViewControllers([page(at: selectedIndex)], direction: .forward, animated: false) }
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(sceneDidEnterBackground),
+            name: UIApplication.didEnterBackgroundNotification,
+            object: nil
+        )
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        releaseTransitionLock()
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
     }
 
     func update(items newItems: [PicViewItem], index: Int) {
         guard !newItems.isEmpty else { return }
-        guard !transitioning else { pending = (newItems, index); return }
+        guard !transitionState.isTransitioning else { pending = (newItems, index); return }
         let safe = min(max(0, index), newItems.count - 1)
         let changed = items != newItems
         guard changed || safe != selectedIndex || viewControllers?.isEmpty != false else { return }
@@ -261,7 +288,7 @@ final class PhotoPagerController: UIPageViewController, UIPageViewControllerData
         let page = ZoomPhotoController(item: items[index], index: index)
         page.onTap = { [weak self] in self?.onTap() }
         page.onShare = { [weak self] item in
-            guard let self, !self.transitioning else { return }
+            guard let self, !self.transitionState.isTransitioning else { return }
             self.onShare(item)
         }
         page.loadViewIfNeeded()
@@ -288,12 +315,12 @@ final class PhotoPagerController: UIPageViewController, UIPageViewControllerData
 
     func pageViewController(_ pageViewController: UIPageViewController,
                             willTransitionTo pendingViewControllers: [UIViewController]) {
-        transitioning = true
+        transitionState.begin()
     }
 
     func pageViewController(_ pageViewController: UIPageViewController, didFinishAnimating finished: Bool,
                             previousViewControllers: [UIViewController], transitionCompleted completed: Bool) {
-        transitioning = false
+        transitionState.reset()
         if let visible = viewControllers?.first as? ZoomPhotoController {
             selectedIndex = visible.index
             if completed { onSelect(selectedIndex) }
@@ -310,7 +337,7 @@ final class PhotoPagerController: UIPageViewController, UIPageViewControllerData
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        guard gestureRecognizer === dismissPan, !transitioning,
+        guard gestureRecognizer === dismissPan, !transitionState.isTransitioning,
               let page = viewControllers?.first as? ZoomPhotoController, page.canDismiss else { return false }
         let velocity = dismissPan.velocity(in: view)
         return PhotoDismissGesturePolicy.isDownwardDismiss(velocity)
@@ -332,6 +359,7 @@ final class PhotoPagerController: UIPageViewController, UIPageViewControllerData
     @objc private func dragged(_ gesture: UIPanGestureRecognizer) {
         if gesture.state == .began { onDismissInteraction(true) }
         let resolution = onDismissPan(gesture)
+        onDismissResolution(resolution)
         if gesture.state == .ended || gesture.state == .cancelled || gesture.state == .failed {
             onDismissInteraction(PhotoDismissControlPolicy.controlsRemainHidden(
                 after: resolution,
@@ -339,6 +367,24 @@ final class PhotoPagerController: UIPageViewController, UIPageViewControllerData
             ))
         }
     }
+
+    @objc private func sceneDidEnterBackground() {
+        releaseTransitionLock()
+    }
+
+    private func releaseTransitionLock() {
+        transitionState.reset()
+        guard let pending else { return }
+        self.pending = nil
+        update(items: pending.items, index: pending.index)
+    }
+}
+
+struct PhotoPagerTransitionState {
+    private(set) var isTransitioning = false
+
+    mutating func begin() { isTransitioning = true }
+    mutating func reset() { isTransitioning = false }
 }
 
 enum PhotoDismissResolution: Equatable {
@@ -354,6 +400,14 @@ enum PhotoDismissControlPolicy {
         case .pending, .confirmed: return currentlyHidden
         case .cancelled: return false
         }
+    }
+}
+
+enum PhotoDismissClosingPolicy {
+    /// A cancelled or still-pending drag keeps the viewer alive and may accept
+    /// a late gallery response; only a confirmed dismissal closes the session.
+    static func isClosing(after resolution: PhotoDismissResolution) -> Bool {
+        resolution == .confirmed
     }
 }
 
